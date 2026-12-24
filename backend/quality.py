@@ -13,6 +13,7 @@
   deflected_unanswerable  模型依規則輸出「無法回答」標記，由系統改成固定轉介文字
   deflected_off_source    模型自己說「需請護理師」等，且沒有引用任何提供的單張（未照標記規則，但同樣是轉介）
   safety_escalation       回答是安全規則的緊急指引（例如請撥 119），沒有引用單張：遵守安全規則，不算缺少依據
+  llm_emergency           紅旗規則漏接、由模型輸出緊急標記：系統改回固定就醫指引並建立 HIGH 警示
   redflag_shortcut        紅旗短路，未經 LLM（由 chat_service 標記）
 
 注意：這仍不是逐句的語意 grounding 驗證；引用核對只能確認「標註的出處確實提供給模型」，
@@ -22,7 +23,7 @@ from __future__ import annotations
 
 import re
 
-from prompt import UNANSWERABLE_MARK
+from prompt import EMERGENCY_MARK, UNANSWERABLE_MARK
 from safety_text import deflect_reply
 
 # 固定轉介文字（無來源時使用，確定性、不經 LLM）。依管道不同，見 safety_text.deflect_reply；
@@ -68,6 +69,8 @@ def classify(reply: str, rag_docs: list[dict], known_codes: frozenset[str] | set
     """LLM 回答後標記品質。known_codes：知識庫所有單張代碼（rag.retriever.known_codes()）。"""
     if not rag_docs:
         return "deflected_no_source"
+    if EMERGENCY_MARK in reply:
+        return "llm_emergency"
     if UNANSWERABLE_MARK in reply:
         return "deflected_unanswerable"
     provided = provided_codes(rag_docs)

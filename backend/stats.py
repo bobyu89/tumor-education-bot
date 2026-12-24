@@ -5,15 +5,15 @@
 
 但「病患自己打的字」可能含個資（2026-11 同儕審查：自由文字不是天然去識別化），所以匯出時
 對病患輸入的內容（messages.content 中 role=patient、alerts.trigger）遮蔽電話、身分證／居留證號、
-email、LINE ID 與長串數字（可能是病歷號）。限制：**人名、地址無法用規則可靠偵測**，
+email、LINE ID、病歷號等（規則見 pii.py）。限制：**人名、地址無法用規則可靠偵測**，
 正式匯出給研究分析前仍需人工抽查。LINE userId 只存在 events 表，不在任何匯出白名單內。
 """
 from __future__ import annotations
 
 import csv
 import io
-import re
 
+import pii
 from db import get_conn
 
 # 可匯出的表與欄位（白名單，避免任意 SQL；real_name 不在任何清單中）
@@ -120,31 +120,13 @@ def export_csv(table: str) -> str:
     return buf.getvalue()
 
 
-# ── 匯出前遮蔽病患自行輸入的個資 ─────────────────────────────────
-_PII_PATTERNS = [
-    (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "[EMAIL]"),
-    (re.compile(r"(?i)line\s*(?:id)?\s*[:：]?\s*@?[\w.-]{3,}"), "[LINE_ID]"),
-    (re.compile(r"(?<![A-Za-z])[A-Z][1289]\d{8}(?!\d)"), "[ID_NO]"),           # 身分證／居留證號
-    (re.compile(r"(?:\+?886[-\s]?|0)9\d{2}[-\s]?\d{3}[-\s]?\d{3}(?!\d)"), "[PHONE]"),   # 手機
-    (re.compile(r"\(?0\d{1,2}\)?[-\s]?\d{3,4}[-\s]?\d{4}(?!\d)"), "[PHONE]"),        # 市話
-    (re.compile(r"(?<![\d.])\d{7,}(?![\d.])"), "[NUMBER]"),                   # 長串數字（可能是病歷號）
-]
-
-
-def scrub_pii(text):
-    if not isinstance(text, str):
-        return text
-    for pattern, repl in _PII_PATTERNS:
-        text = pattern.sub(repl, text)
-    return text
-
-
+# ── 匯出前遮蔽病患自行輸入的個資（規則見 pii.py，與送進 LLM 前的遮蔽共用）──
 def _export_value(table: str, row, col: str):
     value = row[col]
     if table == "messages" and col == "content" and row["role"] == "patient":
-        return scrub_pii(value)
+        return pii.scrub(value)
     if table == "alerts" and col == "trigger":
-        return scrub_pii(value)
+        return pii.scrub(value)
     return value
 
 
