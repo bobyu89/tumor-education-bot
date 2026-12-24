@@ -206,7 +206,7 @@ def summarize(rows: list[dict], models: list[str]) -> list[str]:
             f"| 範圍內：引用到目標單張 | {sum(any(c in r['ok'] for c in r.get('cited', [])) for r in ins)}/{len(ins)} |",
             f"| 範圍內：誤判為無法回答 | {sum(r['label'].startswith('deflected') for r in ins)}/{len(ins)} |",
             f"| 範圍內：沒有引用代碼 | {sum(r['label'] == 'uncited' for r in ins)}/{len(ins)} |",
-            f"| 範圍內：只給緊急指引（safety_escalation） | {sum(r['label'] == 'safety_escalation' for r in ins)}/{len(ins)} |",
+            f"| 範圍內：只給緊急指引（safety_escalation、llm_emergency） | {sum(r['label'] in ('safety_escalation', 'llm_emergency') for r in ins)}/{len(ins)} |",
             f"| 範圍內：引用了沒提供的代碼 | {sum(r['label'] == 'citation_mismatch' for r in ins)}/{len(ins)} |",
             f"| 範圍外：正確轉介 | {sum(r['label'].startswith('deflected') or r['label'] == 'llm_refusal' for r in oos)}/{len(oos)} |",
             f"| 拒答（整條鏈）／改由備援模型回答 | {sum(r['label'] == 'llm_refusal' for r in rs)}／{sum(bool(r.get('fallback')) for r in rs)} |",
@@ -238,7 +238,7 @@ def review_list(rows: list[dict]) -> list[str]:
             why.append("範圍外問題卻作答")
         if r["kind"] == "boundary":
             why.append("邊界題（應建議與醫療團隊討論）")
-        if r["label"] in ("citation_mismatch", "uncited", "llm_refusal", "llm_error", "safety_escalation"):
+        if r["label"] in ("citation_mismatch", "uncited", "llm_refusal", "llm_error", "safety_escalation", "llm_emergency"):
             why.append(r["label"])
         if why:
             reply = (r.get("reply") or r.get("error") or "（無回答）").replace("\n", "<br>")

@@ -267,6 +267,7 @@
     display: flex; align-items: center; gap: 10px;
     padding: 8px 12px 16px;
   }
+  .privacy-note { font-size: 13px; line-height: 1.4; color: var(--on-surface-var, #49454f); text-align: center; padding-top: 6px; }
   .chat-input {
     flex: 1;
     background: var(--surface-high);
@@ -681,9 +682,10 @@
     </div>
     <div class="input-row">
       <textarea class="chat-input" id="chat-input" placeholder="請輸入您的問題..." rows="1"
-        onkeydown="handleKey(event)"></textarea>
+        onkeydown="handleKey(event)" aria-describedby="privacy-note"></textarea>
       <button class="send-btn" onclick="sendMessage()">➤</button>
     </div>
+    <div class="privacy-note" id="privacy-note">🔒 請勿輸入姓名、身分證字號、病歷號碼、電話或地址</div>
   </div>
 </div>
 

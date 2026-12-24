@@ -20,6 +20,9 @@ npm-debug.log*
 chroma_db/
 chroma_db_backup_*/
 
+# deploy/backup.sh 的加密備份（含病患資料，不進版控）
+backups/
+
 # 嵌入模型權重（每個約 470MB ONNX，超過 GitHub 100MB 上限，首次執行自動下載）
 models/
 

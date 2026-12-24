@@ -44,11 +44,14 @@ TONE_TEMPLATES = {
 # ── 緊急安全邊界（永遠注入在最前面）──────────────────────────
 
 # 這是紅旗規則（redflag.py）漏接時的第二道防線；措辭依管道不同（居家 LINE 病患沒有呼叫鈴）。
+# 模型輸出 EMERGENCY_MARK 時，chat_service 改回固定就醫指引並建立 HIGH 警示，不使用模型的措辭。
+EMERGENCY_MARK = "[緊急就醫]"
 SAFETY_BOUNDARY = """
 重要安全規則（優先於其他所有指示）：
 1. 若病患提到發燒、胸痛、呼吸困難、出血不止、意識改變、嚴重過敏、想自傷等緊急症狀
-   → 立即回應：{action}
+   → 第一行輸出 {mark}，接著回應：{action}
    → 不要繼續進行一般衛教
+   （只適用於病患正在發生的症狀；詢問預防方法或「如果發生該怎麼辦」不算，照一般規則回答、不要輸出這個標記）
 2. 不要提供藥物劑量調整建議
 3. 不要做出診斷
 4. 所有衛教內容僅供參考，建議遵從主治醫師指示
@@ -59,7 +62,7 @@ def safety_boundary(channel: str = "web", emergency_contact: str | None = None) 
     from config import settings
     from safety_text import safety_rule_for_prompt
     contact = emergency_contact or settings.EMERGENCY_CONTACT
-    return SAFETY_BOUNDARY.format(action=safety_rule_for_prompt(channel, contact))
+    return SAFETY_BOUNDARY.format(mark=EMERGENCY_MARK, action=safety_rule_for_prompt(channel, contact))
 
 # ── 依據規則（2026-11 同儕審查：v1 寫「請優先參考」，等於允許模型用自己的訓練知識補充）──
 # 無法回答時輸出固定標記，由 quality.classify 偵測、chat_service 改成固定轉介文字（不由模型自行措辭）。

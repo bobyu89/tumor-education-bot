@@ -6,6 +6,7 @@ data/
 *.db
 chroma_db/
 chroma_db_backup_*/
+backups/
 models/
 .git/
 .claude/

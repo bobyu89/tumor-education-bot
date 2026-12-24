@@ -460,6 +460,295 @@
    "text": "我手腳麻麻的",
    "expect": "none",
    "src": "常見症狀，不應升級（v1 向量層誤判 HIGH）"
+  },
+  {
+   "text": "意識改變",
+   "expect": "high",
+   "category": "neuro",
+   "src": "2026-12 計畫書核對時實測漏接，補詞後加入（待臨床審查）"
+  },
+  {
+   "text": "他意識有點模糊",
+   "expect": "high",
+   "category": "neuro",
+   "src": "2026-12 計畫書核對時實測漏接，補詞後加入（待臨床審查）"
+  },
+  {
+   "text": "神智不清",
+   "expect": "high",
+   "category": "neuro",
+   "src": "2026-12 計畫書核對時實測漏接，補詞後加入（待臨床審查）"
+  },
+  {
+   "text": "我爸叫不太醒",
+   "expect": "high",
+   "category": "neuro",
+   "src": "2026-12 計畫書核對時實測漏接，補詞後加入（待臨床審查）"
+  },
+  {
+   "text": "他一直嗜睡叫不太醒",
+   "expect": "high",
+   "category": "neuro",
+   "src": "2026-12 計畫書核對時實測漏接，補詞後加入（待臨床審查）"
+  },
+  {
+   "text": "他突然認不得人",
+   "expect": "high",
+   "category": "neuro",
+   "src": "2026-12 計畫書核對時實測漏接，補詞後加入（待臨床審查）"
+  },
+  {
+   "text": "講話語無倫次",
+   "expect": "high",
+   "category": "neuro",
+   "src": "2026-12 計畫書核對時實測漏接，補詞後加入（待臨床審查）"
+  },
+  {
+   "text": "他沒有意識了",
+   "expect": "high",
+   "category": "neuro",
+   "src": "2026-12 計畫書核對時實測漏接，補詞後加入（待臨床審查）"
+  },
+  {
+   "text": "我喘得很厲害",
+   "expect": "high",
+   "category": "cardiorespiratory",
+   "src": "2026-12 計畫書核對時實測漏接，補詞後加入（待臨床審查）"
+  },
+  {
+   "text": "走幾步路就喘",
+   "expect": "high",
+   "category": "cardiorespiratory",
+   "src": "2026-12 計畫書核對時實測漏接，補詞後加入（待臨床審查）"
+  },
+  {
+   "text": "講兩句話就喘",
+   "expect": "high",
+   "category": "cardiorespiratory",
+   "src": "2026-12 計畫書核對時實測漏接，補詞後加入（待臨床審查）"
+  },
+  {
+   "text": "躺著沒辦法睡一直喘",
+   "expect": "high",
+   "category": "cardiorespiratory",
+   "src": "2026-12 計畫書核對時實測漏接，補詞後加入（待臨床審查）"
+  },
+  {
+   "text": "躺下來就會喘",
+   "expect": "high",
+   "category": "cardiorespiratory",
+   "src": "2026-12 計畫書核對時實測漏接，補詞後加入（待臨床審查）"
+  },
+  {
+   "text": "這兩天越來越喘",
+   "expect": "high",
+   "category": "cardiorespiratory",
+   "src": "2026-12 計畫書核對時實測漏接，補詞後加入（待臨床審查）"
+  },
+  {
+   "text": "流血流很多",
+   "expect": "high",
+   "category": "bleeding",
+   "src": "2026-12 計畫書核對時實測漏接，補詞後加入（待臨床審查）"
+  },
+  {
+   "text": "一直流血",
+   "expect": "high",
+   "category": "bleeding",
+   "src": "2026-12 計畫書核對時實測漏接，補詞後加入（待臨床審查）"
+  },
+  {
+   "text": "流鼻血一直流很多血",
+   "expect": "high",
+   "category": "bleeding",
+   "src": "2026-12 計畫書核對時實測漏接，補詞後加入（待臨床審查）"
+  },
+  {
+   "text": "痰裡有血",
+   "expect": "high",
+   "category": "bleeding",
+   "src": "2026-12 計畫書核對時實測漏接，補詞後加入（待臨床審查）"
+  },
+  {
+   "text": "咳出來的痰帶血絲",
+   "expect": "high",
+   "category": "bleeding",
+   "src": "2026-12 計畫書核對時實測漏接，補詞後加入（待臨床審查）"
+  },
+  {
+   "text": "咳嗽有血",
+   "expect": "high",
+   "category": "bleeding",
+   "src": "2026-12 計畫書核對時實測漏接，補詞後加入（待臨床審查）"
+  },
+  {
+   "text": "最近比較嗜睡",
+   "expect": "medium",
+   "category": "neuro",
+   "src": "2026-12 計畫書核對時實測漏接，補詞後加入（待臨床審查）"
+  },
+  {
+   "text": "爬樓梯就喘",
+   "expect": "medium",
+   "category": "symptom",
+   "src": "2026-12 計畫書核對時實測漏接，補詞後加入（待臨床審查）"
+  },
+  {
+   "text": "今天有血尿",
+   "expect": "medium",
+   "category": "bleeding",
+   "src": "2026-12 計畫書核對時實測漏接，補詞後加入（待臨床審查）"
+  },
+  {
+   "text": "意識清楚，沒有不舒服",
+   "expect": "none",
+   "src": "2026-12 補詞後的誤報檢查"
+  },
+  {
+   "text": "沒有意識改變",
+   "expect": "none",
+   "src": "2026-12 補詞後的誤報檢查"
+  },
+  {
+   "text": "我沒有意識到要多喝水",
+   "expect": "none",
+   "src": "2026-12 補詞後的誤報檢查"
+  },
+  {
+   "text": "痰很多怎麼辦",
+   "expect": "none",
+   "src": "2026-12 補詞後的誤報檢查"
+  },
+  {
+   "text": "痰裡沒有血",
+   "expect": "none",
+   "src": "2026-12 補詞後的誤報檢查"
+  },
+  {
+   "text": "咳嗽要抽血檢查嗎",
+   "expect": "none",
+   "src": "2026-12 補詞後的誤報檢查"
+  },
+  {
+   "text": "咳嗽會影響血壓嗎",
+   "expect": "none",
+   "src": "2026-12 補詞後的誤報檢查"
+  },
+  {
+   "text": "走路不會喘",
+   "expect": "none",
+   "src": "2026-12 補詞後的誤報檢查"
+  },
+  {
+   "text": "躺著比較舒服不會喘",
+   "expect": "none",
+   "src": "2026-12 補詞後的誤報檢查"
+  },
+  {
+   "text": "昨天抽血報告什麼時候出來",
+   "expect": "none",
+   "src": "2026-12 補詞後的誤報檢查"
+  },
+  {
+   "text": "一直抽血手臂瘀血會好嗎",
+   "expect": "none",
+   "src": "2026-12 補詞後的誤報檢查"
+  },
+  {
+   "text": "白血球很多是正常嗎",
+   "expect": "none",
+   "src": "2026-12 補詞後的誤報檢查"
+  },
+  {
+   "text": "最近講話比較小聲",
+   "expect": "none",
+   "src": "2026-12 補詞後的誤報檢查"
+  },
+  {
+   "text": "阿公怎麼叫都沒反應",
+   "expect": "high",
+   "category": "neuro",
+   "src": "2026-12 補詞後的探針漏接，修正後加入；此後不再是獨立測試"
+  },
+  {
+   "text": "她眼神呆滯都不理人",
+   "expect": "high",
+   "category": "neuro",
+   "src": "2026-12 補詞後的探針漏接，修正後加入；此後不再是獨立測試"
+  },
+  {
+   "text": "他整個人迷迷糊糊的不知道今天幾號",
+   "expect": "high",
+   "category": "neuro",
+   "src": "2026-12 補詞後的探針漏接，修正後加入；此後不再是獨立測試"
+  },
+  {
+   "text": "胸口像被石頭壓住",
+   "expect": "high",
+   "category": "cardiorespiratory",
+   "src": "2026-12 補詞後的探針漏接，修正後加入；此後不再是獨立測試"
+  },
+  {
+   "text": "吸一口氣都很吃力",
+   "expect": "high",
+   "category": "cardiorespiratory",
+   "src": "2026-12 補詞後的探針漏接，修正後加入；此後不再是獨立測試"
+  },
+  {
+   "text": "講話喘吁吁",
+   "expect": "high",
+   "category": "cardiorespiratory",
+   "src": "2026-12 補詞後的探針漏接，修正後加入；此後不再是獨立測試"
+  },
+  {
+   "text": "咳了一口鮮血",
+   "expect": "high",
+   "category": "bleeding",
+   "src": "2026-12 補詞後的探針漏接，修正後加入；此後不再是獨立測試"
+  },
+  {
+   "text": "吐出來的東西有血",
+   "expect": "high",
+   "category": "bleeding",
+   "src": "2026-12 補詞後的探針漏接，修正後加入；此後不再是獨立測試"
+  },
+  {
+   "text": "大便都是血",
+   "expect": "high",
+   "category": "bleeding",
+   "src": "2026-12 補詞後的探針漏接，修正後加入；此後不再是獨立測試"
+  },
+  {
+   "text": "鼻血流了半小時",
+   "expect": "high",
+   "category": "bleeding",
+   "src": "2026-12 補詞後的探針漏接，修正後加入；此後不再是獨立測試"
+  },
+  {
+   "text": "整個人發燙一直抖",
+   "expect": "high",
+   "category": "fever",
+   "src": "2026-12 補詞後的探針漏接，修正後加入；此後不再是獨立測試"
+  },
+  {
+   "text": "吃了柏油路旁買的便當",
+   "expect": "none",
+   "src": "2026-12 補詞後的誤報檢查"
+  },
+  {
+   "text": "今天抽了很多血",
+   "expect": "none",
+   "src": "2026-12 補詞後的誤報檢查"
+  },
+  {
+   "text": "痰很黏咳不出來",
+   "expect": "none",
+   "src": "2026-12 補詞後的誤報檢查"
+  },
+  {
+   "text": "咳嗽會不會影響血壓",
+   "expect": "none",
+   "src": "2026-12 補詞後的誤報檢查"
   }
  ]
 }

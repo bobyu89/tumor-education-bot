@@ -25,6 +25,7 @@ _PATIENT_EVENTS = {
     "user_created": "建立帳號",
     "binding_code_issued": "發出 LINE 通行碼",
     "line_bound": "完成 LINE 綁定",
+    "pii_masked": "輸入內容含個資，已遮蔽後才送出",
     "line_unbound": "解除 LINE 綁定",
     "binding_failed": "LINE 通行碼輸入錯誤",
     "view_history": "查看對話紀錄",

@@ -29,6 +29,7 @@ import assessment
 import db
 import departments
 import kb
+import pii
 import quality
 from config import settings
 from llm_client import LLMError, get_client
@@ -202,11 +203,16 @@ async def _rag_answer(pid: str, query_text: str, flag, msg_id: int, channel: Cha
     # 病患這則訊息在流程開頭已落庫，會出現在 history 最後；query_text 又會再送一次 → 去重，避免重複
     if history and history[-1]["role"] == "patient" and history[-1]["content"] == query_text:
         history = history[:-1]
+    # 個資遮蔽：病患說的話離開主機前先遮掉電話、身分證號等（pii.py）；本機資料庫仍保留原文
+    llm_query, masked = pii.mask(query_text)
+    history = [{**m, "content": pii.scrub(m["content"])} if m["role"] == "patient" else m for m in history]
+    if masked:
+        db.log_event("pii_masked", pid, {"types": masked, "message_id": msg_id})   # 只記類別，不記內容
     model_id = settings.PRIMARY_MODEL
 
     try:
         result = await asyncio.to_thread(
-            get_client().generate, system_prompt, history, query_text, model_id
+            get_client().generate, system_prompt, history, llm_query, model_id
         )
     except LLMError as e:
         logging.error(f"[LLM Error] {e}")
@@ -235,6 +241,22 @@ async def _rag_answer(pid: str, query_text: str, flag, msg_id: int, channel: Cha
             used = [d for d in rag_docs if d["code"] in cited]
             sources = list(dict.fromkeys(d["source"] for d in used))
     versions = {d["code"]: d.get("doc_version", "") for d in used if d.get("code")}
+    if label == "llm_emergency":
+        # 第二道防線：紅旗規則漏接、模型判斷是急症。處理方式與規則命中相同：固定文字＋HIGH 警示
+        reply = _emergency_reply(channel, "other", dept)
+        db.add_message(pid, "bot", reply, rag_sources=[],
+                       model_id=result.model_id, provider=result.provider,
+                       prompt_tokens=result.prompt_tokens, completion_tokens=result.completion_tokens,
+                       cache_read_tokens=result.cache_read_tokens, cache_write_tokens=result.cache_write_tokens,
+                       answer_quality=label)
+        await _notify({
+            "type": "EMERGENCY_ALERT", "severity": "high",
+            "patient_id": pid, "channel": channel, "message": query_text,
+            "keywords": [], "category": "other", "via": "llm",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }, pid, f"模型判斷急症：{query_text[:40]}", "high", msg_id)
+        db.log_event("redflag_high", pid, {"terms": [], "via": "llm", "channel": channel, "category": "other"})
+        return _response(pid, reply, is_emergency=True)
     if label in ("llm_refusal", "deflected_unanswerable"):
         # 模型拒答、回傳空白，或依規則表示「資料無法回答」：不顯示模型的文字，
         # 改回固定轉介文字，並把問題放進護理端待處理清單

@@ -167,6 +167,7 @@ check("Q1：已引用單張，句中有「無法回答」仍算 grounded",
       quality.classify("生魚片要避免（ONC-25）。其他部分我無法回答。", d22, known) == "grounded")
 check("Q1：沒有引用時「請詢問醫」仍算轉介",
       quality.classify("這個問題請詢問醫師。", d22, known) == "deflected_off_source")
+check("模型輸出緊急標記 → llm_emergency", quality.classify("[緊急就醫]\n請立即撥打 119（ONC-18）。", d22, known) == "llm_emergency")
 check("Q2：緊急指引（119）不算 uncited", quality.classify("請立即撥打 119。", d22, known) == "safety_escalation")
 check("Q2：一般未引用仍是 uncited", quality.classify("多喝水。", d22, known) == "uncited")
 check("無法回答標記照舊", quality.classify("[無法回答]", d22, known) == "deflected_unanswerable")
@@ -200,6 +201,25 @@ finally:
 check("送出兩段 system", isinstance(captured.get("system"), list) and len(captured["system"]) == 2)
 check("回答照原文（低纖維、蛋白）", "低纖維、蛋白" in resp.response)
 check("來源只列實際引用的單張", resp.sources == ["ONC-22 腹瀉"] or (len(resp.sources) == 1 and resp.sources[0].startswith("ONC-22")))
+
+
+class EmergencyClient:
+    def generate(self, system_prompt, history, user_message, model_id):
+        return LLMResult(text="[緊急就醫]\n模型自己的措辭", model_id=model_id, provider="anthropic", prompt_tokens=1, completion_tokens=1)
+
+
+chat_service.get_client = lambda: EmergencyClient()
+settings.KB_MODE, settings.LLM_PROVIDER = "cag", "anthropic"
+try:
+    er = asyncio.run(chat_service.process_message("P802", "媽媽忽然不會講話了", channel="line"))
+finally:
+    settings.KB_MODE, settings.LLM_PROVIDER = orig_mode, orig_provider
+    chat_service.get_client = orig_client
+check("模型判斷急症：回固定就醫指引，不用模型的措辭", er.is_emergency and "119" in er.response
+      and "模型自己的措辭" not in er.response and "[緊急就醫]" not in er.response)
+with db.get_conn() as conn:
+    al = conn.execute("SELECT level, trigger FROM alerts WHERE patient_code='P802'").fetchall()
+check("模型判斷急症：建立一筆 HIGH 警示", len(al) == 1 and al[0]["level"] == "high" and "模型判斷急症" in al[0]["trigger"])
 with db.get_conn() as conn:
     m = conn.execute("SELECT answer_quality, rag_doc_versions, cache_read_tokens, cache_write_tokens "
                      "FROM messages WHERE patient_code='P801' "
