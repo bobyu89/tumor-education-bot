@@ -47,6 +47,10 @@ _STAFF_EVENTS = {
     "user_created": "建立帳號",
     "binding_code_issued": "發出 LINE 通行碼",
     "line_unbound": "解除 LINE 綁定",
+    "staff_contact_added": "新增警示通知對象",
+    "staff_contact_removed": "移除警示通知對象",
+    "alert_notified": "傳送警示通知測試（成功）",
+    "alert_notify_failed": "傳送警示通知測試（失敗）",
 }
 
 # 由研究者/管理者觸發、在病患時間軸上標示為「存取」的事件

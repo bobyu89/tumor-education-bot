@@ -64,10 +64,19 @@ class Settings(BaseSettings):
     DEFAULT_DEPARTMENT: str = "hemato-oncology"
 
     # ── 警示確認時限（分鐘）：超過即在護理端標示「逾時」。⚠️ 預設值待臨床團隊依值班 SOP 確認 ──
-    # 見 docs/ops/警示處理SOP_草案.md。系統只負責標示，不會自動打電話或升級。
+    # 見 docs/ops/警示處理SOP_草案.md。系統只負責標示逾時，不會自動打電話或升級。
     ALERT_SLA_HIGH_MIN: int = 15
     ALERT_SLA_MEDIUM_MIN: int = 240
     ALERT_SLA_INFO_MIN: int = 1440
+
+    # ── 緊急警示自動通知研究人員（backend/staff_notify.py；對象由管理者在網頁設定）──
+    # LINE 沿用上面的官方帳號；email 需填 SMTP_HOST 與 SMTP_FROM。587＝STARTTLS，465＝SSL，一律加密
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM: str = ""
+    SITE_URL: str = ""                         # 通知裡附的管理系統網址，可留空
 
     @field_validator("ANTHROPIC_INFERENCE_GEO")
     @classmethod

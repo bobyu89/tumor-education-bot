@@ -22,6 +22,7 @@ import httpx
 
 import binding
 import db
+import staff_notify
 from chat_service import _emergency_reply, process_message
 from config import settings
 from db import _now, get_conn
@@ -37,6 +38,8 @@ PRIVACY_NOTE = "為保護您的隱私，請不要在對話中輸入姓名、身�
 BOUND = f"綁定完成！之後可以直接在這裡詢問化療相關的照護問題。\n{PRIVACY_NOTE}"
 INVALID = "通行碼不正確或已過期，請確認後重新輸入，或向護理師索取新的通行碼。"
 RATE_LIMITED = "通行碼輸入錯誤次數過多，請 15 分鐘後再試，或聯絡護理師重新取得通行碼。"
+STAFF_BOUND = "設定完成！有緊急警示時，這個帳號會收到通知。請不要封鎖本帳號，否則會收不到。"
+STAFF_ONLY = "這個帳號用來接收緊急警示通知，無法在這裡提問或處理警示。請登入管理系統查看。"
 TEXT_ONLY = "目前只能處理文字訊息喔。"
 
 
@@ -100,6 +103,9 @@ async def _handle_event(event: dict) -> None:
     if etype == "follow":
         await send(user_id, reply_token, WELCOME)
         return
+    if etype == "unfollow":                      # 封鎖官方帳號：研究人員之後收不到通知，從名單移除
+        staff_notify.drop_line(user_id)
+        return
     if etype != "message":
         return
     message = event.get("message") or {}
@@ -125,8 +131,14 @@ async def _handle_unbound(user_id: str, reply_token: str, text: str) -> None:
         await send(user_id, reply_token, _emergency_reply("line", flag.category) + "\n\n" + ASK_CODE,
                    urgent=True)
         return
+    if staff_notify.is_staff_line(user_id):
+        await send(user_id, reply_token, STAFF_ONLY)
+        return
     if not binding.looks_like_code(text):        # 打招呼等不算輸錯，避免被鎖
         await send(user_id, reply_token, ASK_CODE)
+        return
+    if staff_notify.redeem_line(user_id, text):
+        await send(user_id, reply_token, STAFF_BOUND)
         return
     result = binding.redeem(user_id, text)
     if result["ok"]:

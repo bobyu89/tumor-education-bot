@@ -13,7 +13,8 @@ channel 決定給病患的求助指引：
           因為系統無法保證當下有人在看警示
 
 警示紀錄（alerts 表）據實記錄（2026-11 同儕審查 M2）：
-  - notified_channels 只在 WebSocket「實際送達 ≥1 個在線護理端」時才寫 ["websocket"]，否則為 []；
+  - notified_channels 只在 WebSocket「實際送達 ≥1 個在線護理端」時才寫 "websocket"；
+  - high 另外在背景以 LINE／email 通知研究人員（staff_notify.py），送達後補記 "line"／"email"；
   - high / medium 都推播並落庫，護理端以 GET /alerts 看未確認清單、POST /alerts/{id}/ack 確認；
   - 知識庫外提問記為 level="info"（待處理問題），讓問題進入護理端清單，而不是石沉大海；
   - 病患端文字不宣稱「已通知」，見 safety_text.py。
@@ -31,6 +32,7 @@ import departments
 import kb
 import pii
 import quality
+import staff_notify
 from config import settings
 from llm_client import LLMError, get_client
 from models import ChatResponse, PatientProfile
@@ -69,10 +71,13 @@ def _dept_of(pid: str) -> str:
 
 
 async def _notify(payload: dict, pid: str, trigger: str, level: str, msg_id: int | None) -> int:
-    """推播給在線護理端並落庫；notified_channels 依「實際送達」據實記錄。回傳 alert id。"""
+    """推播給在線護理端並落庫；HIGH 另在背景以 LINE／email 通知研究人員。
+    notified_channels 依「實際送達」據實記錄。回傳 alert id。"""
     delivered = await manager.broadcast_alert(payload)
     channels = ["websocket"] if delivered else []
     alert_id = db.add_alert(pid, trigger, level, msg_id, notified_channels=channels)
+    if level == "high":
+        staff_notify.schedule(alert_id, pid)
     if not delivered and level == "high":
         # 沒有任何護理端在線：留下可稽核的紀錄（供每日檢視「無人即時看到的 HIGH」）
         db.log_event("alert_undelivered", pid, {"alert_id": alert_id, "level": level, "trigger": trigger})

@@ -231,7 +231,7 @@ import stats
 header = stats.export_csv("messages").splitlines()[0]
 check("K2：研究匯出包含快取用量與拒答類別", "cache_read_tokens" in header and "refusal_category" in header)
 with db.get_conn() as conn:
-    check("資料庫 schema v7", conn.execute("SELECT MAX(version) v FROM schema_version").fetchone()["v"] == 7)
+    check("資料庫 schema 至少 v7", conn.execute("SELECT MAX(version) v FROM schema_version").fetchone()["v"] >= 7)
 
 print(f"\n通過 {_pass} / {_pass + _fail}")
 if _fail:

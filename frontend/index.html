@@ -420,6 +420,7 @@
     padding: 6px 8px; border: 1px solid var(--outline-var); border-radius: 6px; font: inherit; font-size: 12px;
   }
   .admin-note { font-size: 11px; color: var(--outline); margin-top: 6px; }
+  .notify-bad { color: var(--red-flag); font-weight: 600; margin-bottom: 6px; }
   /* ── 單張管理（全螢幕面板）── */
   .kb-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 1000; overflow: auto; }
   .kb-panel { max-width: 1180px; margin: 16px auto; background: var(--surface); border-radius: var(--radius);
@@ -757,6 +758,7 @@
     <div class="r-section">
       <div class="r-section-title">未確認警示 <span id="ack-count"></span>
         <span class="ws-state off" id="ws-state">● 即時連線中斷</span></div>
+      <div id="notify-state" class="admin-note"></div>
       <div id="ack-queue"><div class="empty-flag">載入中…</div></div>
     </div>
 
@@ -819,6 +821,26 @@
           </div>
           <div class="admin-note">平台不收真名。代號與真人的對照請由研究團隊另行保管。</div>
         </details>
+      </div>
+
+      <div class="r-section">
+        <div class="r-section-title">緊急警示通知</div>
+        <div id="notify-box" class="code-box" style="display:none;"></div>
+        <div id="notify-list" style="font-size:12px;color:var(--outline);">載入中…</div>
+        <details class="admin-form">
+          <summary>＋ 新增通知對象</summary>
+          <div class="admin-grid">
+            <input id="nc-label" placeholder="稱呼，例如研究護理師" maxlength="20">
+            <select id="nc-channel" onchange="notifyChannelChanged()">
+              <option value="line">LINE</option><option value="email">email</option></select>
+            <input id="nc-email" type="email" placeholder="email 地址" maxlength="254" style="display:none;grid-column:1/-1;">
+            <button class="action-btn" onclick="addNotifyContact()">新增</button>
+          </div>
+        </details>
+        <div class="action-btns" style="margin-top:8px;">
+          <button class="action-btn" onclick="testNotify()">📨 傳送測試訊息</button>
+        </div>
+        <div class="admin-note">只通知「緊急」警示。訊息只有警示編號與時間，不含病患代號與症狀。</div>
       </div>
 
       <div class="r-section">
@@ -1046,7 +1068,7 @@ async function login() {
       connectNurseWS();
       loadAlertQueue();
       if (!window._alertTimer) window._alertTimer = setInterval(loadAlertQueue, 60000);
-      if (data.role === 'admin' && typeof loadAdminPatients === 'function') loadAdminPatients();
+      if (data.role === 'admin' && typeof loadAdminPatients === 'function') { loadAdminPatients(); loadNotify(); }
     }
   } catch {
     showLoginError('無法連線伺服器，請稍後再試');
@@ -1428,6 +1450,63 @@ async function createPatient() {
   loadAdminPatients();
 }
 
+// ── 管理者：緊急警示通知對象 ──
+const NOTIFY_CH = { line: 'LINE', email: 'email' };
+
+function notifyChannelChanged() {
+  document.getElementById('nc-email').style.display =
+    document.getElementById('nc-channel').value === 'email' ? '' : 'none';
+}
+
+async function loadNotify() {
+  const box = document.getElementById('notify-list');
+  try {
+    const d = await (await apiFetch('/admin/notify')).json();
+    const missing = ch => !d[`${ch}_ready`];
+    const label = c => missing(c.channel) ? `🔴 主機尚未設定 ${NOTIFY_CH[c.channel]}，無法傳送`
+      : { active: '🟢 會收到通知', pending: '🟡 已發代碼，待本人在 LINE 輸入', expired: '⚪ 代碼已過期，請移除後重新新增' }[c.status];
+    box.innerHTML = d.contacts.map(c => `<div class="adm-row">
+        <div><b>${escHtml(c.label)}</b> <span class="adm-meta">${NOTIFY_CH[c.channel]} ${escHtml(c.address)}</span>
+             <div class="adm-meta">${label(c)}</div></div>
+        <div class="adm-actions"><button class="adm-btn warn" onclick="removeNotifyContact(${Number(c.id)})">移除</button></div>
+      </div>`).join('') || '⚠️ 尚未設定任何對象：沒有人開著這個網頁時，不會有人收到緊急警示。';
+  } catch { box.textContent = '無法載入通知設定'; }
+}
+
+async function addNotifyContact() {
+  const channel = document.getElementById('nc-channel').value;
+  const res = await apiFetch('/admin/notify/contacts', { method: 'POST', body: JSON.stringify({
+    label: document.getElementById('nc-label').value.trim(), channel,
+    address: channel === 'email' ? document.getElementById('nc-email').value.trim() : null }) });
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) { alert(typeof d.detail === 'string' ? d.detail : '新增失敗，請檢查欄位'); return; }
+  const box = document.getElementById('notify-box');
+  box.style.display = d.code ? 'block' : 'none';
+  if (d.code) box.innerHTML = `<div class="code-hint">${escHtml(d.label)} 的 LINE 設定代碼</div>
+      <div class="code">${escHtml(d.code)}</div>
+      <div class="code-hint">只顯示這一次。有效至 ${escHtml(fmtTime(d.expires_at))}，限用一次。<br>
+      請本人加入官方帳號，在聊天室輸入此代碼。</div>`;
+  ['nc-label', 'nc-email'].forEach(id => document.getElementById(id).value = '');
+  loadNotify(); loadAlertQueue();
+}
+
+async function removeNotifyContact(id) {
+  if (!confirm('確定移除？移除後這位對象不會再收到緊急警示。')) return;
+  const res = await apiFetch(`/admin/notify/contacts/${id}`, { method: 'DELETE' });
+  if (!res.ok) alert('移除失敗');
+  loadNotify(); loadAlertQueue();
+}
+
+async function testNotify() {
+  const res = await apiFetch('/admin/notify/test', { method: 'POST' });
+  if (!res.ok) { alert('測試失敗，請稍後再試'); return; }
+  const { results } = await res.json();
+  alert(results.length
+    ? results.map(r => `${r.ok ? '✅' : '❌'} ${r.label}（${NOTIFY_CH[r.channel]}）${r.ok ? '已傳送，請確認本人收到' : `：${r.error}`}`).join('\n')
+    : '目前沒有可通知的對象。');
+  loadAlertQueue();
+}
+
 // ── 管理者：單張管理 ──
 let KB = { dept: '', items: [], draft: null };
 const KB_STATUS = { draft: ['草稿', 'draft'], published: ['上架中', 'up'], retired: ['已停用', 'off'],
@@ -1703,14 +1782,14 @@ function exportSession() {
 }
 
 // 原本這顆按鈕只會跳出「已發送通知至護理站」，實際上什麼都沒送。
-// 醫療系統裡假的「已通知」比沒有按鈕更危險，所以改成實話，等真的串好通知管道再接上。
+// 醫療系統裡假的「已通知」比沒有按鈕更危險，所以改成實話，護理站沒有串接通知管道。
 function notifyNurse() {
-  alert('尚未串接通知管道，此按鈕不會送出任何通知。\n請直接以電話或院內系統聯絡護理站。');
+  alert('此按鈕不會送出任何通知（只有「緊急」警示會自動通知研究人員）。\n請直接以電話或院內系統聯絡護理站。');
 }
 
 // ── WebSocket (Nurse Alert) ──
-// 注意：WebSocket 只送給「當下開著這個頁面」的人。沒有人在線時，警示只會進資料庫，
-// 不會有任何人收到 —— 所以必須搭配下方「未確認警示」清單與值班 SOP（docs/ops/警示處理SOP_草案.md）。
+// 注意：WebSocket 只送給「當下開著這個頁面」的人。沒有人在線時，緊急警示另以 LINE／email 通知
+// （backend/staff_notify.py），但不保證有人看到 —— 仍須搭配「未確認警示」清單與值班 SOP（docs/ops/警示處理SOP_草案.md）。
 function setWsState(on) {
   const el = document.getElementById('ws-state');
   if (!el) return;
@@ -1762,6 +1841,24 @@ async function connectNurseWS() {
   } catch { setWsState(false); }
 }
 
+// 緊急警示自動通知的狀態：沒設定或最近一次失敗都要讓值班人員看得到
+function renderNotifyState(n) {
+  const el = document.getElementById('notify-state');
+  if (!el || !n) return;
+  const bad = !n.recipients || n.last_failed_at;
+  el.className = 'admin-note' + (bad ? ' notify-bad' : '');
+  el.textContent = !n.recipients ? '⚠️ 尚未設定自動通知：沒開這個網頁時，不會有人收到緊急警示'
+    : n.last_failed_at ? `⚠️ 最近一次自動通知有人沒收到（${fmtTime(n.last_failed_at)}）：${n.last_errors.join('；')}`
+    : `📲 緊急警示會自動傳到 ${n.recipients} 個通知帳號`;
+}
+
+// 沒有人開著網頁時發生的警示：標出有沒有改用 LINE／email 傳出去
+function deliveryTag(a) {
+  if (a.level === 'info' || a.notified_channels.includes('websocket')) return '';
+  const sent = a.notified_channels.map(c => NOTIFY_CH[c]).filter(Boolean).join('、');
+  return `・<span class="overdue-tag">當時無人在線</span>${sent ? `，已傳 ${sent}` : ''}`;
+}
+
 // ── 未確認警示清單（GET /alerts、POST /alerts/{id}/ack）──
 const LEVEL_LABEL = { high: '緊急', medium: '注意', info: '待處理提問' };
 
@@ -1772,6 +1869,7 @@ async function loadAlertQueue() {
     const res = await fetch(`${API}/alerts?status=open`, { headers: { 'X-Auth-Token': authToken } });
     if (!res.ok) { box.innerHTML = '<div class="empty-flag">無法載入</div>'; return; }
     const data = await res.json();
+    renderNotifyState(data.notify);
     const items = data.items || [];
     const overdue = items.filter((a) => a.overdue).length;
     document.getElementById('ack-count').textContent =
@@ -1780,14 +1878,14 @@ async function loadAlertQueue() {
     box.innerHTML = items.map((a) => `
       <div class="ack-item ${escHtml(a.level)}${a.overdue ? ' overdue' : ''}">
         <div class="flag-record-top">
-          <span class="flag-pid">${escHtml(a.patient_code)}</span>
+          <span class="flag-pid">${escHtml(a.patient_code)} <span class="adm-meta" style="font-size:11px;font-weight:400;">編號 ${Number(a.id)}</span></span>
           <span class="flag-sev sev-${escHtml(a.level)}">${LEVEL_LABEL[a.level] || escHtml(a.level)}</span>
         </div>
         <div class="flag-kw">${escHtml(a.trigger || '')}</div>
         ${a.message ? `<div class="ack-msg">「${escHtml(a.message.slice(0, 80))}」</div>` : ''}
         <div class="ack-meta">
           <span>${fmtTime(a.ts)}・${a.age_min} 分鐘前${a.overdue ? ` <span class="overdue-tag">逾時（時限 ${a.sla_min} 分）</span>` : ''}
-            ${a.level === 'info' || a.notified_channels.length ? '' : '・<span class="overdue-tag">當時無人在線</span>'}</span>
+            ${deliveryTag(a)}</span>
           <button class="ack-btn" onclick="ackAlert(${Number(a.id)})">已處理</button>
         </div>
       </div>`).join('');
