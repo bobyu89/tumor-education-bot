@@ -93,6 +93,9 @@ check('10 分仍衛教不升級', !r.emergency && r.sources[0].startsWith('ONC-2
 title('中止');
 say(s3, '我手麻'); r = say(s3, '先不用了');
 check('中止清狀態', /先不談/.test(r.reply) && s3.assessment === null);
+say(s3, '我手麻'); r = say(s3, '我一直手麻');
+check('「一直」不當成 1 分，改為重問', /0 到 10/.test(r.reply));
+say(s3, '先不用了');
 
 title('長者語氣');
 const s2 = E.createSession(P('P002'));

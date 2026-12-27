@@ -12,7 +12,7 @@ chromadb>=1.0
 # 嵌入模型一律用 ONNX 推論（backend/embedding.py），不需要 torch
 #   （Windows Smart App Control 會封鎖 torch；Docker 映像也不裝）
 onnxruntime>=1.20
-tokenizers>=0.20
+tokenizers>=0.20,<1          # 1.0 移除 no_truncation／enable_padding 等介面，embedding.py 會失敗
 numpy>=1.26
 
 # ── 設定 / 資料 ──

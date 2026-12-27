@@ -1102,7 +1102,7 @@ async function sendMessage() {
       const banner = document.getElementById('emergency-banner');
       // 不宣稱「護理師已收到通知」：系統只能保證送出提醒，無法保證有人當下看到（2026-11 同儕審查）
       document.getElementById('emergency-text').textContent =
-        `偵測到需要注意的狀況：${data.emergency_keywords.join('、')}。系統已提醒護理站，請按呼叫鈴讓護理師知道。`;
+        `偵測到需要注意的狀況：${data.emergency_keywords.join('、')}。系統已記錄，請按呼叫鈴讓護理師知道，不要等待系統回覆。`;
       banner.classList.add('show');
     }
   } catch (e) {
@@ -1787,7 +1787,7 @@ async function loadAlertQueue() {
         ${a.message ? `<div class="ack-msg">「${escHtml(a.message.slice(0, 80))}」</div>` : ''}
         <div class="ack-meta">
           <span>${fmtTime(a.ts)}・${a.age_min} 分鐘前${a.overdue ? ` <span class="overdue-tag">逾時（時限 ${a.sla_min} 分）</span>` : ''}
-            ${a.notified_channels.length ? '' : '・<span class="overdue-tag">當時無人在線</span>'}</span>
+            ${a.level === 'info' || a.notified_channels.length ? '' : '・<span class="overdue-tag">當時無人在線</span>'}</span>
           <button class="ack-btn" onclick="ackAlert(${Number(a.id)})">已處理</button>
         </div>
       </div>`).join('');

@@ -41,6 +41,8 @@ _STAFF_EVENTS = {
     "view_trends": "查看症狀趨勢",
     "view_activity_log": "查看病患 LOG",
     "view_staff_audit": "查看人員稽核",
+    "view_alerts": "查看警示清單",
+    "ack_alert": "確認警示（已處理）",
     "export_csv": "匯出 CSV",
     "user_created": "建立帳號",
     "binding_code_issued": "發出 LINE 通行碼",

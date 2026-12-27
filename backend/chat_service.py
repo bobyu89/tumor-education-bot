@@ -150,7 +150,7 @@ async def _escalate(pid: str, ar, msg_id: int, channel: Channel, dept: str | Non
         "type": "SYMPTOM_ALERT", "severity": ar.escalate_level,
         "patient_id": pid, "channel": channel,
         "message": f"{name} 嚴重度 {ar.score}/10",
-        "keywords": [ar.symptom], "via": "assessment",
+        "keywords": [name], "via": "assessment",
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }, pid, f"{name} {ar.score}/10", ar.escalate_level, msg_id)
     if channel == "line":
@@ -161,7 +161,7 @@ async def _escalate(pid: str, ar, msg_id: int, channel: Channel, dept: str | Non
     else:
         reply = ar.reply
     db.add_message(pid, "bot", reply, answer_quality="assessment_escalated")
-    return _response(pid, reply, is_emergency=True, keywords=[ar.symptom])
+    return _response(pid, reply, is_emergency=True, keywords=[name])
 
 
 def _sym_name(key: str, dept: str | None = None) -> str:
@@ -268,7 +268,8 @@ async def _rag_answer(pid: str, query_text: str, flag, msg_id: int, channel: Cha
                        refusal_category=result.refusal_category,
                        answer_quality=label, rag_doc_versions=versions)
         db.add_alert(pid, f"衛教資料無法回答：{query_text[:40]}", "info", msg_id, notified_channels=[])
-        return _response(pid, lead + reply, sources=sources, keywords=flag.matched_keywords)
+        # 固定轉介文字不是依單張回答，不顯示來源（檢索結果仍記在 messages 供分析）
+        return _response(pid, lead + reply, sources=[], keywords=flag.matched_keywords)
 
     reply = result.text
     db.add_message(pid, "bot", lead + reply, rag_sources=sources,

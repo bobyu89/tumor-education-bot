@@ -54,7 +54,7 @@ def escalation_reply(channel: str, symptom_name: str, score, detail: str, level:
         head += "這個程度需要盡快就醫。"
     if channel == "line":
         return f"{head}\n{contact}。\n{LINE_NOT_MONITORED}"
-    return f"{head}我已經幫您記錄並提醒護理站，請按呼叫鈴讓護理師知道。"
+    return f"{head}我已經幫您記錄，護理站的系統會顯示提醒，但不一定有人立刻看到，請按呼叫鈴讓護理師知道。"
 
 
 def deflect_reply(channel: str, contact: str) -> str:
@@ -88,6 +88,6 @@ def export_for_demo(contact: str, overrides: dict | None = None) -> dict:
     return {
         "emergency": {c: emergency_reply("web", c, contact, overrides) for c in cats},
         "deflect": deflect_reply("web", contact),
-        "escalation_suffix_web": "我已經幫您記錄並提醒護理站，請按呼叫鈴讓護理師知道。",
+        "escalation_suffix_web": "我已經幫您記錄，護理站的系統會顯示提醒，但不一定有人立刻看到，請按呼叫鈴讓護理師知道。",
         "escalation_high_note": "這個程度需要盡快就醫。",
     }
