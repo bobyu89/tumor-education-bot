@@ -23,7 +23,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 7   # v2：assessment_state；v3：events.actor + LINE 通行碼綁定；v4：messages.rag_doc_versions；v5：patients.department；v6：leaflet_versions；v7：messages 快取用量與拒答類別
+SCHEMA_VERSION = 8   # v2：assessment_state；v3：events.actor + LINE 通行碼綁定；v4：messages.rag_doc_versions；v5：patients.department；v6：leaflet_versions；v7：messages 快取用量與拒答類別；v8：staff_contacts
 DB_PATH = Path(__file__).resolve().parent.parent / "data" / "tumor_bot.sqlite3"
 
 
@@ -100,7 +100,7 @@ CREATE TABLE IF NOT EXISTS alerts (
     level             TEXT NOT NULL,          -- high|medium|info（info＝知識庫外提問，待處理）
     source_message_id INTEGER,
     ts                TEXT NOT NULL,
-    notified_channels TEXT,                   -- json array；只記「實際送達」的管道，沒人在線即 []
+    notified_channels TEXT,                   -- json array；實際送達的管道 websocket|line|email，都沒有即 []
     ack_by            TEXT,
     ack_at            TEXT
 );
@@ -171,6 +171,19 @@ CREATE TABLE IF NOT EXISTS line_bindings (
     patient_code TEXT NOT NULL,
     bound_at     TEXT NOT NULL,
     revoked_at   TEXT
+);
+
+-- 緊急警示的通知對象（v8，backend/staff_notify.py）。line：輸入一次性代碼後才有 address；代碼只存雜湊
+CREATE TABLE IF NOT EXISTS staff_contacts (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    label           TEXT NOT NULL,            -- 稱呼，例如「研究護理師」
+    channel         TEXT NOT NULL,            -- line | email
+    address         TEXT,                     -- LINE userId 或 email
+    code_hash       TEXT,
+    code_expires_at TEXT,
+    created_by      TEXT, created_at TEXT NOT NULL,
+    bound_at        TEXT,
+    revoked_at      TEXT
 );
 
 -- LINE 會重送 webhook，以事件 ID 去重，避免同一個急症通知兩次（v3）
@@ -347,6 +360,15 @@ def add_alert(
             ),
         )
         return cur.lastrowid
+
+
+def add_alert_channels(alert_id: int, channels: list[str]) -> None:
+    """背景通知送達後補記管道（line／email），保留原有的 websocket。"""
+    with get_conn() as conn:
+        row = conn.execute("SELECT notified_channels FROM alerts WHERE id=?", (alert_id,)).fetchone()
+        have = json.loads(row["notified_channels"] or "[]")
+        conn.execute("UPDATE alerts SET notified_channels=? WHERE id=?",
+                     (json.dumps(have + [c for c in channels if c not in have]), alert_id))
 
 
 _LEVEL_ORDER = {"high": 0, "medium": 1, "info": 2}

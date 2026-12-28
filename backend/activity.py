@@ -41,10 +41,16 @@ _STAFF_EVENTS = {
     "view_trends": "查看症狀趨勢",
     "view_activity_log": "查看病患 LOG",
     "view_staff_audit": "查看人員稽核",
+    "view_alerts": "查看警示清單",
+    "ack_alert": "確認警示（已處理）",
     "export_csv": "匯出 CSV",
     "user_created": "建立帳號",
     "binding_code_issued": "發出 LINE 通行碼",
     "line_unbound": "解除 LINE 綁定",
+    "staff_contact_added": "新增警示通知對象",
+    "staff_contact_removed": "移除警示通知對象",
+    "alert_notified": "傳送警示通知測試（成功）",
+    "alert_notify_failed": "傳送警示通知測試（失敗）",
 }
 
 # 由研究者/管理者觸發、在病患時間軸上標示為「存取」的事件

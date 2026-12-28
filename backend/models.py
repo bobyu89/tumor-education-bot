@@ -2,7 +2,7 @@
 Pydantic 資料模型定義
 """
 from pydantic import BaseModel, Field
-from typing import Optional
+from typing import Literal, Optional
 from datetime import datetime
 
 
@@ -56,6 +56,13 @@ class LeafletAction(BaseModel):
     reviewed: bool = False
     note: str = Field(default="", max_length=500)
     version_id: Optional[int] = None   # 退回：指定版本；None = 院內原始版
+
+
+class StaffContactCreate(BaseModel):
+    """緊急警示的通知對象。line 不填 address，系統會發一次性代碼。"""
+    label: str = Field(max_length=20)
+    channel: Literal["line", "email"]
+    address: Optional[str] = Field(default=None, max_length=254)
 
 
 class QuizSubmit(BaseModel):

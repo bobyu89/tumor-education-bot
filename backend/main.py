@@ -24,11 +24,12 @@ import departments
 import leaflets
 import line_bot
 import quiz
+import staff_notify
 import stats
 from chat_service import process_message
 from config import settings
 from models import (ChatRequest, ChatResponse, LeafletAction, LeafletDraftUpdate, LeafletUpload, LoginRequest,
-                    PatientCreate, QuizSubmit)
+                    PatientCreate, QuizSubmit, StaffContactCreate)
 from rag import retriever
 from security import (admin_user, check_patient_code, is_valid_patient_code,
                       patient_user, staff_from_ws_ticket, staff_user)
@@ -58,6 +59,11 @@ if FRONTEND_DIR.exists():
 async def startup():
     db.init_db()
     _bootstrap_accounts()
+
+
+@app.on_event("shutdown")
+async def shutdown():
+    await staff_notify.drain()        # 更新或重啟時，先把進行中的緊急通知送完
 
 
 def _bootstrap_accounts():
@@ -211,7 +217,8 @@ async def list_alerts(status: str = Query(default="open", pattern="^(open|acked|
         a["age_min"] = int(age)
         a["sla_min"] = _sla_minutes(a["level"])
         a["overdue"] = a["ack_at"] is None and age > a["sla_min"]
-    return {"status": status, "nurse_connections": manager.connection_count, "items": items}
+    return {"status": status, "nurse_connections": manager.connection_count,
+            "notify": staff_notify.status(), "items": items}
 
 
 @app.post("/alerts/{alert_id}/ack")
@@ -289,6 +296,34 @@ async def admin_unbind(patient_code: str, user: dict = Depends(admin_user)):
     if not binding.unbind(patient_code, user["account"]):
         raise HTTPException(status_code=404, detail="此病患目前沒有綁定 LINE")
     return {"unbound": patient_code}
+
+
+# ── 管理者：緊急警示的通知對象 ────────────────────────────────────
+@app.get("/admin/notify")
+async def admin_notify(user: dict = Depends(admin_user)):
+    return {"line_ready": staff_notify.line_ready(), "email_ready": staff_notify.email_ready(),
+            "contacts": staff_notify.list_contacts()}
+
+
+@app.post("/admin/notify/contacts", status_code=201)
+async def admin_add_contact(req: StaffContactCreate, user: dict = Depends(admin_user)):
+    try:
+        return staff_notify.add_contact(req.label, req.channel, req.address, user["account"])
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.delete("/admin/notify/contacts/{contact_id}")
+async def admin_remove_contact(contact_id: int, user: dict = Depends(admin_user)):
+    if not staff_notify.remove_contact(contact_id, user["account"]):
+        raise HTTPException(status_code=404, detail="無此通知對象")
+    return {"removed": contact_id}
+
+
+@app.post("/admin/notify/test")
+async def admin_test_notify(user: dict = Depends(admin_user)):
+    """傳一則測試訊息給所有通知對象，回傳每一位的結果。"""
+    return {"results": await staff_notify.send_test(user["account"])}
 
 
 # ── 管理者：單張管理（上傳 → 預覽 → 上架／停用／退回）─────────────

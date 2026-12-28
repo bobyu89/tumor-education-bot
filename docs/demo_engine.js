@@ -147,12 +147,12 @@
     if (s.length === 1 && CN[s] !== undefined) return CN[s];
     return null;
   }
+  // 與 assessment.py 的 _extract_number 相同：「我一直拉」的「一」不可當成 1 分
   function extractNumber(text) {
-    var m = text.match(/\d+/);
-    if (m) return parseInt(m[0], 10);
-    m = text.match(/[零一二兩三四五六七八九十]+/);
-    if (m) return cnToInt(m[0]);
-    return null;
+    var m = text.match(/(?:^|\D)(\d+)(?!\d|\s*[次回趟遍天日週周月年度℃點小時個包杯顆公]|\s*分鐘)/);
+    if (m) return parseInt(m[1], 10);
+    var rest = text.replace(/[\s，。、！？!?.~～]|大概|大約|差不多|應該|可能|我|覺得|給|約|是|有|吧|啊|喔|左右/g, '');
+    return /^[零一二兩三四五六七八九十]+$/.test(rest) ? cnToInt(rest) : null;
   }
   function extractCount(text, units) {
     var m = text.match(new RegExp('(\\d+)\\s*[' + units + ']'));
@@ -164,6 +164,10 @@
   function has(text, words) { return words.some(function (w) { return text.indexOf(w) !== -1; }); }
   function parseSeverity(text) {
     var n = extractNumber(text);
+    if (n === null) {
+      var m = text.match(/([零一二兩三四五六七八九十]+)\s*分(?!鐘)/);
+      if (m) n = cnToInt(m[1]);
+    }
     if (n !== null) return Math.max(0, Math.min(10, n));
     if (has(text, ['受不了', '非常', '超級', '最嚴重', '太痛', '崩潰', '撐不住'])) return 9;
     if (has(text, ['很', '蠻', '挺', '滿', '厲害', '難受'])) return 7;

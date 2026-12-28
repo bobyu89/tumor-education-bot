@@ -29,6 +29,8 @@
 **2026-11 同儕審查後修正（紅旗 v2 與警示確認）**：紅旗補上發燒（含體溫 ≥38°C 判讀）、出血、脫水、過敏、
 台語說法，否定改為子句內緊貼判斷；病患端不再宣稱「已通知」，LINE 聲明非 24 小時監看；
 警示據實記錄是否送達，護理端有「未確認警示」清單與確認（`GET /alerts`、`POST /alerts/{id}/ack`）。
+**緊急**警示另外自動以 LINE／email 通知研究人員：管理者在網頁「緊急警示通知」設定對象，
+通知只含警示編號與時間（`backend/staff_notify.py`；email 需在 `.env` 填 `SMTP_*`）。
 值班流程草案見 [`docs/ops/警示處理SOP_草案.md`](docs/ops/警示處理SOP_草案.md)。
 ⚠️ 紅旗詞庫尚未經臨床人員審核與獨立測試集驗證，仍不可讓真實病患使用。
 
@@ -125,6 +127,7 @@ cd backend
 python -X utf8 test_security.py      # 資安回歸測試（對應資安審查各項）+ 前後端欄位契約
 python -X utf8 test_redflag.py       # 紅旗 v2 回歸測試集（redflag_cases.json，與演示引擎共用）
 python -X utf8 test_alerts.py        # 警示送達紀錄、未確認清單與確認、病患端安全文字
+python -X utf8 test_staff_notify.py  # 緊急警示自動通知研究人員（LINE／email 為模擬，不連外）
 python -X utf8 test_llm_claude.py    # Claude Sonnet 5.5 / Opus 5.5 串接（不呼叫 API）
 python -X utf8 test_kb_update.py     # 知識庫同步（改版／停用單張）、引用核對、單張版本紀錄
 python -X utf8 test_departments.py   # 多科別：設定檔、紅旗核心＋擴充、評估協定、依科別檢索

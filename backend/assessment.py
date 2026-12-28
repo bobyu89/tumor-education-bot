@@ -138,15 +138,22 @@ def _cn_to_int(s: str) -> int | None:
     return None
 
 
+_CN_NUM = "[零一二兩三四五六七八九十]+"
+_OTHER_UNITS = "次回趟遍天日週周月年度℃點小時個包杯顆公"      # 接這些單位的數字不是分數
+_FILLER = re.compile(r"[\s，。、！？!?.~～]|大概|大約|差不多|應該|可能|我|覺得|給|約|是|有|吧|啊|喔|左右")
+
+
 def _extract_number(text: str) -> int | None:
-    """泛用取數（用於嚴重度）：優先阿拉伯數字，否則第一個中文數字。"""
-    m = re.search(r"\d+", text)
+    """泛用取數：阿拉伯數字（後面不接其他單位），或整句就是中文數字（可帶「大概」「左右」等虛詞）。
+
+    中文數字不能隨便抓第一個：「我一直拉肚子」的「一」不是 1 分、「有一點」不是 1，
+    抓錯會把嚴重症狀記成輕微而不升級（2026-12 修正）。判斷不出來就回 None，由系統再問一次。
+    """
+    m = re.search(rf"(?<!\d)(\d+)(?!\d|\s*[{_OTHER_UNITS}]|\s*分鐘)", text)
     if m:
-        return int(m.group())
-    m = re.search(r"[零一二兩三四五六七八九十]+", text)
-    if m:
-        return _cn_to_int(m.group())
-    return None
+        return int(m.group(1))
+    rest = _FILLER.sub("", text)
+    return _cn_to_int(rest) if re.fullmatch(_CN_NUM, rest) else None
 
 
 def _extract_count(text: str, units: str) -> int | None:
@@ -166,6 +173,9 @@ def _extract_count(text: str, units: str) -> int | None:
 def parse_severity(text: str) -> int | None:
     """0–10。優先數字；否則用程度詞對應。"""
     n = _extract_number(text)
+    if n is None:                          # 句子裡的「七分」「我給七分」
+        m = re.search(rf"({_CN_NUM})\s*分(?!鐘)", text)
+        n = _cn_to_int(m.group(1)) if m else None
     if n is not None:
         return max(0, min(10, n))
     # 程度詞 → 分數

@@ -43,6 +43,12 @@ check("程度詞『受不了』→9", assessment.parse_severity("痛到受不了
 check("程度詞『有點』→4", assessment.parse_severity("有點不舒服") == 4)
 check("程度詞『輕微』→2", assessment.parse_severity("輕微而已") == 2)
 check("無法解析→None", assessment.parse_severity("嗯嗯") is None)
+for text, want in [("我一直拉肚子", None), ("一直痛", None), ("跟昨天一樣", None), ("拉了3天", None), ("三天了", None),
+                   ("七", 7), ("大概七分", 7), ("七分", 7), ("十", 10), ("8/10", 8), ("有一點痛", 4),
+                   ("一直很痛", 7), ("我覺得是八", 8)]:
+    check(f"『{text}』→{want}", assessment.parse_severity(text) == want)
+check("次數『一直拉』不當成 1 次", assessment._extract_count("一直拉", "次回趟遍") is None)
+check("次數『七次』『8次』『5』", [assessment._extract_count(t, "次回趟遍") for t in ("一天七次", "拉8次", "5")] == [7, 8, 5])
 
 print("\n=== 狀態機：無欄位症狀（口腔黏膜炎）低分 → 衛教、不升級 ===")
 db.clear_assessment_state("T1")
