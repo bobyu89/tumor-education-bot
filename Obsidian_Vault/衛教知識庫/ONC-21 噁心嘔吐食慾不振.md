@@ -5,7 +5,7 @@ topic: 噁心嘔吐食慾不振
 category: 腫瘤
 source: 三軍總醫院護理部　血液腫瘤科
 contact: "(02) 8792-7056"
-doc_version: 2024.08 十版
+doc_version: 2026.03
 approved: 2010.06 醫療紀錄管理審議會審核通過
 rag_index: true
 tags:
@@ -20,7 +20,7 @@ tags:
 
 ## 化療造成噁心、嘔吐、食慾不振的機轉
 
-人體腸胃道細胞有快速分裂的特性，因此易受化學藥物影響而產生噁心、嘔吐的症狀；此外，腫瘤細胞受到破壞後的代謝產物，也會抑制腦中的饑餓中樞，進而影響食慾。
+人體腸胃道細胞有快速分裂的特性，因此易受化學藥物影響而產生噁心、嘔吐的症狀；此外，腫瘤細胞受到破壞後的代謝產物，也會抑制腦中的饑餓中樞，進而影響食慾。化學治療的某些藥物會直接影響胃腸道和大腦的神經系統，從而導致患者在治療過程中出現嚴重的噁心與嘔吐症狀。
 
 ## 噁心、嘔吐、食慾不振的注意事項
 
@@ -49,8 +49,8 @@ tags:
 ## 參考資料
 <!-- rag-exclude -->
 
-- 林美良、林佳靜、張鶴齡、羅琦、馮清淳、鄭春秋（2021）‧贅生性疾病之護理‧於劉雪娥總校閱，成人內外科護理上册（八版，641-713 頁）‧華杏。
-- Hesketh, P. J. (2024). Prevention and treatment of chemotherapy-induced nausea and vomiting in adults. UpToDate. Retrieved May, 2024, from https://www.uptodate.com/contents/prevention-of-chemotherapy-induced-nausea-and-vomiting-in-adults?search=Prevention%20and%20treatment%20of%20chemotherapy-induced%20nausea%20and%20vomiting%20in%20adults&source=search_result&selectedTitle=1%7E89&usage_type=default&display_rank=1
+- Bai, L., Ni, L., Lu, J., Zhang, Y. Y., Yin, Y., Zhang, W., & Duan, X. (2024). Relationship between nausea and vomiting and physical activity in patients with lung cancer undergoing first chemotherapy. Frontiers in Oncology, 14, 1396637. doi: 10.3389/fonc.2024.1396637
+- Hesketh, P. (2024). Prevention and treatment of chemotherapy-induced nausea and vomiting in adults. UpToDate. Retrieved February 26, 2026, from https://www.uptodate.com/contents/prevention-of-chemotherapy-induced-nausea-and-vomiting-in-adults?search=Prevention%20and%20treatment%20of%20chemotherapy-induced%20nausea%20and%20vomiting%20in%20adults&source=search_result&selectedTitle=1%7E89&usage_type=default&display_rank=1
 
 ## 護理指導評值
 <!-- rag-exclude -->

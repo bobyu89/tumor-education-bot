@@ -123,6 +123,15 @@ check("PDF：每頁重複的頁首被移除", "CHEMO CARE LEAFLET" not in pdf_md
 check("PDF：頁碼被移除", "\n1\n" not in f"\n{pdf_md}\n" and not pdf_md.strip().endswith("3"))
 check("PDF：句子中間的斷行接回同一段", "Drink plenty of water and rest when you feel tired." in pdf_md)
 check("PDF：編號項目另起一段", "\n\n1. Call the nurse if you have a fever." in pdf_md)
+check("PDF：相容漢字換成標準字（檢索與關鍵字才比對得到）",
+      leaflets._standard_chars("化學治\uf9c1、\uf967適") == "化學治療、不適")
+check("PDF：全形標點與數字不被改動", leaflets._standard_chars("（１）是；２～４週？") == "（１）是；２～４週？")
+check("PDF：院內頁尾（含頁碼）與頁首認得出來",
+      all(leaflets._LEAFLET_FOOTER.match(s) for s in (
+          "46-ONC-21（2010.06 醫療紀錄管理審議會審核通過、2026.03）-1-",
+          "46-ONC-39(2014.06 醫療紀錄管理審議會審核通過、2024.08 六版) -2-"))
+      and leaflets._LEAFLET_HEADER.match("護理指導資訊 ONC-21") is not None)
+check("PDF：內文不會被當成頁尾", not leaflets._LEAFLET_FOOTER.match("10-15%（依醫師審核通過的處方）調整"))
 try:
     leaflets.convert("x.doc", b"abc")
     check("舊版 .doc 不接受", False)
