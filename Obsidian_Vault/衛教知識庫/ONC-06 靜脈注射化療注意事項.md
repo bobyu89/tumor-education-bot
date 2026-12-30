@@ -7,9 +7,10 @@ source: 三軍總醫院護理部　血液腫瘤科
 contact: "(02) 8792-7056"
 doc_version: 2025.06 八版
 approved: 2005.09 醫療紀錄管理審議會審核通過
-rag_index: false
+rag_index: true
+contains_emergency_terms: true
 tags:
-  - 衛教/待確認
+  - 衛教/化療給藥
 ---
 
 # 靜脈注射化學治療藥物注意事項

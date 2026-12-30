@@ -82,7 +82,7 @@ class RAGRetriever:
             if 1 - dist >= self.spec.min_similarity:   # 門檻依模型而定，見 embedding.MODELS
                 code = meta.get("code", "")
                 # 顯示用來源標籤：新 index 用「ONC-17 口腔黏膜炎」（frontmatter 的 source 是發行單位，
-                # 13 份全相同，不能拿來當來源標籤）；舊 index 退回 source_file。
+                # 每份都相同，不能拿來當來源標籤）；舊 index 退回 source_file。
                 label = (f"{code} {meta.get('topic', '')}".strip() if code
                          else meta.get("source") or meta.get("source_file", "unknown"))
                 output.append({

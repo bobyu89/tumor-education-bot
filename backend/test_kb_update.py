@@ -87,7 +87,7 @@ except SystemExit:
 
 print("\n=== 實際知識庫：chunk ID 含版本 ===")
 real_chunks, _ = index_vault.build_chunks()
-check("13 份單張都切得出段落", len({c.code for c in real_chunks}) == 13)
+check("16 份單張都切得出段落", len({c.code for c in real_chunks}) == 16)
 check("每個 chunk 都帶版本", all(c.doc_version for c in real_chunks))
 check("chunk ID 不重複", len({c.id for c in real_chunks}) == len(real_chunks))
 

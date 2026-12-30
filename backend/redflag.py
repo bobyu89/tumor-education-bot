@@ -78,6 +78,8 @@ HIGH_PHYSICAL: list[tuple[str, str]] = [
     ("cardiorespiratory", "re:(走|講|說)[^沒不無]{0,2}(幾步|兩步|路|話)[^沒不無]{0,3}就[^沒不無]{0,2}喘"),
     ("cardiorespiratory", "喘吁吁"), ("cardiorespiratory", "re:(胸口|胸部|胸前)[^沒不無]{0,5}(壓住|壓著|很緊)"),
     ("cardiorespiratory", "re:(呼吸|吸氣|吸一口氣)[^沒不無]{0,3}(吃力|費力|不過來)"), ("cardiorespiratory", "呼吸急促"), ("cardiorespiratory", "呼吸很急"), ("cardiorespiratory", "呼吸很費力"),
+    # 呼吸變慢：麻醉性止痛藥過量的警訊（單張 NSG-13 啟用時加入）
+    ("cardiorespiratory", "re:呼吸[^沒不無會]{0,3}(變慢|越來越慢|愈來愈慢|很慢|好慢)"),
     # 神經
     ("neuro", "手腳無力"), ("neuro", "半邊無力"), ("neuro", "單邊無力"),
     ("neuro", "說話不清楚"), ("neuro", "講話不清楚"), ("neuro", "嘴歪"),
@@ -117,6 +119,9 @@ HIGH_PHYSICAL: list[tuple[str, str]] = [
     # 外傷
     ("injury", "骨折"), ("injury", "撞到頭"), ("injury", "頭撞到"),
     ("injury", "re:跌倒.{0,4}頭"),
+    # 止痛藥過量
+    ("medication", "re:(止痛藥|嗎啡)[^沒不無會]{0,4}(過量|太多|超量)"),
+    ("medication", "re:(吃|用|打|貼)了?(太多|過量)[^沒不無會]{0,3}(止痛|嗎啡)"),
 ]
 
 MEDIUM: list[tuple[str, str]] = [

@@ -20,6 +20,7 @@ from dataclasses import dataclass
 
 from config import settings
 from prompt import UNANSWERABLE_MARK
+from safety_text import STOP_DRUG_PHRASE
 
 
 @dataclass
@@ -253,7 +254,7 @@ class MockClient:
             for s in re.split(r"[。；\n]+", body):
                 s = s.strip(" -•*　")
                 s = re.sub(r"^[（(][一二三四五六七八九十\d]+[）)]", "", s).strip()
-                if len(s) >= 8 and not s.endswith(("：", ":")):
+                if len(s) >= 8 and not s.endswith(("：", ":")) and STOP_DRUG_PHRASE not in s:   # 比照安全規則 2
                     by_source.setdefault(source, []).append(s)
 
         lines: list[str] = []

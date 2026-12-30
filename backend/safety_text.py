@@ -25,6 +25,7 @@ CATEGORY_LEAD = {
     "dehydration": "沒有尿、喝不下水或一直吐瀉，可能已經脫水，需要盡快就醫。",
     "allergy": "臉、嘴唇或喉嚨腫、全身起疹子，可能是嚴重過敏反應，需要立即處理。",
     "injury": "跌倒撞到頭或受傷需要盡快檢查。",
+    "medication": "止痛藥用量過多可能有危險，需要立即處理。",
 }
 DEFAULT_LEAD = "這個狀況需要立即處理。"
 
@@ -82,6 +83,21 @@ def safety_rule_for_prompt(channel: str, contact: str) -> str:
     return action
 
 
+# ── 止痛藥（單張 NSG-13）──
+# 單張原文寫出現副作用「應即時停止使用該種藥物，並告訴醫護人員」。單張不修改，但病患在家自行停藥可能
+# 疼痛失控或出現戒斷，所以系統不轉述這一句，並在回答提到止痛藥時固定附上下面的說明（不靠模型記得）。
+STOP_DRUG_PHRASE = "停止使用該種藥物"
+
+
+def painkiller_note(reply: str, channel: str, contact: str) -> str:
+    """回答提到止痛藥時要附加的固定說明；沒提到就回空字串。"""
+    if "止痛" not in reply:
+        return ""
+    urgent = f"{contact}。" if channel == "line" else "請立刻按呼叫鈴。"
+    return ("\n\n【止痛藥提醒】請不要自行停藥、加量或減量。覺得不舒服或懷疑是副作用時，請先聯絡醫療團隊，"
+            f"由醫師決定要不要停藥或換藥。如果呼吸變慢、呼吸困難或叫不醒，{urgent}")
+
+
 # ── 研究人員從後台傳的訊息（staff_chat.py）──
 # 病患可點選的回覆；待處理提問（info）是單向回答，不需要按鈕
 STAFF_QUICK_REPLIES = {
@@ -109,10 +125,12 @@ def staff_reply_ack(channel: str, contact: str) -> str:
 
 def export_for_demo(contact: str, overrides: dict | None = None) -> dict:
     """給 scripts/build_pages.py：演示頁（網頁情境）用的同一份文字。"""
-    cats = list(CATEGORY_LEAD) + ["self_harm", "other"]
+    cats = list(dict.fromkeys([*CATEGORY_LEAD, *(overrides or {}), "self_harm", "other"]))
     return {
         "emergency": {c: emergency_reply("web", c, contact, overrides) for c in cats},
         "deflect": deflect_reply("web", contact),
+        "painkiller_note": painkiller_note("止痛", "web", contact),
+        "stop_drug_phrase": STOP_DRUG_PHRASE,
         "escalation_suffix_web": "我已經幫您記錄，護理站的系統會顯示提醒，但不一定有人立刻看到，請按呼叫鈴讓護理師知道。",
         "escalation_high_note": "這個程度需要盡快就醫。",
     }

@@ -1,6 +1,6 @@
 # 腫瘤衛教機器人　Oncology Patient Education Chatbot
 
-針對化學治療病患的 RAG 衛教問答系統。知識庫為三軍總醫院護理部血液腫瘤科的 13 份衛教單張，
+針對化學治療病患的 RAG 衛教問答系統。知識庫為三軍總醫院護理部血液腫瘤科使用的 16 份衛教單張，
 檢索後由 LLM 依病患年齡／教育程度組裝個人化回答，並在偵測到緊急關鍵字時即時推播護理師。
 
 > ⚠️ 本系統僅供衛教參考，不做診斷、不建議藥物劑量。碰真實病患前請先完成 IRB 與資料隱私規範
@@ -131,6 +131,7 @@ python -X utf8 test_redflag.py       # 紅旗 v2 回歸測試集（redflag_cases
 python -X utf8 test_alerts.py        # 警示送達紀錄、未確認清單與確認、病患端安全文字
 python -X utf8 test_staff_notify.py  # 緊急警示自動通知研究人員（LINE／email 為模擬，不連外）
 python -X utf8 test_staff_chat.py    # 研究人員傳訊息給病患、回覆、沒回覆提醒打電話（LINE 為模擬）
+python -X utf8 test_pain.py          # 止痛藥安全規則（不自行停藥）、化療藥外滲、呼吸變慢
 python -X utf8 test_llm_claude.py    # Claude Sonnet 5.5 / Opus 5.5 串接（不呼叫 API）
 python -X utf8 test_kb_update.py     # 知識庫同步（改版／停用單張）、引用核對、單張版本紀錄
 python -X utf8 test_departments.py   # 多科別：設定檔、紅旗核心＋擴充、評估協定、依科別檢索
@@ -212,12 +213,12 @@ PRIMARY_MODEL=claude-sonnet-5
 ### Phase 3b：知識測驗（`backend/quiz.py`）
 
 前後測（pre/post）衡量衛教成效。題庫 `backend/quiz_bank.json` 由
-`scripts/build_quiz_bank.py` 從 13 份 ONC 單張的「護理指導評值」抽出（是非題 + 選擇題 + 正解），
+`scripts/build_quiz_bank.py` 從 16 份單張的「護理指導評值」抽出（是非題 + 選擇題 + 正解），
 研究用途經嚴格解析與人工校正（ONC-21 原件解答題號誤植已修正並註明）。
 
 | 端點 | 用途 |
 |---|---|
-| `GET /quiz/topics` | 13 個可測驗主題 |
+| `GET /quiz/topics` | 16 個可測驗主題 |
 | `GET /quiz/{onc_code}` | 出題（**不含答案**，防作弊） |
 | `POST /quiz/{onc_code}` | 提交作答，評分並存 `quiz_results`（phase=pre/post） |
 

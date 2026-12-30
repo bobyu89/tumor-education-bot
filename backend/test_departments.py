@@ -138,7 +138,7 @@ cardio_chunks = [c for c in chunks if c.dept == C]
 check("心臟科 2 份單張都切出段落", {c.code for c in cardio_chunks} == {"CV-01", "CV-02"})
 check("短章節不會被丟掉（一句話的「何時通知醫護人員」）",
       any(c.section == "何時通知醫護人員" for c in cardio_chunks))
-check("血液腫瘤科 13 份照常", len({c.code for c in chunks if c.dept == H}) == 13)
+check("血液腫瘤科 16 份照常", len({c.code for c in chunks if c.dept == H}) == 16)
 check("每個段落都帶科別", all(c.dept for c in chunks))
 
 import chromadb

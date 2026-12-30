@@ -190,7 +190,7 @@ with TestClient(main.app) as client:
 
     print("\n=== 清單 ===")
     items = client.get("/admin/leaflets", headers=A).json()["items"]
-    check("列出 13 份院內原始單張", len(items) == 13 and all(i["origin"] == "builtin" and i["active"] for i in items))
+    check("列出 16 份院內原始單張", len(items) == 16 and all(i["origin"] == "builtin" and i["active"] for i in items))
     check("清單有每份單張的段落數", all((i["chunks"] or 0) > 0 for i in items))
 
     print("\n=== 新單張（Markdown）===")
