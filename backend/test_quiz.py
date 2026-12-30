@@ -26,7 +26,7 @@ def check(name, cond):
 
 print("=== 題庫 ===")
 tp = quiz.topics()
-check("16 個主題", len(tp) == 16)
+check("15 個主題", len(tp) == 15)
 check("ONC-17 在清單", any(t["onc_code"] == "ONC-17" for t in tp))
 
 print("\n=== 出題不含答案（防作弊）===")
@@ -64,7 +64,7 @@ import main
 with TestClient(main.app) as client:
     P = testutil.login_headers(client, "P001", "patient123")
     r = client.get("/quiz/topics")
-    check("/quiz/topics → 16", r.status_code == 200 and len(r.json()) == 16)
+    check("/quiz/topics → 15", r.status_code == 200 and len(r.json()) == 15)
     r = client.get("/quiz/ONC-22")
     check("/quiz/ONC-22 出題且無答案", r.status_code == 200 and all("answer" not in i for i in r.json()["questions"]))
     r = client.post("/quiz/ONC-22", headers=P, json={

@@ -12,10 +12,10 @@ const P = (code) => data.patients.find((p) => p.code === code);
 const say = (s, t) => { const r = E.chat(s, t, data); console.log('  👤 ' + t + '\n  🤖 ' + r.reply.split('\n')[0].slice(0, 60) + (r.sources.length ? '  📚 ' + r.sources.join(', ') : '') + (r.emergency ? '  🚨' : '')); return r; };
 
 title('資料');
-check('16 份單張', data.leaflets.length === 16);
+check('15 份單張', data.leaflets.length === 15);
 check('章節皆有內容', data.leaflets.every((l) => l.sections.length >= 2 && l.sections.every((s) => s.text.length > 20)));
 check('排除參考資料／評值', data.leaflets.every((l) => l.sections.every((s) => !/參考資料|護理指導評值/.test(s.title))));
-check('16 組測驗', Object.keys(data.quiz).length === 16);
+check('15 組測驗', Object.keys(data.quiz).length === 15);
 
 const s1 = E.createSession(P('P001'));
 title('S1 一般衛教問答');

@@ -1,6 +1,6 @@
 # 腫瘤衛教機器人　Oncology Patient Education Chatbot
 
-針對化學治療病患的 RAG 衛教問答系統。知識庫為三軍總醫院護理部血液腫瘤科使用的 16 份衛教單張，
+針對化學治療病患的 RAG 衛教問答系統。知識庫為三軍總醫院護理部血液腫瘤科使用的 15 份衛教單張，
 檢索後由 LLM 依病患年齡／教育程度組裝個人化回答，並在偵測到緊急關鍵字時即時推播護理師。
 
 > ⚠️ 本系統僅供衛教參考，不做診斷、不建議藥物劑量。碰真實病患前請先完成 IRB 與資料隱私規範
@@ -213,12 +213,12 @@ PRIMARY_MODEL=claude-sonnet-5
 ### Phase 3b：知識測驗（`backend/quiz.py`）
 
 前後測（pre/post）衡量衛教成效。題庫 `backend/quiz_bank.json` 由
-`scripts/build_quiz_bank.py` 從 16 份單張的「護理指導評值」抽出（是非題 + 選擇題 + 正解），
+`scripts/build_quiz_bank.py` 從 15 份單張的「護理指導評值」抽出（是非題 + 選擇題 + 正解），
 研究用途經嚴格解析與人工校正（ONC-21 原件解答題號誤植已修正並註明）。
 
 | 端點 | 用途 |
 |---|---|
-| `GET /quiz/topics` | 16 個可測驗主題 |
+| `GET /quiz/topics` | 15 個可測驗主題 |
 | `GET /quiz/{onc_code}` | 出題（**不含答案**，防作弊） |
 | `POST /quiz/{onc_code}` | 提交作答，評分並存 `quiz_results`（phase=pre/post） |
 

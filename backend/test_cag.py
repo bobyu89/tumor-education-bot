@@ -43,7 +43,7 @@ print("=== kb.full_docs ===")
 kb.invalidate()
 docs = kb.full_docs(DEPT)
 codes = list(dict.fromkeys(d["code"] for d in docs))
-check("包含全部 16 份單張", len(codes) == 16)
+check("包含全部 15 份單張", len(codes) == 15)
 check("依代碼排序（快取前綴固定）", codes == sorted(codes))
 check("排除「參考資料」「護理指導評值」", not any(d["section"] in ("參考資料", "護理指導評值") for d in docs))
 check("欄位與 rag.query 相同（code、source、section、doc_version）",

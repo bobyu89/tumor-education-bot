@@ -90,7 +90,7 @@ print("\n=== 緊急情況 ===")
 r = ask("P904", "吃完止痛藥呼吸變慢", MockClient())
 check("呼吸變慢 → 固定就醫指引", r.is_emergency)
 r = ask("P904", "打化療的地方腫起來了", MockClient())
-check("化療藥外滲 → 固定指引並引用 ONC-06", r.is_emergency and "ONC-06" in r.response)
+check("化療藥外滲 → 固定指引（安全規則，不引用單張）", r.is_emergency and "外滲" in r.response and "ONC-06" not in r.response)
 r = ask("P904", "我吃了太多止痛藥", MockClient())
 check("止痛藥過量 → 固定指引", r.is_emergency and "過多" in r.response)
 
