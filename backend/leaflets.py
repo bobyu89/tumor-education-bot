@@ -19,6 +19,7 @@ import io
 import re
 import sys
 import threading
+import unicodedata
 import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -153,13 +154,30 @@ _SENT_END = "。！？：；」）!?:;"
 _PAGE_NO = re.compile(r"^(第?\s*\d+\s*(頁|/\s*\d+)?|\d+\s*/\s*\d+|page\s*\d+)$", re.I)
 
 
+# 院內單張每頁的頁首與頁尾（頁尾帶頁碼，逐頁不同，不能只靠「重複行」判斷）
+_LEAFLET_HEADER = re.compile(r"^護理指導資訊\s*[A-Z]{2,4}-\d+$")
+_LEAFLET_FOOTER = re.compile(r"^\d+-[A-Z]{2,4}-\d+\s*[（(].*審核通過.*[）)]\s*-?\s*\d+\s*-?$")
+# 院內 PDF 用符號字型畫的項目符號與箭頭，抽出來是私用區字元
+_SYMBOL_FONT = {0xF09D: "", 0xF0F0: "⇨"}
+
+
+def _standard_chars(text: str) -> str:
+    """相容漢字（外觀相同、編碼不同，如 U+F9C1「療」）換成標準字，否則檢索與關鍵字比對會漏。
+    只動這些字，不對整份做 NFKC，以免改到全形標點。"""
+    return "".join(
+        unicodedata.normalize("NFKC", ch) if "\uf900" <= ch <= "\ufaff" or "\u2e80" <= ch <= "\u2fdf"
+        else _SYMBOL_FONT.get(ord(ch), ch)
+        for ch in text
+    )
+
+
 def pdf_to_markdown(data: bytes) -> str:
     """PDF → 文字段落。去掉每頁重複的頁首頁尾與頁碼，把句子中間的斷行接回去。
     章節標題無法可靠判斷，一律不加 ##：管理者在預覽裡逐段核對時補上。"""
     try:
         from pypdf import PdfReader
         reader = PdfReader(io.BytesIO(data))
-        pages = [(page.extract_text() or "") for page in reader.pages]
+        pages = [_standard_chars(page.extract_text() or "") for page in reader.pages]
     except ImportError as e:
         raise LeafletError("伺服器沒有安裝 pypdf，無法讀取 PDF") from e
     except Exception as e:   # pypdf 對損毀檔會丟各種例外
@@ -181,7 +199,8 @@ def pdf_to_markdown(data: bytes) -> str:
     cur = ""
     for lines in page_lines:
         for ln in lines:
-            if not ln or ln in repeated or _PAGE_NO.match(ln):
+            if (not ln or ln in repeated or _PAGE_NO.match(ln)
+                    or _LEAFLET_HEADER.match(ln) or _LEAFLET_FOOTER.match(ln)):
                 if not ln and cur:
                     paras.append(cur); cur = ""
                 continue
