@@ -81,6 +81,15 @@ def patient_for_line(line_user_id: str) -> str | None:
     return row["patient_code"] if row else None
 
 
+def line_for_patient(patient_code: str) -> str | None:
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT line_user_id FROM line_bindings WHERE patient_code=? AND revoked_at IS NULL "
+            "ORDER BY id DESC LIMIT 1", (patient_code,)
+        ).fetchone()
+    return row["line_user_id"] if row else None
+
+
 def _recent_failures(line_user_id: str) -> int:
     since = _iso(datetime.now(timezone.utc) - FAIL_WINDOW)
     with get_conn() as conn:

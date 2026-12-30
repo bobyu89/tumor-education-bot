@@ -4,7 +4,7 @@
 去識別化硬要求：所有查詢只用假名代號（patient_code / pseudonym），永不觸碰 patients.real_name。
 
 但「病患自己打的字」可能含個資（2026-11 同儕審查：自由文字不是天然去識別化），所以匯出時
-對病患輸入的內容（messages.content 中 role=patient、alerts.trigger）遮蔽電話、身分證／居留證號、
+對人工輸入的內容（messages.content 中 role=patient、alerts.trigger、staff_messages.content）遮蔽電話、身分證／居留證號、
 email、LINE ID、病歷號等（規則見 pii.py）。限制：**人名、地址無法用規則可靠偵測**，
 正式匯出給研究分析前仍需人工抽查。LINE userId 只存在 events 表，不在任何匯出白名單內。
 """
@@ -23,6 +23,8 @@ EXPORT_TABLES = {
                  "model_id", "provider", "rag_doc_versions", "prompt_tokens", "completion_tokens",
                  "cache_read_tokens", "cache_write_tokens", "refusal_category", "ts", "content"],
     "alerts": ["patient_code", "trigger", "level", "ts"],
+    # 研究人員的訊息也是病患接收到的內容，分析時須納入考量；不匯出研究人員帳號
+    "staff_messages": ["patient_code", "alert_id", "via", "read_at", "ts", "content"],
     "comprehension_checks": ["patient_code", "onc_code", "rating", "ts"],
 }
 
@@ -125,7 +127,7 @@ def _export_value(table: str, row, col: str):
     value = row[col]
     if table == "messages" and col == "content" and row["role"] == "patient":
         return pii.scrub(value)
-    if table == "alerts" and col == "trigger":
+    if (table, col) in (("alerts", "trigger"), ("staff_messages", "content")):
         return pii.scrub(value)
     return value
 

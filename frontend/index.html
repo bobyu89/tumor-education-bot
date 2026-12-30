@@ -580,6 +580,23 @@
   .ack-item.high { border-left-color: var(--red-flag); }
   .ack-item.medium { border-left-color: var(--amber); }
   .ack-item.overdue { box-shadow: 0 0 0 2px var(--red-flag) inset; }
+  .ack-thread { margin: 6px 0; display: flex; flex-direction: column; gap: 4px; }
+  .ack-line { font-size: 12px; line-height: 1.5; padding: 5px 8px; border-radius: 8px; background: var(--surface-high); word-break: break-word; }
+  .ack-line.staff { background: var(--mint); }
+  .ack-line b { font-size: 10px; color: var(--on-surface-var); display: block; }
+  .ack-contact { font-size: 12px; margin: 4px 0; color: var(--on-surface-var); }
+  .ack-contact.call, .ack-contact.replied { font-weight: 700; padding: 5px 8px; border-radius: 8px; }
+  .ack-contact.call { background: var(--red-flag); color: white; }
+  .ack-contact.replied { background: var(--mint); color: var(--on-surface); }
+  .ack-compose textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; line-height: 1.5; padding: 7px 8px;
+                          border: 1px solid var(--outline-var, #bbb); border-radius: 8px; resize: vertical; margin-top: 6px; }
+  .ack-actions { display: flex; gap: 6px; margin-left: auto; }
+  .ack-item .ack-btn.msg { background: var(--primary); }
+  .ack-item .ack-btn.plain { background: transparent; color: var(--on-surface-var); border: 1px solid var(--outline); }
+  .ack-btn:disabled { opacity: .5; cursor: default; }
+  .timeline-msg.staff-msg { background: var(--surface-low); border-left: 3px solid var(--primary); align-self: flex-start; }
+  .role-tag.staff { background: var(--primary); }
+  .msg-bubble.ai.staff { border: 2px solid var(--primary); }
   .ack-msg { font-size: 12px; color: var(--on-surface); margin: 3px 0; word-break: break-all; }
   .ack-meta { font-size: 11px; color: var(--outline); display: flex; justify-content: space-between;
               align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -791,6 +808,7 @@
         <button class="action-btn" onclick="downloadCsv('symptom_scores')">⬇️ 症狀分數</button>
         <button class="action-btn" onclick="downloadCsv('messages')">⬇️ 對話紀錄</button>
         <button class="action-btn" onclick="downloadCsv('alerts')">⬇️ 紅旗事件</button>
+        <button class="action-btn" onclick="downloadCsv('staff_messages')">⬇️ 研究人員訊息</button>
         <button class="action-btn" onclick="downloadCsv('comprehension_checks')">⬇️ 了解程度</button>
       </div>
       <div style="font-size:11px;color:var(--outline);margin-top:6px;">
@@ -1060,6 +1078,9 @@ async function login() {
       document.getElementById('nav-code').textContent = currentCode;
       document.getElementById('init-time').textContent = now();
       showScreen('chat-screen');
+      staffMsgAfter = 0;
+      pollStaffMessages();
+      if (!window._inboxTimer) window._inboxTimer = setInterval(pollStaffMessages, 15000);
     } else {
       document.getElementById('r-code').textContent = currentCode;
       document.getElementById('admin-panel').style.display = data.role === 'admin' ? 'block' : 'none';
@@ -1088,7 +1109,7 @@ function hideLoginError() {
   document.getElementById('login-error').style.display = 'none';
 }
 
-function goBack() { showScreen('login-screen'); }
+function goBack() { staffDraft = null; showScreen('login-screen'); }
 function showScreen(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById(id).classList.add('active');
@@ -1165,7 +1186,23 @@ function handleKey(e) {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
 }
 
-function appendMessage(role, text, sources) {
+// 研究人員從後台傳來的訊息：定時查詢，與 AI 的回覆用外框和圖示區分
+let staffMsgAfter = 0;
+async function pollStaffMessages() {
+  if (currentRole !== 'patient' || document.hidden || !document.getElementById('chat-screen').classList.contains('active')) return;
+  try {
+    const res = await fetch(`${API}/staff-messages?after=${staffMsgAfter}`, { headers: { 'X-Auth-Token': authToken } });
+    if (!res.ok) return;
+    for (const m of await res.json()) {
+      if (m.id <= staffMsgAfter) continue;
+      staffMsgAfter = m.id;
+      appendMessage('ai', m.text, null, { staff: true, time: fmtTime(m.ts) });
+      if (m.quick_replies.length) appendAnswerChips(m.quick_replies);
+    }
+  } catch { /* 下次再查 */ }
+}
+
+function appendMessage(role, text, sources, opt = {}) {
   const area = document.getElementById('chat-area');
   const row = document.createElement('div');
   row.className = `msg-row ${role}`;
@@ -1174,11 +1211,11 @@ function appendMessage(role, text, sources) {
     ? `\n\n📄 ${[...new Set(sources)].slice(0,2).join('、')}` : '';
 
   row.innerHTML = role === 'ai'
-    ? `<div class="msg-avatar">🤖</div>
+    ? `<div class="msg-avatar">${opt.staff ? '👩‍⚕️' : '🤖'}</div>
        <div class="msg-meta">
-         <div class="msg-bubble ai">${escHtml(text)}</div>
+         <div class="msg-bubble ai${opt.staff ? ' staff' : ''}">${escHtml(text)}</div>
          ${sourceTxt ? `<div style="font-size:10px;color:var(--outline);margin-top:3px;padding-left:4px;">來源：${escHtml(sourceTxt.replace('\n\n📄 ',''))}</div>` : ''}
-         <div class="msg-time">${now()}</div>
+         <div class="msg-time">${opt.time ? escHtml(opt.time) : now()}</div>
        </div>`
     : `<div class="msg-meta">
          <div class="msg-bubble user">${escHtml(text)}</div>
@@ -1284,8 +1321,9 @@ function renderTimeline(msgs) {
   timeline.innerHTML = msgs.map(msg => {
     const isPatient = msg.role === 'patient';
     const isFlag = isPatient && (msg.redflag_level === 'high' || msg.redflag_level === 'medium');
-    const role = isPatient ? 'patient' : 'ai';
-    const roleLabel = isPatient ? '病患' : 'AI助理';
+    const isStaff = msg.role === 'staff';
+    const role = isPatient ? 'patient' : isStaff ? 'staff' : 'ai';
+    const roleLabel = isPatient ? '病患' : isStaff ? `研究人員 ${escHtml(msg.account)}` : 'AI助理';
     const cls = isFlag ? 'flag-msg' : `${role}-msg`;
     const tagCls = isFlag ? 'flag' : role;
     return `
@@ -1836,6 +1874,9 @@ async function connectNurseWS() {
         }
         loadSessions();   // 重新整理列表
         loadAlertQueue();
+      } else if (data.type === 'PATIENT_REPLY' || data.type === 'CALL_NEEDED') {
+        beep();
+        loadAlertQueue();
       }
     };
   } catch { setWsState(false); }
@@ -1859,10 +1900,73 @@ function deliveryTag(a) {
   return `・<span class="overdue-tag">當時無人在線</span>${sent ? `，已傳 ${sent}` : ''}`;
 }
 
+// ── 傳訊息給病患（POST /alerts/{id}/message，backend/staff_chat.py）──
+// 草稿存在這裡：清單每分鐘重畫一次，打到一半的字不會消失
+let staffDraft = null;      // { id, level, text, sending, error }
+const STAFF_TEMPLATE = {
+  high: '您好，我是研究人員。系統顯示您剛才提到身體不舒服，請問現在狀況如何？是否已經就醫？',
+  medium: '您好，我是研究人員。想關心您剛才提到的不舒服，現在有沒有好一點？',
+  info: '',
+};
+
+function openCompose(id, level) {
+  staffDraft = { id, level, text: STAFF_TEMPLATE[level] || '' };
+  loadAlertQueue(true);
+}
+function closeCompose() { staffDraft = null; loadAlertQueue(); }
+
+function composeHtml(a) {
+  const d = staffDraft;
+  return `<div class="ack-compose">
+      <textarea id="staff-text" rows="4" maxlength="1000" aria-label="傳給病患的訊息" ${d.sending ? 'disabled' : ''}
+        placeholder="${a.level === 'info' ? '回答這個問題，或說明該找誰詢問' : ''}" oninput="staffDraft.text = this.value">${escHtml(d.text).replace(/<br>/g, '\n')}</textarea>
+      <div class="admin-note">只用來關心與協助就醫：不診斷、不調整用藥，也不要寫病患姓名。系統會自動加上「緊急請撥 119」。</div>
+      ${d.error ? `<div class="overdue-tag" style="font-size:12px;">${escHtml(d.error)}</div>` : ''}
+      <div class="ack-meta"><span class="ack-actions">
+        <button class="ack-btn plain" onclick="closeCompose()" ${d.sending ? 'disabled' : ''}>取消</button>
+        <button class="ack-btn msg" onclick="sendStaffMessage()" ${d.sending ? 'disabled' : ''}>${d.sending ? '傳送中…' : a.level === 'info' ? '傳送並結案' : '傳送'}</button>
+      </span></div></div>`;
+}
+
+async function sendStaffMessage() {
+  const d = staffDraft;
+  if (!d || d.sending) return;
+  if (!d.text.trim()) { d.error = '請輸入訊息內容'; loadAlertQueue(); return; }
+  d.sending = true; d.error = ''; loadAlertQueue();
+  try {
+    const res = await apiFetch(`/alerts/${d.id}/message`, { method: 'POST', body: JSON.stringify({ text: d.text }) });
+    const out = await res.json();
+    if (res.ok) {
+      staffDraft = null;
+      if (out.error) alert(`LINE 沒有傳成功：${out.error}。\n病患登入網頁時才看得到這則訊息，緊急時請直接打電話。`);
+      else if (d.level === 'info') await fetch(`${API}/alerts/${d.id}/ack`, { method: 'POST', headers: { 'X-Auth-Token': authToken } });
+    } else { d.sending = false; d.error = typeof out.detail === 'string' ? out.detail : '傳送失敗，請稍後再試'; }
+  } catch { d.sending = false; d.error = '無法確認是否送出，請先看清單上有沒有這則訊息'; }
+  loadAlertQueue();
+}
+
+function sentLabel(m) {
+  if (m.read_at) return '網頁已讀';
+  if (m.via === 'line') return '已傳到 LINE';
+  return m.error ? `LINE 傳送失敗：${m.error}` : '未綁定 LINE，登入網頁才看得到';
+}
+
+function contactHtml(a) {
+  const thread = (a.thread || []).map((m) => `<div class="ack-line ${m.who}"><b>${m.who === 'staff'
+      ? `研究人員 ${escHtml(m.account)}・${escHtml(fmtTime(m.ts))}・${escHtml(sentLabel(m))}`
+      : `病患・${escHtml(fmtTime(m.ts))}`}</b>${escHtml(m.content.slice(0, 200))}</div>`).join('');
+  const c = a.contact || {};
+  const text = { call: '📞 病患沒有回覆或沒收到訊息，請改打電話',
+                 replied: '💬 病患已回覆，請查看內容。還需要協助就再傳訊息或打電話，完成後按「已處理」',
+                 waiting: c.wait_min ? `等待病患回覆，${c.wait_min} 分鐘後沒回覆請打電話` : '等待病患回覆' }[c.state];
+  return (thread ? `<div class="ack-thread">${thread}</div>` : '')
+    + (text ? `<div class="ack-contact ${escHtml(c.state)}">${text}</div>` : '');
+}
+
 // ── 未確認警示清單（GET /alerts、POST /alerts/{id}/ack）──
 const LEVEL_LABEL = { high: '緊急', medium: '注意', info: '待處理提問' };
 
-async function loadAlertQueue() {
+async function loadAlertQueue(focusCompose = false) {
   const box = document.getElementById('ack-queue');
   if (!box || !authToken) return;
   try {
@@ -1875,6 +1979,9 @@ async function loadAlertQueue() {
     document.getElementById('ack-count').textContent =
       items.length ? `（${items.length}${overdue ? `，逾時 ${overdue}` : ''}）` : '';
     if (!items.length) { box.innerHTML = '<div class="empty-flag">目前沒有未確認的警示</div>'; return; }
+    const old = document.getElementById('staff-text');
+    const caret = old && document.activeElement === old ? [old.selectionStart, old.selectionEnd] : null;
+    if (staffDraft && !items.some((a) => a.id === staffDraft.id)) staffDraft = null;     // 已由其他人結案
     box.innerHTML = items.map((a) => `
       <div class="ack-item ${escHtml(a.level)}${a.overdue ? ' overdue' : ''}">
         <div class="flag-record-top">
@@ -1886,13 +1993,22 @@ async function loadAlertQueue() {
         <div class="ack-meta">
           <span>${fmtTime(a.ts)}・${a.age_min} 分鐘前${a.overdue ? ` <span class="overdue-tag">逾時（時限 ${a.sla_min} 分）</span>` : ''}
             ${deliveryTag(a)}</span>
-          <button class="ack-btn" onclick="ackAlert(${Number(a.id)})">已處理</button>
+          <span class="ack-actions">
+            ${staffDraft && staffDraft.id === a.id ? '' : `<button class="ack-btn msg" data-level="${escHtml(a.level)}" onclick="openCompose(${Number(a.id)}, this.dataset.level)">傳訊息</button>`}
+            <button class="ack-btn" data-state="${escHtml((a.contact || {}).state || '')}" data-level="${escHtml(a.level)}" onclick="ackAlert(${Number(a.id)}, this.dataset)">已處理</button>
+          </span>
         </div>
+        ${contactHtml(a)}
+        ${staffDraft && staffDraft.id === a.id ? composeHtml(a) : ''}
       </div>`).join('');
+    const ta = document.getElementById('staff-text');
+    if (ta && (caret || focusCompose)) { ta.focus(); ta.setSelectionRange(...(caret || [ta.value.length, ta.value.length])); }
   } catch { box.innerHTML = '<div class="empty-flag">無法連線伺服器</div>'; }
 }
 
-async function ackAlert(id) {
+async function ackAlert(id, d = {}) {
+  if (d.level === 'high' && (d.state === 'waiting' || d.state === 'call')
+      && !confirm('病患還沒有回覆。\n確定已經用其他方式聯絡上，要標示為已處理嗎？\n（標示後就不會再提醒打電話）')) return;
   try {
     const res = await fetch(`${API}/alerts/${id}/ack`, { method: 'POST', headers: { 'X-Auth-Token': authToken } });
     if (res.status === 409) alert('這筆警示已由其他人確認。');

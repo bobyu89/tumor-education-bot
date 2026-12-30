@@ -28,6 +28,7 @@ _PATIENT_EVENTS = {
     "pii_masked": "輸入內容含個資，已遮蔽後才送出",
     "line_unbound": "解除 LINE 綁定",
     "binding_failed": "LINE 通行碼輸入錯誤",
+    "call_reminder": "病患未回覆訊息，提醒研究人員改打電話",
     "view_history": "查看對話紀錄",
     "view_trends": "查看症狀趨勢",
     "view_activity_log": "查看活動 LOG",
@@ -49,6 +50,7 @@ _STAFF_EVENTS = {
     "line_unbound": "解除 LINE 綁定",
     "staff_contact_added": "新增警示通知對象",
     "staff_contact_removed": "移除警示通知對象",
+    "staff_message_sent": "傳訊息給病患",
     "alert_notified": "傳送警示通知測試（成功）",
     "alert_notify_failed": "傳送警示通知測試（失敗）",
 }
@@ -70,6 +72,11 @@ def patient_activity(patient_code: str, limit: int = 500) -> list[dict]:
                 "summary": r["content"][:120],
                 "detail": {"redflag_level": r["redflag_level"], "answer_quality": r["answer_quality"]},
             })
+        for r in conn.execute(
+            "SELECT account, content, ts FROM staff_messages WHERE patient_code=?", (patient_code,)
+        ):
+            items.append({"ts": r["ts"], "kind": "message", "who": f"研究人員 {r['account']}",
+                          "summary": r["content"][:120], "detail": {}})
         for r in conn.execute(
             "SELECT trigger, level, ts FROM alerts WHERE patient_code=?", (patient_code,)
         ):
@@ -104,7 +111,7 @@ def patient_activity(patient_code: str, limit: int = 500) -> list[dict]:
             access = r["event_type"] in _ACCESS_EVENTS
             items.append({
                 "ts": r["ts"], "kind": "access" if access else "event",
-                "who": _actor_label(r["actor"]) if r["actor"] else "病患",
+                "who": _actor_label(r["actor"]) if r["actor"] else "系統" if r["event_type"] == "call_reminder" else "病患",
                 "summary": _PATIENT_EVENTS[r["event_type"]], "detail": {},
             })
 

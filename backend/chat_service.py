@@ -4,6 +4,7 @@
 流程：
   ① 紅旗瞬間篩檢（redflag.screen）—— 不進 RAG/LLM，毫秒級
      HIGH → 立刻推播 + 立刻回固定安全文字 + 落庫 → return
+     研究人員傳過訊息、正在等回覆 → 這句話當成回覆（staff_chat），回固定文字 → return
   ② 症狀結構化追問（assessment）—— 進行中則推進；偵測到新症狀則開始
   ③ 一般 RAG 問答：品質前置 → LLM → 品質標記 → 落庫
 
@@ -32,6 +33,7 @@ import departments
 import kb
 import pii
 import quality
+import staff_chat
 import staff_notify
 from config import settings
 from llm_client import LLMError, get_client
@@ -39,7 +41,7 @@ from models import ChatResponse, PatientProfile
 from prompt import build_prompt, build_system_blocks
 from rag import retriever
 from redflag import screen as redflag_screen
-from safety_text import deflect_reply, emergency_reply, escalation_reply, help_text
+from safety_text import deflect_reply, emergency_reply, escalation_reply, help_text, staff_reply_ack
 from websocket_manager import manager
 
 Channel = str   # "web" | "line"
@@ -90,9 +92,13 @@ async def process_message(pid: str, text: str, channel: Channel = "web") -> Chat
 
     # ① 紅旗瞬間篩檢（向量補充層會跑嵌入模型，丟到 thread 執行，不阻塞事件迴圈）
     flag = await asyncio.to_thread(redflag_screen, text, True, dept)
+    pending = staff_chat.awaiting(pid)      # 要在存入這則訊息之前判斷
     msg_id = db.add_message(pid, "patient", text,
                             redflag_level=flag.severity,
                             redflag_terms=flag.matched_keywords)
+
+    if pending:
+        await staff_chat.on_reply(pending, pid)
 
     if flag.severity == "high":
         await _notify({
@@ -114,6 +120,11 @@ async def process_message(pid: str, text: str, channel: Channel = "web") -> Chat
 
     # MEDIUM：推播（非緊急）＋進入未確認清單，不論之後走評估或衛教路徑都只記一次
     await _record_medium_alert(pid, flag, msg_id, channel, text)
+
+    if pending:        # 病患在回覆研究人員，不是在問 AI
+        reply = staff_reply_ack(channel, _contact(dept))
+        db.add_message(pid, "bot", reply, answer_quality="staff_reply_ack")
+        return _response(pid, reply, keywords=flag.matched_keywords)
 
     # ② 症狀結構化追問
     state = db.get_assessment_state(pid)

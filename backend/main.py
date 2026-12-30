@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
+import asyncio
 import json
 import logging
 import secrets
@@ -24,12 +25,13 @@ import departments
 import leaflets
 import line_bot
 import quiz
+import staff_chat
 import staff_notify
 import stats
 from chat_service import process_message
 from config import settings
 from models import (ChatRequest, ChatResponse, LeafletAction, LeafletDraftUpdate, LeafletUpload, LoginRequest,
-                    PatientCreate, QuizSubmit, StaffContactCreate)
+                    PatientCreate, QuizSubmit, StaffContactCreate, StaffMessage)
 from rag import retriever
 from security import (admin_user, check_patient_code, is_valid_patient_code,
                       patient_user, staff_from_ws_ticket, staff_user)
@@ -59,10 +61,12 @@ if FRONTEND_DIR.exists():
 async def startup():
     db.init_db()
     _bootstrap_accounts()
+    app.state.remind_task = asyncio.create_task(staff_chat.remind_loop())   # 病患沒回覆時提醒改打電話
 
 
 @app.on_event("shutdown")
 async def shutdown():
+    app.state.remind_task.cancel()
     await staff_notify.drain()        # 更新或重啟時，先把進行中的緊急通知送完
 
 
@@ -134,6 +138,12 @@ async def serve_frontend():
 @app.post("/chat", response_model=ChatResponse)
 async def chat(req: ChatRequest, user: dict = Depends(patient_user)):
     return await process_message(user["patient_code"], req.message, channel="web")
+
+
+@app.get("/staff-messages")
+async def patient_inbox(after: int = Query(default=0, ge=0), user: dict = Depends(patient_user)):
+    """研究人員傳給這位病患的訊息（網頁定時查詢）；取出即記為已讀。"""
+    return staff_chat.inbox(user["patient_code"], after)
 
 
 @app.get("/quiz/topics")
@@ -208,15 +218,16 @@ def _sla_minutes(level: str) -> int:
 @app.get("/alerts")
 async def list_alerts(status: str = Query(default="open", pattern="^(open|acked|all)$"),
                       user: dict = Depends(staff_user)):
-    """未確認（或全部）警示，high 優先。overdue＝超過確認時限仍未確認（時限見 config.ALERT_SLA_*）。"""
+    """未確認（或全部）警示，high 優先。overdue＝超過時限仍沒有人確認、也沒有人聯絡病患（時限見 config.ALERT_SLA_*）。"""
     _audit(user, "view_alerts", status=status)
     now = datetime.now(timezone.utc)
     items = db.list_alerts(status)
+    staff_chat.annotate(items)
     for a in items:
         age = (now - datetime.fromisoformat(a["ts"])).total_seconds() / 60
         a["age_min"] = int(age)
         a["sla_min"] = _sla_minutes(a["level"])
-        a["overdue"] = a["ack_at"] is None and age > a["sla_min"]
+        a["overdue"] = a["ack_at"] is None and not a["contacted"] and age > a["sla_min"]
     return {"status": status, "nurse_connections": manager.connection_count,
             "notify": staff_notify.status(), "items": items}
 
@@ -231,6 +242,15 @@ async def ack_alert(alert_id: int, user: dict = Depends(staff_user)):
         raise HTTPException(status_code=409, detail="此警示已被確認")
     _audit(user, "ack_alert", alert_id=alert_id)
     return {"ok": True, "alert_id": alert_id, "ack_by": user["account"]}
+
+
+@app.post("/alerts/{alert_id}/message", status_code=201)
+async def message_patient(alert_id: int, req: StaffMessage, user: dict = Depends(staff_user)):
+    """從後台傳訊息給這筆警示的病患。via＝line（LINE 已接收）或 web（等病患登入網頁）。"""
+    try:
+        return await staff_chat.send(alert_id, req.text, user["account"])
+    except staff_chat.SendError as e:
+        raise HTTPException(status_code=e.status, detail=e.detail)
 
 
 # ── 活動 LOG ──────────────────────────────────────────────────────

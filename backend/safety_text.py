@@ -82,6 +82,31 @@ def safety_rule_for_prompt(channel: str, contact: str) -> str:
     return action
 
 
+# ── 研究人員從後台傳的訊息（staff_chat.py）──
+# 病患可點選的回覆；待處理提問（info）是單向回答，不需要按鈕
+STAFF_QUICK_REPLIES = {
+    "high": ["已經就醫", "正要去就醫", "還沒就醫", "已經好多了"],
+    "medium": ["好多了", "跟之前差不多", "更不舒服了"],
+}
+
+
+def _urgent_line(channel: str, contact: str) -> str:
+    return f"如果情況緊急，{contact}，" if channel == "line" else "如果情況緊急，請按呼叫鈴或撥打 119，"
+
+
+def staff_message(channel: str, text: str, contact: str, level: str) -> str:
+    """在研究人員寫的內容前後加上固定說明：這是真人傳的、可以直接回覆、緊急時不要等。"""
+    ask = "" if level == "info" else "請直接在這裡回覆。"
+    return f"【研究人員訊息】\n{text}\n\n{ask}{_urgent_line(channel, contact)}不要等待訊息。"
+
+
+def staff_reply_ack(channel: str, contact: str) -> str:
+    """病患回覆研究人員後的固定文字（不經 LLM）。不承諾多久內有人看到。"""
+    return ("已收到您的回覆，研究人員會在服務時段查看。"
+            f"{_urgent_line(channel, contact)}不要等待回覆。\n"
+            "如果您剛才是想問照護問題，請再輸入一次。")
+
+
 def export_for_demo(contact: str, overrides: dict | None = None) -> dict:
     """給 scripts/build_pages.py：演示頁（網頁情境）用的同一份文字。"""
     cats = list(CATEGORY_LEAD) + ["self_harm", "other"]

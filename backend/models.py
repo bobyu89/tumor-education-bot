@@ -65,6 +65,11 @@ class StaffContactCreate(BaseModel):
     address: Optional[str] = Field(default=None, max_length=254)
 
 
+class StaffMessage(BaseModel):
+    """研究人員從後台傳給病患的訊息。"""
+    text: str = Field(max_length=2000)
+
+
 class QuizSubmit(BaseModel):
     answers: dict            # {題號: 作答}，如 {"1": "O", "4": "3"}
     phase: str = "post"      # pre | post

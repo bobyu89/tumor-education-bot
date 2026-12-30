@@ -23,7 +23,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 8   # v2：assessment_state；v3：events.actor + LINE 通行碼綁定；v4：messages.rag_doc_versions；v5：patients.department；v6：leaflet_versions；v7：messages 快取用量與拒答類別；v8：staff_contacts
+SCHEMA_VERSION = 9   # v2：assessment_state；v3：events.actor + LINE 通行碼綁定；v4：messages.rag_doc_versions；v5：patients.department；v6：leaflet_versions；v7：messages 快取用量與拒答類別；v8：staff_contacts；v9：staff_messages、alerts.call_reminded_at
 DB_PATH = Path(__file__).resolve().parent.parent / "data" / "tumor_bot.sqlite3"
 
 
@@ -186,6 +186,19 @@ CREATE TABLE IF NOT EXISTS staff_contacts (
     revoked_at      TEXT
 );
 
+-- 研究人員從後台傳給病患的訊息（v9，backend/staff_chat.py）。與 messages 分開：不送給外部 AI
+CREATE TABLE IF NOT EXISTS staff_messages (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_code TEXT NOT NULL,
+    alert_id     INTEGER NOT NULL,
+    account      TEXT NOT NULL,            -- 傳送的研究人員帳號
+    content      TEXT NOT NULL,
+    ts           TEXT NOT NULL,
+    via          TEXT NOT NULL,            -- line＝LINE 已接收；web＝等病患登入網頁時顯示
+    error        TEXT,                     -- LINE 傳送失敗的原因
+    read_at      TEXT                      -- 網頁實際顯示給病患的時間（LINE 無法得知是否已讀）
+);
+
 -- LINE 會重送 webhook，以事件 ID 去重，避免同一個急症通知兩次（v3）
 CREATE TABLE IF NOT EXISTS line_events_seen (
     event_id TEXT PRIMARY KEY,
@@ -224,6 +237,8 @@ CREATE INDEX IF NOT EXISTS idx_messages_patient ON messages(patient_code, ts);
 CREATE INDEX IF NOT EXISTS idx_alerts_patient   ON alerts(patient_code, ts);
 CREATE INDEX IF NOT EXISTS idx_symptom_patient  ON symptom_scores(patient_code, ts);
 CREATE INDEX IF NOT EXISTS idx_events_patient   ON events(patient_code, ts);
+CREATE INDEX IF NOT EXISTS idx_staff_messages  ON staff_messages(alert_id, id);
+CREATE INDEX IF NOT EXISTS idx_staff_msg_pt    ON staff_messages(patient_code, ts);
 CREATE INDEX IF NOT EXISTS idx_line_bindings    ON line_bindings(line_user_id);
 """
 
@@ -255,6 +270,11 @@ def init_db() -> None:
         pcols = {r["name"] for r in conn.execute("PRAGMA table_info(patients)")}
         if "department" not in pcols:
             conn.execute("ALTER TABLE patients ADD COLUMN department TEXT")
+
+        # v9 遷移：是否已提醒研究人員改用電話聯絡（每筆警示只提醒一次）
+        acols = {r["name"] for r in conn.execute("PRAGMA table_info(alerts)")}
+        if "call_reminded_at" not in acols:
+            conn.execute("ALTER TABLE alerts ADD COLUMN call_reminded_at TEXT")
 
         row = conn.execute("SELECT MAX(version) AS v FROM schema_version").fetchone()
         if row["v"] is None or row["v"] < SCHEMA_VERSION:
@@ -438,13 +458,15 @@ def list_sessions_summary() -> list[dict]:
 
 
 def get_patient_messages(patient_code: str) -> list[dict]:
+    """完整對話，含研究人員從後台傳的訊息（role=staff）。"""
     with get_conn() as conn:
-        rows = conn.execute(
+        rows = [dict(r) for r in conn.execute(
             "SELECT role, content, ts, redflag_level, answer_quality "
-            "FROM messages WHERE patient_code=? ORDER BY id",
-            (patient_code,),
-        ).fetchall()
-    return [dict(r) for r in rows]
+            "FROM messages WHERE patient_code=? ORDER BY id", (patient_code,))]
+        staff = [dict(r) for r in conn.execute(
+            "SELECT 'staff' AS role, content, ts, account FROM staff_messages WHERE patient_code=? ORDER BY id",
+            (patient_code,))]
+    return sorted(rows + staff, key=lambda m: m["ts"]) if staff else rows
 
 
 # ── 症狀評估（Phase 2）────────────────────────────────────────────
