@@ -12,10 +12,10 @@ const P = (code) => data.patients.find((p) => p.code === code);
 const say = (s, t) => { const r = E.chat(s, t, data); console.log('  👤 ' + t + '\n  🤖 ' + r.reply.split('\n')[0].slice(0, 60) + (r.sources.length ? '  📚 ' + r.sources.join(', ') : '') + (r.emergency ? '  🚨' : '')); return r; };
 
 title('資料');
-check('13 份單張', data.leaflets.length === 13);
+check('15 份單張', data.leaflets.length === 15);
 check('章節皆有內容', data.leaflets.every((l) => l.sections.length >= 2 && l.sections.every((s) => s.text.length > 20)));
 check('排除參考資料／評值', data.leaflets.every((l) => l.sections.every((s) => !/參考資料|護理指導評值/.test(s.title))));
-check('13 組測驗', Object.keys(data.quiz).length === 13);
+check('15 組測驗', Object.keys(data.quiz).length === 15);
 
 const s1 = E.createSession(P('P001'));
 title('S1 一般衛教問答');
@@ -28,6 +28,12 @@ r = say(s1, '內關穴在哪裡怎麼按');
 check('來源 ONC-35', r.sources[0] && r.sources[0].startsWith('ONC-35'));
 r = say(s1, '血小板低的時候刷牙要注意什麼');
 check('來源 ONC-18', r.sources[0] && r.sources[0].startsWith('ONC-18'));
+
+title('止痛藥（單張 NSG-13）');
+r = say(s1, '吃止痛藥會不會上癮');
+check('來源 NSG-13、附止痛藥提醒、不轉述停藥那句', r.sources[0] && r.sources[0].startsWith('NSG-13') && /不要自行停藥、加量或減量/.test(r.reply) && !/停止使用該種藥物/.test(r.reply));
+r = say(s1, '化療後掉頭髮會長回來嗎');
+check('沒提到止痛藥就不附提醒', !/止痛藥提醒/.test(r.reply));
 
 title('S2 症狀評估未達門檻 → 衛教');
 r = say(s1, '我一直拉肚子');

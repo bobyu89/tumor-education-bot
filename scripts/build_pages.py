@@ -2,7 +2,7 @@
 產生 GitHub Pages 靜態演示頁的資料檔 docs/demo_data.js。
 
 來源：
-  Obsidian_Vault/衛教知識庫/ONC-*.md   → 13 份單張的章節全文（排除「參考資料」「護理指導評值」）
+  Obsidian_Vault/衛教知識庫/*.md   → 啟用中（rag_index: true）單張的章節全文（排除「參考資料」「護理指導評值」）
   backend/quiz_bank.json               → 知識測驗題庫（靜態頁在瀏覽器內評分，正解會在原始碼中，僅供演示）
   backend/redflag.py、safety_text.py   → 紅旗規則與病患端安全回覆（演示引擎直接用同一份，不另外手抄）
   本檔內的 PATIENTS / SEED             → 與 scripts/seed_demo.py 對應的 5 位模擬病患與歷程摘要
@@ -36,6 +36,8 @@ KEYWORDS = {
     "ONC-37": ["疲憊", "很累", "累", "沒力氣", "體力", "睡眠", "睡不好", "倦怠"],
     "ONC-38": ["手麻", "腳麻", "麻木", "刺痛", "神經", "麻麻", "燙傷"],
     "ONC-39": ["過敏", "蕁麻疹", "藥物反應", "起疹", "發癢"],
+    "NSG-13": ["止痛", "疼痛", "嗎啡", "貼片", "很痛", "疼痛分數"],
+    "ONC-05": ["什麼是化療", "什麼是化學治療", "為什麼要化療", "為什麼要做化療", "療程", "幾次化療"],
     "ONC-40": ["紅疹", "疹子", "皮膚", "乾燥", "癢", "防曬"],
 }
 
@@ -100,7 +102,7 @@ def _clean_line(line: str) -> str | None:
     s = line.rstrip()
     if not s or s == "---":
         return None
-    if s.startswith("![[") or s.startswith("!["):          # 圖片
+    if s.startswith(("![[", "![", "%%")):                   # 圖片、Obsidian 註解
         return None
     if re.match(r"^>\s*\[!\w+\]", s):                        # callout 標頭行
         return None
@@ -211,7 +213,8 @@ def export_safety_text() -> dict:
 
 
 def main():
-    leaflets = [parse_leaflet(p) for p in sorted(VAULT.glob("ONC-*.md"))]
+    leaflets = [parse_leaflet(p) for p in sorted(VAULT.glob("*.md"))
+                if re.search(r"^rag_index:\s*true\s*$", p.read_text(encoding="utf-8"), re.M)]
     quiz = json.loads((ROOT / "backend" / "quiz_bank.json").read_text(encoding="utf-8"))
     data = {"leaflets": leaflets, "quiz": quiz, "patients": PATIENTS, "seed": SEED,
             "redflag": export_redflag(), "safetyText": export_safety_text(),

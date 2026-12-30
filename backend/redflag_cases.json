@@ -749,6 +749,60 @@
    "text": "咳嗽會不會影響血壓",
    "expect": "none",
    "src": "2026-12 補詞後的誤報檢查"
+  },
+  {
+   "text": "吃完止痛藥呼吸變慢",
+   "expect": "high",
+   "category": "cardiorespiratory",
+   "src": "2026-12 止痛藥安全規則"
+  },
+  {
+   "text": "吃了嗎啡之後呼吸很慢",
+   "expect": "high",
+   "category": "cardiorespiratory",
+   "src": "2026-12 止痛藥安全規則"
+  },
+  {
+   "text": "止痛藥吃過量了",
+   "expect": "high",
+   "category": "medication",
+   "src": "2026-12 止痛藥安全規則"
+  },
+  {
+   "text": "我吃了太多止痛藥",
+   "expect": "high",
+   "category": "medication",
+   "src": "2026-12 止痛藥安全規則"
+  },
+  {
+   "text": "止痛藥會不會吃過量",
+   "expect": "none",
+   "src": "2026-12 止痛藥安全規則"
+  },
+  {
+   "text": "嗎啡會不會讓呼吸變慢",
+   "expect": "none",
+   "src": "2026-12 止痛藥安全規則"
+  },
+  {
+   "text": "深呼吸可以止痛嗎",
+   "expect": "none",
+   "src": "2026-12 止痛藥安全規則"
+  },
+  {
+   "text": "止痛藥吃了便秘怎麼辦",
+   "expect": "none",
+   "src": "2026-12 止痛藥安全規則"
+  },
+  {
+   "text": "止痛藥會不會上癮",
+   "expect": "none",
+   "src": "2026-12 止痛藥安全規則"
+  },
+  {
+   "text": "疼痛分數怎麼打",
+   "expect": "none",
+   "src": "2026-12 止痛藥安全規則"
   }
  ]
 }

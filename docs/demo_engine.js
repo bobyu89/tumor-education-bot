@@ -211,18 +211,18 @@
   // 病患端固定文字一律來自 data.safetyText（由 backend/safety_text.py 匯出）
 
   // ── 生成（對應 MockClient）───────────────────────────────────
-  function sentences(text) {
+  function sentences(text, stopDrug) {
     return text.split(/[。；\n]+/).map(function (s) {
       return s.replace(/^[\s\-•*　]+/, '').replace(/^[（(][一二三四五六七八九十\d]+[）)]/, '').trim();
-    }).filter(function (s) { return s.length >= 8 && !/[：:]$/.test(s); });
+    }).filter(function (s) { return s.length >= 8 && !/[：:]$/.test(s) && s.indexOf(stopDrug) === -1; });
   }
-  function compose(docs, tone) {
+  function compose(docs, tone, stopDrug) {
     var cfg = { simple: [1, 2], general: [2, 3], detailed: [2, 4] }[tone] || [2, 3];
     var byLeaflet = {}, order = [];
     docs.filter(function (d) { return d.score >= MIN_SCORE; }).forEach(function (d) {
       var key = d.code + ' ' + d.topic;
       if (!byLeaflet[key]) { byLeaflet[key] = []; order.push(key); }
-      sentences(d.text).forEach(function (s) { if (byLeaflet[key].indexOf(s) === -1) byLeaflet[key].push(s); });
+      sentences(d.text, stopDrug).forEach(function (s) { if (byLeaflet[key].indexOf(s) === -1) byLeaflet[key].push(s); });
     });
     if (!order.length) return null;
     var lines = [];
@@ -343,7 +343,8 @@
       trace.push({ step: '④ 品質閘', result: '無合格來源（<' + MIN_SCORE + '）→ 不進 LLM，固定轉介文字' });
       return finish(s, data.safetyText.deflect, [], 'deflected_no_source', trace, flag, mediumAlert);
     }
-    var text = compose(good, s.patient.tone);
+    var text = compose(good, s.patient.tone, data.safetyText.stop_drug_phrase);
+    if (text.indexOf('止痛') !== -1) text += data.safetyText.painkiller_note;
     trace.push({ step: '④ 生成', result: '規則組裝（' + s.patient.tone + ' 語氣）；正式版由 LLM 依病患年齡／教育程度改寫' });
     trace.push({ step: '⑤ 品質閘', result: 'grounded（有來源、未自述無法回答）' });
     var sources = [];

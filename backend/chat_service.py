@@ -41,7 +41,8 @@ from models import ChatResponse, PatientProfile
 from prompt import build_prompt, build_system_blocks
 from rag import retriever
 from redflag import screen as redflag_screen
-from safety_text import deflect_reply, emergency_reply, escalation_reply, help_text, staff_reply_ack
+from safety_text import (deflect_reply, emergency_reply, escalation_reply, help_text, painkiller_note,
+                         staff_reply_ack)
 from websocket_manager import manager
 
 Channel = str   # "web" | "line"
@@ -252,7 +253,7 @@ async def _rag_answer(pid: str, query_text: str, flag, msg_id: int, channel: Cha
         label = quality.classify(result.text, rag_docs, known)
         used = rag_docs
         if cag:
-            # CAG 提供了整科單張：來源與版本只記回答實際引用的單張，不然每則都列出全部 13 份
+            # CAG 提供了整科單張：來源與版本只記回答實際引用的單張，不然每則都列出全科單張
             cited = quality.cited_codes(result.text, known)
             used = [d for d in rag_docs if d["code"] in cited]
             sources = list(dict.fromkeys(d["source"] for d in used))
@@ -287,7 +288,7 @@ async def _rag_answer(pid: str, query_text: str, flag, msg_id: int, channel: Cha
         # 固定轉介文字不是依單張回答，不顯示來源（檢索結果仍記在 messages 供分析）
         return _response(pid, lead + reply, sources=[], keywords=flag.matched_keywords)
 
-    reply = result.text
+    reply = result.text + painkiller_note(result.text, channel, _contact(dept))
     db.add_message(pid, "bot", lead + reply, rag_sources=sources,
                    model_id=result.model_id, provider=result.provider,
                    prompt_tokens=result.prompt_tokens, completion_tokens=result.completion_tokens,

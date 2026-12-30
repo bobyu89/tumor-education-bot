@@ -7,9 +7,11 @@ source: 三軍總醫院護理部
 contact: "(02) 8792-7056"
 doc_version: 2026.03
 approved: 2011.05 醫療紀錄管理審議會審核通過
-rag_index: false
+rag_index: true
+contains_emergency_terms: true
 tags:
-  - 衛教/待確認
+  - 衛教/症狀照護
+  - 症狀/疼痛
 ---
 
 # 疼痛護理指導
