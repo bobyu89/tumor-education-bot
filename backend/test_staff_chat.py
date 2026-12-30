@@ -1,7 +1,7 @@
 """
 研究人員從後台傳訊息給病患（staff_chat.py）測試，不需 API key、不連外：LINE 是假的。
 
-驗證：送達方式據實記錄、病患的回覆不交給 AI 但照樣篩檢紅旗、15 分鐘沒回覆提醒打電話（只提醒一次）、
+驗證：送達方式據實記錄、病患的回覆不交給 AI 但照樣篩檢紅旗、1 小時沒回覆提醒打電話（只提醒一次）、
 權限與稽核、研究人員寫的內容不進外部 AI、通知內容不含病患資料、匯出遮蔽個資。
 
 執行：cd backend && python -X utf8 test_staff_chat.py
@@ -124,7 +124,7 @@ with TestClient(main.app) as client:
     check("病患登入後看得到，標明是研究人員", len(m) == 1 and m[0]["text"].startswith("【研究人員訊息】") and "請問現在狀況如何？" in m[0]["text"])
     check("附緊急指引與可點選的回覆", "119" in m[0]["text"] and m[0]["quick_replies"] == STAFF_QUICK_REPLIES["high"])
     check("不透露研究人員帳號", "R001" not in json.dumps(m))
-    check("記為已讀 → 改為等待回覆", item(a["id"])["contact"] == {"state": "waiting", "wait_min": 15})
+    check("記為已讀 → 改為等待回覆", item(a["id"])["contact"] == {"state": "waiting", "wait_min": 60})
     check("after 之後沒有新訊息", client.get(f"/staff-messages?after={m[0]['id']}", headers=P).json() == [])
     check("after 不接受負數", client.get("/staff-messages?after=-1", headers=P).status_code == 422)
 
@@ -177,7 +177,7 @@ with TestClient(main.app) as client:
     body = msg["contents"]["body"]["contents"][0]["text"]
     check("內容標明研究人員、附 119、有按鈕", "【研究人員訊息】" in body and "119" in body and len(msg["quickReply"]["items"]) == 4)
     check("手機通知預覽不露出內容", msg["altText"] == line_bot.STAFF_ALT and "就醫" not in msg["altText"])
-    check("等待回覆 15 分鐘", item(a2["id"])["contact"] == {"state": "waiting", "wait_min": 15})
+    check("等待回覆 60 分鐘", item(a2["id"])["contact"] == {"state": "waiting", "wait_min": 60})
     replies = []
     async def fake_send(user_id, token, text, **k): replies.append(text)
     line_bot.send = fake_send
@@ -196,14 +196,14 @@ with TestClient(main.app) as client:
     check("後台顯示應改打電話與原因", it["contact"]["state"] == "call" and "額度" in it["thread"][0]["error"])
     line_fail[0] = None; ack_all()
 
-    print("\n=== 15 分鐘沒回覆 → 提醒打電話 ===")
+    print("\n=== 1 小時沒回覆 → 提醒打電話 ===")
     client.post("/admin/notify/contacts", json={"label": "護理師", "channel": "line"}, headers=A)
     run_sql("UPDATE staff_contacts SET address='Ustaff', bound_at='x'")
     chat("我發燒39度", P2); a2 = alert_of("P002")
     mid = send(a2["id"], "請問就醫了嗎？").json()["id"]
     line_calls.clear()
     check("時間未到不提醒", asyncio.run(sc.remind_due()) == 0)
-    age_staff_message(mid, 16)
+    age_staff_message(mid, 61)
     check("狀態改為請打電話", item(a2["id"])["contact"]["state"] == "call")
     check("提醒一次", asyncio.run(sc.remind_due()) == 1 and [u for u, _ in line_calls] == ["Ustaff"])
     t = line_calls[0][1]["text"]
@@ -216,18 +216,18 @@ with TestClient(main.app) as client:
     ack_all()
 
     chat("我發燒39度", P2); a2 = alert_of("P002")
-    age_staff_message(send(a2["id"]).json()["id"], 16); chat("已經就醫", P2)
+    age_staff_message(send(a2["id"]).json()["id"], 61); chat("已經就醫", P2)
     check("回覆過就不提醒", asyncio.run(sc.remind_due()) == 0)
     mid = send(a2["id"], "請好好休息").json()["id"]
     check("研究人員補充一句，不會重新催打電話", item(a2["id"])["contact"] == {"state": "waiting", "wait_min": None})
     ack_all(); llm.clear(); chat("白血球低要注意什麼？", P2)
     check("結案後病患發問直接由 AI 回答", len(llm) == 1)
-    chat("我發燒39度", P2); a2 = alert_of("P002"); age_staff_message(send(a2["id"]).json()["id"], 16); ack_all()
+    chat("我發燒39度", P2); a2 = alert_of("P002"); age_staff_message(send(a2["id"]).json()["id"], 61); ack_all()
     check("已結案不提醒", asyncio.run(sc.remind_due()) == 0)
 
     print("\n=== 注意、待處理提問 ===")
     chat("體溫37.6度", P3); a3 = alert_of("P003", "medium")
-    age_staff_message(send(a3["id"]).json()["id"], 60)
+    age_staff_message(send(a3["id"]).json()["id"], 90)
     check("注意：不催打電話", asyncio.run(sc.remind_due()) == 0 and item(a3["id"])["contact"]["state"] == "waiting")
     ack_all()
     db.set_assessment_state("P003", "diarrhea", "ask_severity", {})
@@ -242,7 +242,7 @@ with TestClient(main.app) as client:
 
     print("\n=== 逾時標示 ===")
     run_sql("DELETE FROM staff_messages")
-    old = (datetime.now(timezone.utc) - timedelta(minutes=30)).isoformat()
+    old = (datetime.now(timezone.utc) - timedelta(minutes=90)).isoformat()
     x, y = db.add_alert("P004", "發燒", "high", None), db.add_alert("P004", "胸痛", "high", None)
     run_sql("UPDATE alerts SET ts=? WHERE id IN (?,?)", old, x, y)
     check("沒聯絡 → 兩筆都逾時", item(x)["overdue"] and item(y)["overdue"])

@@ -65,12 +65,12 @@ class Settings(BaseSettings):
 
     # ── 警示確認時限（分鐘）：超過即在護理端標示「逾時」。⚠️ 預設值待臨床團隊依值班 SOP 確認 ──
     # 見 docs/ops/警示處理SOP_草案.md。系統只負責標示逾時，不會自動打電話或升級。
-    ALERT_SLA_HIGH_MIN: int = 15
+    ALERT_SLA_HIGH_MIN: int = 60           # 同意書寫 1 小時
     ALERT_SLA_MEDIUM_MIN: int = 240
     ALERT_SLA_INFO_MIN: int = 1440
 
-    # 緊急警示傳訊息給病患後，幾分鐘沒回覆就提醒研究人員改打電話（backend/staff_chat.py；同意書寫 15 分鐘）
-    STAFF_REPLY_WAIT_MIN: int = 15
+    # 緊急警示傳訊息給病患後，幾分鐘沒回覆就提醒研究人員改打電話（backend/staff_chat.py；同意書寫 1 小時）
+    STAFF_REPLY_WAIT_MIN: int = 60
 
     # ── 緊急警示自動通知研究人員（backend/staff_notify.py；對象由管理者在網頁設定）──
     # LINE 沿用上面的官方帳號；email 需填 SMTP_HOST 與 SMTP_FROM。587＝STARTTLS，465＝SSL，一律加密

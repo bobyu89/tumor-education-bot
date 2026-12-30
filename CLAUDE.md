@@ -15,7 +15,7 @@
 - 個資遮蔽規則單一來源是 `backend/pii.py`：病患說的話送進 LLM 前與匯出研究資料時都要經過它；本機資料庫保留原文。改規則要跑 `test_pii.py`（臨床數值不可被遮）。
 - 紅旗漏接的第二道防線：模型輸出 `[緊急就醫]`（`prompt.EMERGENCY_MARK`）→ `chat_service` 回固定就醫指引並建立 HIGH 警示。
 - 緊急（HIGH）警示自動通知研究人員：`backend/staff_notify.py`，對象由管理者在網頁設定（`staff_contacts`，schema v8）；LINE 沿用同一個官方帳號，email 用 `SMTP_*`。通知內容只能有警示編號與時間，不可加入病患代號、症狀或對話。
-- 研究人員從後台傳訊息給病患：`backend/staff_chat.py`（`POST /alerts/{id}/message`，schema v9 `staff_messages`）。訊息不進 `messages`、不送外部 AI；病患在等待回覆期間說的第一句話視為回覆，照樣篩紅旗但回固定文字。緊急警示過 `STAFF_REPLY_WAIT_MIN`（15）分鐘沒回覆，提醒研究人員改打電話；這個時限與同意書一致，改了要一起改。
+- 研究人員從後台傳訊息給病患：`backend/staff_chat.py`（`POST /alerts/{id}/message`，schema v9 `staff_messages`）。訊息不進 `messages`、不送外部 AI；病患在等待回覆期間說的第一句話視為回覆，照樣篩紅旗但回固定文字。緊急警示過 `STAFF_REPLY_WAIT_MIN`（60）分鐘沒回覆，提醒研究人員改打電話；這個時限與 `ALERT_SLA_HIGH_MIN`（60）都與同意書一致，改了要一起改。
 - 紅旗規則單一來源是 `backend/redflag.py`，病患端安全文字是 `backend/safety_text.py`；改了要跑 `python -X utf8 scripts/build_pages.py` 重建 `docs/demo_data.js`（演示引擎直接讀匯出的規則）。
 - Cloudflare 測試部署：`deploy/cloudflare/`（Worker + 容器，網站密碼保護；硬碟暫時、只供測試），映像用根目錄 Dockerfile 加 `BAKE_MODELS=1`；步驟見 `docs/deploy/Cloudflare測試部署.md`。
 - 演示不需 API key：`.env` 設 `LLM_PROVIDER=mock`；`scripts/seed_demo.py --reset` 植入模擬病患，`scripts/demo_dry_run.py` 彩排 9 個情境；腳本在 `docs/demo/演示腳本.md`。
