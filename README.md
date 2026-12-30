@@ -131,7 +131,7 @@ python -X utf8 test_redflag.py       # 紅旗 v2 回歸測試集（redflag_cases
 python -X utf8 test_alerts.py        # 警示送達紀錄、未確認清單與確認、病患端安全文字
 python -X utf8 test_staff_notify.py  # 緊急警示自動通知研究人員（LINE／email 為模擬，不連外）
 python -X utf8 test_staff_chat.py    # 研究人員傳訊息給病患、回覆、沒回覆提醒打電話（LINE 為模擬）
-python -X utf8 test_pain.py          # 止痛藥安全規則（不自行停藥）、化療藥外滲、呼吸變慢
+python -X utf8 test_pain.py          # 止痛藥安全規則（不自行停藥）、呼吸變慢、用藥過量
 python -X utf8 test_llm_claude.py    # Claude Sonnet 5.5 / Opus 5.5 串接（不呼叫 API）
 python -X utf8 test_kb_update.py     # 知識庫同步（改版／停用單張）、引用核對、單張版本紀錄
 python -X utf8 test_departments.py   # 多科別：設定檔、紅旗核心＋擴充、評估協定、依科別檢索

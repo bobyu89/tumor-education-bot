@@ -8,7 +8,7 @@
 - 測試不需 API key：`cd backend && python -X utf8 test_phase1.py`、`test_phase2.py`、`test_phase3.py`、`test_quiz.py`、`test_integration.py`、`test_redflag.py`、`test_alerts.py`、`test_staff_notify.py`、`test_staff_chat.py`、`test_pain.py`、`test_llm_claude.py`、`test_kb_update.py`、`test_departments.py`、`test_leaflets.py`、`test_cag.py`、`test_pii.py`、`test_retrieval.py`（需已同步的索引）；演示引擎 `node scripts/test_pages_engine.js`。
 - 知識庫交給模型的方式 `KB_MODE`：`auto`（預設：Anthropic Claude 且本科單張總字數 ≤ `CAG_MAX_CHARS` 用 cag，否則 rag；演示模式一律 rag）、`rag`（檢索相關段落）、`cag`（`backend/kb.py`：本科全部單張放進 system 固定前段，Claude prompt caching，`CACHE_TTL` 預設 1h）。messages 記錄快取用量與拒答類別（schema v7）。依據見 `docs/knowledge/RAG與CAG比較.md`；實測比較用 `scripts/live_llm_eval.py --kb rag cag`。
 - 正式收案 LLM 為 Anthropic Claude Sonnet 5.5 或 Opus 5.5（`LLM_PROVIDER=anthropic`）；這兩個模型不接受 `temperature`，以 `LLM_EFFORT` 控制。
-- 衛教知識庫以院內現行 15 份單張為準，不修改單張內容；範圍外問題由系統轉介。ONC-06（靜脈注射，使用者決定不納入）與 ONC-28（和 ONC-21 內容衝突）放在 `knowledge/hemato-oncology/待確認單張/`，不啟用；化療藥外滲的紅旗規則與單張無關，仍保留。
+- 衛教知識庫以院內現行 15 份單張為準，不修改單張內容；範圍外問題由系統轉介。ONC-06（靜脈注射，使用者決定不納入）與 ONC-28（和 ONC-21 內容衝突）放在 `knowledge/hemato-oncology/待確認單張/`，不啟用。
 - 止痛藥（單張 NSG-13）：單張寫副作用時「應即時停止使用該種藥物」，系統不轉述這一句（`prompt.SAFETY_BOUNDARY` 規則 2），回答提到止痛藥時由 `safety_text.painkiller_note` 固定附上「不要自行停藥、加量或減量，先聯絡醫療團隊」。改了要跑 `test_pain.py`。
 - 科別：`knowledge/<科別>/manifest.json`（單張來源、緊急電話、紅旗擴充、症狀評估協定）；病患綁定科別，檢索、紅旗與評估都依科別。紅旗分「通用核心」（`redflag.py`）與「科別擴充」（manifest）。新增科別見 `docs/knowledge/新增科別說明.md`，不需改程式。
 - 管理者可在網頁「單張管理」上傳 Word／Markdown／PDF、上架、停用、退回（`backend/leaflets.py`，見 `docs/knowledge/單張管理後台.md`）：上架版本寫在 `data/leaflets/<科別>/<代碼>.md` 覆蓋層（同代碼優先於原始單張），版本紀錄在 `leaflet_versions`，上架即同步索引。
