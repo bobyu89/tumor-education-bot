@@ -161,17 +161,17 @@ def drop_line(line_user_id: str) -> None:
 
 
 # ── 傳送 ──────────────────────────────────────────────────────────
-def compose(alert_id: int, ts: str) -> str:
+def compose(alert_id: int, ts: str, title: str = "緊急警示",
+            body: str = "有研究對象觸發緊急警示。請登入管理系統查看內容並依流程聯絡，處理後按「已處理」。") -> str:
     when = datetime.fromisoformat(ts).astimezone(TAIPEI).strftime("%m/%d %H:%M")
-    text = (f"【緊急警示】編號 {alert_id}（{when}）\n"
-            "有研究對象觸發緊急警示。請登入管理系統查看內容並依流程聯絡，處理後按「已處理」。")
+    text = f"【{title}】編號 {alert_id}（{when}）\n{body}"
     return f"{text}\n{settings.SITE_URL}" if settings.SITE_URL else text
 
 
-async def _send_line(user_id: str, text: str, retry_key: str) -> None:
+async def _send_line(user_id: str, message: dict, retry_key: str) -> None:
     try:
         async with httpx.AsyncClient(timeout=10) as client:
-            r = await client.post(LINE_PUSH, json={"to": user_id, "messages": [{"type": "text", "text": text}]},
+            r = await client.post(LINE_PUSH, json={"to": user_id, "messages": [message]},
                                   headers={"Authorization": f"Bearer {settings.LINE_CHANNEL_ACCESS_TOKEN}",
                                            "X-Line-Retry-Key": retry_key})   # 同一把鑰匙重試，LINE 不會重複送
     except httpx.HTTPError as e:
@@ -208,15 +208,20 @@ def _send_email_sync(to: str, text: str) -> None:
         raise NotifyError(f"郵件傳送失敗（{type(e).__name__}）", retry=True)
 
 
-async def _deliver(contact: dict, text: str) -> str | None:
-    """傳給一位對象，必要時重試。成功回 None，失敗回原因。"""
+async def deliver_line(user_id: str, message: dict) -> str | None:
+    """用同一套重試機制傳一則 LINE 訊息（staff_chat 傳給病患時用）。成功回 None，失敗回原因。"""
+    return await _deliver({"id": "patient", "channel": "line", "address": user_id}, message)
+
+
+async def _deliver(contact: dict, text: str | dict) -> str | None:
+    """傳給一位對象，必要時重試。成功回 None，失敗回原因。text 為 dict 時是組好的 LINE 訊息。"""
     if not _ready(contact["channel"]):
         return f"{CHANNEL_NAME[contact['channel']]} 尚未設定"
     key = str(uuid.uuid4())
     for delay in (*RETRY_DELAYS, None):
         try:
             if contact["channel"] == "line":
-                await _send_line(contact["address"], text, key)
+                await _send_line(contact["address"], text if isinstance(text, dict) else {"type": "text", "text": text}, key)
             else:
                 await asyncio.to_thread(_send_email_sync, contact["address"], text)
             return None
@@ -252,15 +257,28 @@ async def notify_high(alert_id: int, patient_code: str) -> None:
         if _recently_notified(patient_code, alert_id):
             db.log_event("alert_notify_skipped", patient_code, {"alert_id": alert_id})
             return
-        with db.get_conn() as conn:
-            ts = conn.execute("SELECT ts FROM alerts WHERE id=?", (alert_id,)).fetchone()["ts"]
-        results = await _deliver_all(compose(alert_id, ts))
+        results = await _deliver_all(compose(alert_id, _alert_ts(alert_id)))
         sent = sorted({r["channel"] for r in results if r["ok"]})
         if sent:
             db.add_alert_channels(alert_id, sent)
         _log_results(results, alert_id, patient_code)
     except Exception:
         logging.exception("[notify] 警示 %s 通知流程失敗", alert_id)
+        db.log_event("alert_notify_failed", patient_code, {"alert_id": alert_id, "errors": ["系統錯誤"]})
+
+
+def _alert_ts(alert_id: int) -> str:
+    with db.get_conn() as conn:
+        return conn.execute("SELECT ts FROM alerts WHERE id=?", (alert_id,)).fetchone()["ts"]
+
+
+async def notify_text(alert_id: int, patient_code: str, title: str, body: str) -> None:
+    """同一筆警示的後續通知（病患已回覆、請改打電話）。body 同樣不可含病患代號、症狀或對話。"""
+    try:
+        if _active():
+            _log_results(await _deliver_all(compose(alert_id, _alert_ts(alert_id), title, body)), alert_id, patient_code)
+    except Exception:
+        logging.exception("[notify] 警示 %s 後續通知失敗", alert_id)
         db.log_event("alert_notify_failed", patient_code, {"alert_id": alert_id, "errors": ["系統錯誤"]})
 
 
@@ -277,7 +295,11 @@ def _log_results(results: list[dict], alert_id: int | None, patient_code: str | 
 
 def schedule(alert_id: int, patient_code: str) -> None:
     """在背景通知，立刻返回：病患的就醫指引不等待 LINE 或郵件伺服器。"""
-    task = asyncio.create_task(notify_high(alert_id, patient_code))
+    run_in_background(notify_high(alert_id, patient_code))
+
+
+def run_in_background(coro) -> None:
+    task = asyncio.create_task(coro)
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)
 

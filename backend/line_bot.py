@@ -41,6 +41,7 @@ RATE_LIMITED = "通行碼輸入錯誤次數過多，請 15 分鐘後再試，或
 STAFF_BOUND = "設定完成！有緊急警示時，這個帳號會收到通知。請不要封鎖本帳號，否則會收不到。"
 STAFF_ONLY = "這個帳號用來接收緊急警示通知，無法在這裡提問或處理警示。請登入管理系統查看。"
 TEXT_ONLY = "目前只能處理文字訊息喔。"
+STAFF_ALT = "研究人員傳了一則訊息給您，請開啟查看"      # 手機通知預覽只顯示這句，不露出內容
 
 
 def enabled() -> bool:
@@ -154,12 +155,12 @@ QUICK_LABEL_MAX = 20      # 按鈕文字上限 20 字
 
 
 def build_message(text: str, *, private: bool = False, urgent: bool = False,
-                  quick_replies: list[str] | None = None) -> dict:
+                  quick_replies: list[str] | None = None, alt: str | None = None) -> dict:
     text = text[:MAX_TEXT]
     if not private and not urgent:
         msg = {"type": "text", "text": text}
     else:
-        alt = "⚠️ 請立即查看：重要提醒" if urgent else "您有一則新的衛教回覆"
+        alt = alt or ("⚠️ 請立即查看：重要提醒" if urgent else "您有一則新的衛教回覆")
         msg = {
             "type": "flex", "altText": alt,
             "contents": {"type": "bubble", "body": {
