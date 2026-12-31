@@ -97,6 +97,7 @@ async def process_message(pid: str, text: str, channel: Channel = "web") -> Chat
     msg_id = db.add_message(pid, "patient", text,
                             redflag_level=flag.severity,
                             redflag_terms=flag.matched_keywords)
+    db.CURRENT_TURN.set((pid, msg_id))      # 之後存的機器人回覆都對應到這一則
 
     if pending:
         await staff_chat.on_reply(pending, pid)

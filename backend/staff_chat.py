@@ -28,6 +28,7 @@ MAX_LEN = 1000
 AWAIT_WINDOW = timedelta(hours=24)        # 超過就不再把病患的話當成回覆、也不再提醒打電話
 INBOX_WINDOW = timedelta(days=7)          # 病患登入網頁時，往回顯示幾天內的研究人員訊息
 CHECK_EVERY_SEC = 30
+ONE_WAY = ("info", "review")               # 回答問題或更正：說明完就結案，病患接著問的話仍由 AI 回答
 
 
 class SendError(Exception):
@@ -59,7 +60,7 @@ async def send(alert_id: int, text: str, account: str) -> dict:
             "INSERT INTO staff_messages(patient_code, alert_id, account, content, ts, via) VALUES (?,?,?,?,?,'web')",
             (pid, alert_id, account, text, db._now())).lastrowid
     # 真人已接手：結束進行中的症狀追問，否則病患的回覆會被當成評估答案
-    if level != "info" and db.get_assessment_state(pid):
+    if level not in ONE_WAY and db.get_assessment_state(pid):
         db.clear_assessment_state(pid)
         db.log_event("assessment_abort", pid, {"by": "staff_message"})
 
@@ -92,7 +93,7 @@ def awaiting(pid: str) -> dict | None:
     with db.get_conn() as conn:
         row = conn.execute(
             """SELECT s.id, s.alert_id, a.level FROM staff_messages s JOIN alerts a ON a.id = s.alert_id
-               WHERE s.patient_code=? AND a.ack_at IS NULL AND a.level != 'info' AND s.ts >= ?
+               WHERE s.patient_code=? AND a.ack_at IS NULL AND a.level NOT IN ('info','review') AND s.ts >= ?
                  AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.patient_code = s.patient_code
                                  AND m.role='patient' AND m.ts > s.ts)
                ORDER BY s.id DESC LIMIT 1""", (pid, _ago(AWAIT_WINDOW))).fetchone()

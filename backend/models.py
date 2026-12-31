@@ -70,6 +70,12 @@ class StaffMessage(BaseModel):
     text: str = Field(max_length=2000)
 
 
+class ReplyReview(BaseModel):
+    """研究人員核對系統回覆的結果。"""
+    verdict: Literal["ok", "issue"]
+    note: str = Field(default="", max_length=300)
+
+
 class QuizSubmit(BaseModel):
     answers: dict            # {題號: 作答}，如 {"1": "O", "4": "3"}
     phase: str = "post"      # pre | post

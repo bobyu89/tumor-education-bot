@@ -28,7 +28,15 @@
 
 **2026-11 同儕審查後修正（紅旗 v2 與警示確認）**：紅旗補上發燒（含體溫 ≥38°C 判讀）、出血、脫水、過敏、
 台語說法，否定改為子句內緊貼判斷；病患端不再宣稱「已通知」，LINE 聲明非 24 小時監看；
-警示據實記錄是否送達，護理端有「未確認警示」清單與確認（`GET /alerts`、`POST /alerts/{id}/ack`）。
+警示據實記錄是否送達，護理端有未確認警示清單與確認（`GET /alerts`、`POST /alerts/{id}/ack`）。
+
+**研究工作台（2026-12-31）**：研究人員與管理者登入後的首頁。
+- **回覆狀況**：所有病人的每一則提問與系統回覆在同一份清單；「要處理」列出緊急、注意、答不出來的提問，
+  以及依據要核對、系統錯誤、沒有回覆的項目，最急的在前。點開可看完整問答與依據單張，直接傳訊息給病人、
+  核對回答或標記有問題（`backend/workbench.py`，`GET /replies`、`POST /replies/{id}/review`）。
+- **衛教單張**（管理者）：查看 AI 目前依據的內容，上傳新版、停用、退回，立即生效。
+- 另有病人對話、研究資料（統計與 CSV）、帳號與通知（管理者）。
+
 **緊急**警示另外自動以 LINE／email 通知研究人員：管理者在網頁「緊急警示通知」設定對象，
 通知只含警示編號與時間（`backend/staff_notify.py`；email 需在 `.env` 填 `SMTP_*`）。
 研究人員可在警示旁**傳訊息給病患**（LINE，或病患登入網頁時顯示），病患按按鈕回覆；緊急警示 1 小時沒回覆，
@@ -60,7 +68,7 @@
 | `backend/rag.py` | 向量檢索 |
 | `backend/embedding.py` | 共用嵌入層，torch → ONNX 自動 fallback |
 | `scripts/index_vault.py` | 從 Markdown 知識庫建立向量索引 |
-| `frontend/index.html` | 單頁前端（登入 / 病患聊天 / 研究者儀表板） |
+| `frontend/index.html` | 單頁前端（登入 / 病患聊天 / 研究工作台） |
 
 ## 快速開始
 
@@ -131,6 +139,7 @@ python -X utf8 test_redflag.py       # 紅旗 v2 回歸測試集（redflag_cases
 python -X utf8 test_alerts.py        # 警示送達紀錄、未確認清單與確認、病患端安全文字
 python -X utf8 test_staff_notify.py  # 緊急警示自動通知研究人員（LINE／email 為模擬，不連外）
 python -X utf8 test_staff_chat.py    # 研究人員傳訊息給病患、回覆、沒回覆提醒打電話（LINE 為模擬）
+python -X utf8 test_workbench.py    # 研究工作台：提問與回覆配對、要處理清單、核對與標記
 python -X utf8 test_pain.py          # 止痛藥安全規則（不自行停藥）、呼吸變慢、用藥過量
 python -X utf8 test_llm_claude.py    # Claude Sonnet 5.5 / Opus 5.5 串接（不呼叫 API）
 python -X utf8 test_kb_update.py     # 知識庫同步（改版／停用單張）、引用核對、單張版本紀錄

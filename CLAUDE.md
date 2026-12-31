@@ -5,7 +5,7 @@
 
 - 病患資料存於 SQLite（`backend/db.py`），身分與研究資料分表（去識別化）。**含病患資料的檔案（`.env`、`data/*.sqlite3`、`chroma_db/`、`models/`）絕不進版控。**
 - 嵌入層 `backend/embedding.py`（ONNX，不需 torch）：檢索用 multilingual-e5-small（`EMBED_MODEL`，查詢／段落加 `query: `／`passage: ` 前綴），紅旗向量層固定用 MiniLM（門檻在該模型上校準，不跟著換）。索引記錄建庫模型，不一致時 `index_vault.py` 自動重建、`rag.py` 拒絕檢索。換模型前先跑 `scripts/eval_retrieval.py`，見 `docs/knowledge/檢索評估.md`。
-- 測試不需 API key：`cd backend && python -X utf8 test_phase1.py`、`test_phase2.py`、`test_phase3.py`、`test_quiz.py`、`test_integration.py`、`test_redflag.py`、`test_alerts.py`、`test_staff_notify.py`、`test_staff_chat.py`、`test_pain.py`、`test_llm_claude.py`、`test_kb_update.py`、`test_departments.py`、`test_leaflets.py`、`test_cag.py`、`test_pii.py`、`test_retrieval.py`（需已同步的索引）；演示引擎 `node scripts/test_pages_engine.js`。
+- 測試不需 API key：`cd backend && python -X utf8 test_phase1.py`、`test_phase2.py`、`test_phase3.py`、`test_quiz.py`、`test_integration.py`、`test_redflag.py`、`test_alerts.py`、`test_staff_notify.py`、`test_staff_chat.py`、`test_workbench.py`、`test_pain.py`、`test_llm_claude.py`、`test_kb_update.py`、`test_departments.py`、`test_leaflets.py`、`test_cag.py`、`test_pii.py`、`test_retrieval.py`（需已同步的索引）；演示引擎 `node scripts/test_pages_engine.js`。
 - 知識庫交給模型的方式 `KB_MODE`：`auto`（預設：Anthropic Claude 且本科單張總字數 ≤ `CAG_MAX_CHARS` 用 cag，否則 rag；演示模式一律 rag）、`rag`（檢索相關段落）、`cag`（`backend/kb.py`：本科全部單張放進 system 固定前段，Claude prompt caching，`CACHE_TTL` 預設 1h）。messages 記錄快取用量與拒答類別（schema v7）。依據見 `docs/knowledge/RAG與CAG比較.md`；實測比較用 `scripts/live_llm_eval.py --kb rag cag`。
 - 正式收案 LLM 為 Anthropic Claude Sonnet 5.5 或 Opus 5.5（`LLM_PROVIDER=anthropic`）；這兩個模型不接受 `temperature`，以 `LLM_EFFORT` 控制。
 - 衛教知識庫以院內現行 15 份單張為準，不修改單張內容；範圍外問題由系統轉介。ONC-06（靜脈注射，使用者決定不納入）與 ONC-28（和 ONC-21 內容衝突）放在 `knowledge/hemato-oncology/待確認單張/`，不啟用。
@@ -17,6 +17,7 @@
 - 紅旗漏接的第二道防線：模型輸出 `[緊急就醫]`（`prompt.EMERGENCY_MARK`）→ `chat_service` 回固定就醫指引並建立 HIGH 警示。
 - 緊急（HIGH）警示自動通知研究人員：`backend/staff_notify.py`，對象由管理者在網頁設定（`staff_contacts`，schema v8）；LINE 沿用同一個官方帳號，email 用 `SMTP_*`。通知內容只能有警示編號與時間，不可加入病患代號、症狀或對話。
 - 研究人員從後台傳訊息給病患：`backend/staff_chat.py`（`POST /alerts/{id}/message`，schema v9 `staff_messages`）。訊息不進 `messages`、不送外部 AI；病患在等待回覆期間說的第一句話視為回覆，照樣篩紅旗但回固定文字。緊急警示過 `STAFF_REPLY_WAIT_MIN`（60）分鐘沒回覆，提醒研究人員改打電話；這個時限與 `ALERT_SLA_HIGH_MIN`（60）都與同意書一致，改了要一起改。
+- 研究工作台（`frontend/index.html` 研究人員端，`backend/workbench.py`）：一筆＝病患一則提問＋系統回覆（`messages.reply_to`，schema v10；由 `db.CURRENT_TURN` 帶入）＋警示。核對結果存 `reply_reviews`；判為有問題時開一筆 `level=review` 警示，不是紅旗、不計入紅旗統計。未結案的警示一律要出現在「要處理」。
 - 紅旗規則單一來源是 `backend/redflag.py`，病患端安全文字是 `backend/safety_text.py`；改了要跑 `python -X utf8 scripts/build_pages.py` 重建 `docs/demo_data.js`（演示引擎直接讀匯出的規則）。
 - Cloudflare 測試部署：`deploy/cloudflare/`（Worker + 容器，網站密碼保護；硬碟暫時、只供測試），映像用根目錄 Dockerfile 加 `BAKE_MODELS=1`；步驟見 `docs/deploy/Cloudflare測試部署.md`。
 - 演示不需 API key：`.env` 設 `LLM_PROVIDER=mock`；`scripts/seed_demo.py --reset` 植入模擬病患，`scripts/demo_dry_run.py` 彩排 9 個情境；腳本在 `docs/demo/演示腳本.md`。

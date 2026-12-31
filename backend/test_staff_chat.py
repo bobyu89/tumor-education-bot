@@ -272,7 +272,7 @@ c.executescript("DROP TABLE staff_messages; ALTER TABLE alerts DROP COLUMN call_
                 "INSERT INTO schema_version VALUES (8,'x'); INSERT INTO alerts(patient_code,level,ts) VALUES ('P001','high','x');")
 c.close()
 db.init_db(); db.init_db()
-check("v8 → v9：保留資料、補上欄位與表", rows("SELECT MAX(version) v FROM schema_version")[0]["v"] == 9
+check("v8 → 最新版：保留資料、補上欄位與表", rows("SELECT MAX(version) v FROM schema_version")[0]["v"] == db.SCHEMA_VERSION
       and rows("SELECT call_reminded_at FROM alerts") == [{"call_reminded_at": None}] and rows("SELECT * FROM staff_messages") == [])
 
 print(f"\n通過 {_pass} / {_pass + _fail}")

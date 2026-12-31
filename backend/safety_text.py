@@ -112,7 +112,7 @@ def _urgent_line(channel: str, contact: str) -> str:
 
 def staff_message(channel: str, text: str, contact: str, level: str) -> str:
     """在研究人員寫的內容前後加上固定說明：這是真人傳的、可以直接回覆、緊急時不要等。"""
-    ask = "" if level == "info" else "請直接在這裡回覆。"
+    ask = "" if level in ("info", "review") else "請直接在這裡回覆。"
     return f"【研究人員訊息】\n{text}\n\n{ask}{_urgent_line(channel, contact)}不要等待訊息。"
 
 

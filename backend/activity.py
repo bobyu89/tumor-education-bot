@@ -32,6 +32,8 @@ _PATIENT_EVENTS = {
     "view_history": "查看對話紀錄",
     "view_trends": "查看症狀趨勢",
     "view_activity_log": "查看活動 LOG",
+    "view_replies": "查看回覆狀況",
+    "reply_reviewed": "核對系統回覆",
 }
 
 _STAFF_EVENTS = {
@@ -43,6 +45,8 @@ _STAFF_EVENTS = {
     "view_activity_log": "查看病患 LOG",
     "view_staff_audit": "查看人員稽核",
     "view_alerts": "查看警示清單",
+    "view_replies": "查看回覆狀況",
+    "reply_reviewed": "核對系統回覆",
     "ack_alert": "確認警示（已處理）",
     "export_csv": "匯出 CSV",
     "user_created": "建立帳號",
@@ -56,7 +60,9 @@ _STAFF_EVENTS = {
 }
 
 # 由研究者/管理者觸發、在病患時間軸上標示為「存取」的事件
-_ACCESS_EVENTS = {"view_history", "view_trends", "view_activity_log"}
+_ACCESS_EVENTS = {"view_history", "view_trends", "view_activity_log", "view_replies"}
+
+_ALERT_NAMES = {"high": "紅旗（緊急）", "medium": "紅旗（注意）", "info": "待處理提問", "review": "待處理"}
 
 
 def patient_activity(patient_code: str, limit: int = 500) -> list[dict]:
@@ -81,7 +87,7 @@ def patient_activity(patient_code: str, limit: int = 500) -> list[dict]:
             "SELECT trigger, level, ts FROM alerts WHERE patient_code=?", (patient_code,)
         ):
             items.append({"ts": r["ts"], "kind": "alert", "who": "系統",
-                          "summary": f"紅旗（{r['level']}）：{r['trigger']}", "detail": {}})
+                          "summary": f"{_ALERT_NAMES.get(r['level'], r['level'])}：{r['trigger']}", "detail": {}})
         for r in conn.execute(
             "SELECT esas_symptom, score, extra, ts FROM symptom_scores WHERE patient_code=?",
             (patient_code,)

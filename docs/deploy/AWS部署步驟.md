@@ -89,7 +89,7 @@ sudo bash /opt/tumor-bot/install.sh
 | 改設定（換金鑰、改模型） | `sudo nano /opt/tumor-bot/app/.env`，改完再執行一次 install.sh |
 | 首次登入後清掉管理者密碼 | 在 `.env` 把 `ADMIN_PASSWORD=` 後面清空（帳號已建立，不影響登入） |
 
-**衛教單張改版**：用管理者帳號登入 →「📚 單張管理」上傳 Word／PDF，預覽後上架，立即生效（見 `docs/knowledge/單張管理後台.md`）。
+**衛教單張改版**：用管理者帳號登入 →「衛教單張」上傳 Word／PDF，預覽後上架，立即生效（見 `docs/knowledge/單張管理後台.md`）。
 
 **備份**：病人資料與後台上架的單張（`data/leaflets/`）都在主機硬碟（已加密）的 Docker volume 裡。
 `create_instance.sh` 會自動執行 `enable_backup.sh`：先確認硬碟有加密，再建立每日快照規則（台灣時間 02:00，保留 7 份，快照同樣加密）。
