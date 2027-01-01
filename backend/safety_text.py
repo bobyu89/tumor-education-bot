@@ -163,6 +163,19 @@ def staff_reply_ack(channel: str, contact: str) -> str:
             "如果您剛才是想問照護問題，請再輸入一次。")
 
 
+# ── 結束參加 ──
+def participation_ended(contact: str, emergency: str = "") -> str:
+    """已結束參加的人又傳訊息時的固定回覆。emergency：訊息像急症時先放就醫指引（emergency_reply）。"""
+    text = "您已結束參加這項研究，這裡不會再回答問題，也不會記錄您的訊息。照護上的問題請直接詢問您的醫療團隊。"
+    return f"{emergency}\n\n{text}" if emergency else f"{text}\n如有緊急狀況，{contact}。"
+
+
+def goodbye(contact: str) -> str:
+    """管理者登錄「結束參加」時，傳給病人的最後一則訊息。"""
+    return ("謝謝您參加這項研究，您的參加已經結束。之後這裡不會再回答問題，也不會記錄您傳來的訊息。\n"
+            f"照護上的問題請直接詢問您的醫療團隊；如有緊急狀況，{contact}。")
+
+
 def export_for_demo(contact: str, overrides: dict | None = None) -> dict:
     """給 scripts/build_pages.py：演示頁（網頁情境）用的同一份文字。"""
     cats = list(dict.fromkeys([*CATEGORY_LEAD, *(overrides or {}), "self_harm", "other"]))

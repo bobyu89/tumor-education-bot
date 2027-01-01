@@ -37,7 +37,7 @@
   點開後分兩步：看病人說了什麼、要做的事（`backend/workbench.py`，`GET /replies`、`POST /replies/{id}/review`）。
 - **衛教資料**（管理者）：把 Word／PDF／Markdown 拖進來，系統自動讀出編號、版本和章節、切段；人核對後按「開始使用」，
   自動建立向量並接上 RAG。見 `docs/knowledge/單張管理後台.md`。
-- **使用說明**：內建說明書，可列印或存成 PDF。另有病人紀錄、研究資料（統計與 CSV）、帳號與通知（管理者）。
+- **使用說明**：內建說明書，可列印或存成 PDF。另有病人紀錄、研究資料（統計與 CSV）、病人管理與帳號與通知（管理者）。
 - 顏色只用來表示狀態，而且都同時有圖示和文字；圖表附數字表。
 
 **緊急**警示另外自動以 LINE／email 通知研究人員：管理者在網頁「緊急警示通知」設定對象，
@@ -64,7 +64,9 @@
 |---|---|
 | `backend/main.py` | FastAPI，`/chat` 流程與 API 路由 |
 | `backend/db.py` | SQLite 持久化，身分與研究資料分表 |
-| `backend/auth.py` | 帳密雜湊 + 角色（patient/researcher/admin） |
+| `backend/auth.py` | 帳密雜湊 + 角色（patient/researcher/admin）；研究人員帳號：一次性密碼、停用、重設 |
+| `backend/binding.py` | LINE 通行碼綁定；病人資料更正、結束參加 |
+| `backend/preflight.py`、`backend/config_version.py` | 收案前檢查；版本紀錄（模型、提示詞、規則、單張） |
 | `backend/redflag.py` | 紅旗偵測：關鍵字 + 否定 + 向量補充 |
 | `backend/quality.py` | 回答品質閘 |
 | `backend/llm_client.py` | LLM 供應商抽象（anthropic：Sonnet 5.5 / Opus 5.5；google；mock） |
@@ -162,7 +164,7 @@ python -X utf8 test_integration.py   # 整合測試（啟動/登入/紅旗/品�
 
 ### 綁定流程
 
-1. 管理者在工作台「帳號與通知」的「病人與 LINE 綁定」新增病患（只填代號與研究變項，**不收真名**）
+1. 管理者在工作台「病人管理」新增病患（只填代號與研究變項，**不收真名**）
 2. 按「發通行碼」→ 畫面顯示 8 碼通行碼（如 `K7RM-4QXP`），**只顯示一次**，交給病患
 3. 病患加入 LINE 官方帳號，在聊天室輸入通行碼 → 綁定完成，之後直接對話
 

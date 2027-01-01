@@ -778,6 +778,26 @@
   .wb-exports { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
   .wb-audit { display: flex; flex-direction: column; gap: 4px; max-height: 420px; overflow-y: auto; }
 
+  /* 病人管理、研究人員帳號、收案前檢查 */
+  .pf-ok { background: var(--t-done); color: #00473f; } .pf-warn { background: var(--t-care); color: #4a3200; }
+  .pf-bad { background: var(--t-urgent); color: #8f0e13; } .pf-off { background: var(--surface-high); color: var(--ink); }
+  #researcher-screen .pt-row { flex-wrap: wrap; align-items: flex-start; gap: 10px 16px; }
+  .pt-row > div:first-child { flex: 1 1 260px; min-width: 0; } .pt-row b { font-size: 17px; margin-right: 4px; }
+  #researcher-screen .pt-row .adm-actions { flex-wrap: wrap; flex-shrink: 1; gap: 8px; }
+  #researcher-screen .pt-row .adm-btn { min-height: 44px; }
+  .pt-panel { background: var(--surface-low); border: 2px solid var(--ink); border-radius: 14px; padding: 16px 18px; margin: 0 0 14px; display: grid; gap: 14px; max-width: 720px; }
+  .pt-panel h5 { font-size: 17px; } .pt-panel p { font-size: 15px; }
+  .pt-panel fieldset { border: 0; display: grid; gap: 4px; } .pt-panel legend { font-weight: 600; margin-bottom: 4px; }
+  .pt-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .pt-fields label { display: grid; gap: 4px; font-size: 15px; font-weight: 600; }
+  .pt-fields input, .pt-fields select { min-height: 46px; width: 100%; padding: 0 12px; border: 1px solid #7a869e; border-radius: 10px; font-size: 16px; background: #fff; color: var(--ink); }
+  .pf-pick { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; padding: 8px 0; font-size: 16px; cursor: pointer; }
+  .pf-pick input { width: 22px; height: 22px; margin-top: 2px; flex-shrink: 0; accent-color: var(--ink); } .pf-pick small { display: block; font-size: 14px; color: var(--ink-2); }
+  .pf-sum { cursor: pointer; min-height: 32px; } .pf-sum h4 { display: inline; margin: 0 10px 0 4px !important; }
+  .pf-list { list-style: none; } .pf-list li { display: grid; grid-template-columns: 112px minmax(0,1fr); gap: 2px 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .pf-list li > div { min-width: 0; overflow-wrap: anywhere; } .pf-list p { font-size: 15px; color: var(--ink-2); } .pf-list p.fix { color: var(--ink); }
+  .wb-foot .wb-link { color: #e6ebf5; }
+
   /* 使用說明 */
   #kb-work { position: sticky; top: 0; max-height: calc(100dvh - 48px); overflow-y: auto; align-self: start; }
   .hp { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 32px; margin-top: 16px; align-items: start; }
@@ -805,6 +825,9 @@
     .wb-foot { order: -1; margin: 0; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 0 6px 8px; gap: 4px 12px; }
     .wb-foot #notify-state:not(.notify-bad) { display: none; }
     .wb-logout { margin-left: auto; }
+    .pf-list li { grid-template-columns: minmax(0,1fr); }
+    #researcher-screen .pt-row .adm-actions { width: 100%; } #researcher-screen .pt-row .adm-btn { flex: 1 1 auto; padding: 0 10px; white-space: nowrap; }
+    #researcher-screen #user-box .code { font-size: 22px; letter-spacing: 1px; }
     .wb-page { padding: 16px; }
     .wb-head h2 { font-size: 22px; }
     .hm-guide ol { grid-template-columns: 1fr; }
@@ -852,18 +875,32 @@
   <div class="login-logo">🏥</div>
   <div class="login-title">腫瘤衛教機器人</div>
   <div class="login-subtitle">Oncology Patient Education Assistant</div>
-  <div class="login-card">
-    <label class="input-label">帳號</label>
+  <div class="login-card" id="login-card">
+    <label class="input-label" for="account-input">帳號</label>
     <input class="code-input" id="account-input" placeholder="由院方發放的帳號" maxlength="40" autocomplete="username">
-    <label class="input-label" style="margin-top:10px;">密碼</label>
+    <label class="input-label" for="password-input" style="margin-top:10px;">密碼</label>
     <input class="code-input" id="password-input" type="password" placeholder="密碼" maxlength="60" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()">
-    <div id="login-error" style="display:none;color:#b71c1c;font-size:12px;margin:8px 0 12px;padding:8px 12px;background:#fff3f3;border-radius:8px;">
+    <div id="login-error" role="alert" style="display:none;color:#b71c1c;font-size:12px;margin:8px 0 12px;padding:8px 12px;background:#fff3f3;border-radius:8px;">
       ❌ 帳號或密碼錯誤
     </div>
     <button class="btn-patient" id="login-btn" onclick="login()" style="margin-top:12px;">
       <span id="login-icon">🔑</span> <span id="login-text">登入</span>
     </button>
   </div>
+  <!-- 更改密碼：第一次登入必填；平常從工作台左下角「更改密碼」進來 -->
+  <form class="login-card" id="pw-card" hidden onsubmit="event.preventDefault(); savePassword()">
+    <h2 style="font-size:20px;margin-bottom:6px;">設定自己的新密碼</h2>
+    <p id="pw-why" style="font-size:14px;line-height:1.7;margin-bottom:14px;"></p>
+    <div id="pw-old-box"><label class="input-label" for="pw-old">目前的密碼</label>
+      <input class="code-input" id="pw-old" type="password" maxlength="200" autocomplete="current-password"></div>
+    <label class="input-label" for="pw-new">新密碼（至少 10 個字）</label>
+    <input class="code-input" id="pw-new" type="password" maxlength="200" autocomplete="new-password">
+    <label class="input-label" for="pw-again">再輸入一次新密碼</label>
+    <input class="code-input" id="pw-again" type="password" maxlength="200" autocomplete="new-password">
+    <div id="pw-error" role="alert" hidden style="color:#b71c1c;font-size:14px;margin-bottom:12px;"></div>
+    <button class="btn-patient" id="pw-save" type="submit">儲存新密碼</button>
+    <button class="btn-researcher" type="button" onclick="cancelPassword()" style="margin-top:10px;">取消</button>
+  </form>
   <div class="login-disclaimer">
     帳號由院方發放<br>
     本系統僅供衛教參考，請遵從醫師指示
@@ -926,6 +963,7 @@
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/></symbol>
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4zM8 9h8M8 12h5"/></symbol>
   <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 5.200a3.500 3.500 0 010 6.300M18 14.500c2.200.8 3.500 2.700 3.500 5.500"/></symbol>
+  <symbol id="i-person" viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20c0-4.500 3-7 7-7 1.500 0 2.800.3 4 1M18 14v7M14.500 17.500h7"/></symbol>
   <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-2-1.500-5-2-9-2v14c4 0 7 .5 9 2 2-1.500 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14"/></symbol>
   <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20h16M7 20v-7M12 20V5M17 20v-10"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
@@ -948,6 +986,7 @@
       <button data-view="replies" onclick="showView('replies')"><svg class="wb-i" aria-hidden="true"><use href="#i-chat"/></svg>病人訊息 <span class="wb-count" id="nav-todo" hidden></span></button>
       <button data-view="patients" onclick="showView('patients')"><svg class="wb-i" aria-hidden="true"><use href="#i-people"/></svg>病人紀錄</button>
       <hr>
+      <button data-view="enroll" onclick="showView('enroll')" data-admin><svg class="wb-i" aria-hidden="true"><use href="#i-person"/></svg>病人管理</button>
       <button data-view="kb" onclick="showView('kb')" data-admin><svg class="wb-i" aria-hidden="true"><use href="#i-book"/></svg>衛教資料</button>
       <button data-view="data" onclick="showView('data')"><svg class="wb-i" aria-hidden="true"><use href="#i-chart"/></svg>研究資料</button>
       <button data-view="admin" onclick="showView('admin')" data-admin><svg class="wb-i" aria-hidden="true"><use href="#i-gear"/></svg>帳號與通知</button>
@@ -957,6 +996,7 @@
     <div class="wb-foot">
       <span class="ws-state off" id="ws-state">● 即時連線中斷</span>
       <div id="notify-state" class="admin-note"></div>
+      <button class="wb-link" onclick="openPassword()">更改密碼</button>
       <button class="wb-logout" onclick="logoutStaff()">登出</button>
     </div>
   </nav>
@@ -979,6 +1019,7 @@
           <button class="wb-btn line" onclick="openHelp('hp-start')">看完整說明</button></div>
       </div>
       <div id="home-next"><div class="wb-empty">載入中…</div></div>
+      <div id="home-config"></div>
       <h3 class="sec">還有哪些事</h3>
       <div class="hm-tiles" id="home-tiles"></div>
       <div id="home-spot"></div>
@@ -1064,30 +1105,46 @@
       </div>
     </section>
 
+    <!-- 病人管理（管理者）-->
+    <section class="wb-view wb-page" id="view-enroll" hidden>
+      <div class="wb-head"><h2>病人管理</h2><button class="wb-link" onclick="openHelp('hp-admin')">怎麼用？</button></div>
+      <p class="wb-lead">新增病人、發 LINE 通行碼、更正資料、登錄結束參加。</p>
+      <div class="kb-card">
+        <div id="code-box" class="code-box" role="status" tabindex="-1" style="display:none;"></div>
+        <details class="admin-form" id="np-form">
+          <summary>新增病人</summary>
+          <form class="pt-fields" style="margin-top:12px;" onsubmit="event.preventDefault(); createPatient()">
+            <label>代號<input id="np-code" placeholder="P012" maxlength="7" required></label>
+            <label>科別<select id="np-dept"><option value="">預設</option></select></label>
+            <label>癌別<input id="np-cancer"></label>
+            <label>年齡<input id="np-age" type="number" min="0" max="120"></label>
+            <label>性別<select id="np-gender"><option value="">不填</option><option>男</option><option>女</option><option>其他</option></select></label>
+            <label>AI 說明方式<select id="np-edu"><option value="general">一般</option><option value="simple">淺白</option><option value="detailed">詳細</option></select></label>
+            <label class="pf-pick" style="grid-column:1/-1;font-weight:400;display:flex;"><input type="checkbox" id="np-test"><span>這是測試用的，不是真的病人<small>不納入分析</small></span></label>
+            <div class="wb-btns" style="grid-column:1/-1"><button class="wb-btn" type="submit">建立</button></div>
+          </form>
+          <div class="admin-note">不要填真實姓名。代號與真人的對照請由研究團隊另行保管。</div>
+        </details>
+        <div id="admin-patients" class="wb-small" style="margin-top:12px;">載入中…</div>
+      </div>
+    </section>
+
     <!-- 帳號與通知（管理者）-->
     <section class="wb-view wb-page" id="view-admin" hidden>
       <div class="wb-head"><h2>帳號與通知</h2></div>
       <div class="wb-cards" id="admin-panel">
         <div class="kb-card">
-          <h4>病人與 LINE 綁定</h4>
-          <div id="code-box" class="code-box" style="display:none;"></div>
-          <div id="admin-patients" class="wb-small">載入中…</div>
+          <h4>研究人員帳號</h4>
+          <div id="user-box" class="code-box" role="status" style="display:none;"></div>
+          <div id="user-list" class="wb-small">載入中…</div>
           <details class="admin-form">
-            <summary>新增病人</summary>
+            <summary>新增研究人員</summary>
             <div class="admin-grid">
-              <input id="np-code" placeholder="代號 P012" maxlength="7">
-              <select id="np-dept" title="科別：決定知識庫範圍、紅旗設定與緊急電話"><option value="">科別（預設）</option></select>
-              <input id="np-cancer" placeholder="癌別">
-              <input id="np-age" type="number" min="0" max="120" placeholder="年齡">
-              <select id="np-gender"><option value="">性別</option><option>男</option><option>女</option><option>其他</option></select>
-              <select id="np-edu">
-                <option value="general">一般說明</option>
-                <option value="simple">淺白說明</option>
-                <option value="detailed">詳細說明</option>
-              </select>
-              <button class="wb-btn" onclick="createPatient()">建立</button>
+              <input id="nu-account" placeholder="帳號，例如 R002" aria-label="新帳號" maxlength="20" autocomplete="off">
+              <select id="nu-role" aria-label="身分"><option value="researcher">研究人員</option><option value="admin">管理者</option></select>
+              <button class="wb-btn" onclick="createUser()">新增</button>
             </div>
-            <div class="admin-note">系統不收真實姓名。代號與真人的對照請由研究團隊另行保管。</div>
+            <div class="admin-note">每個人用自己的帳號，才知道警示是誰處理的。帳號用代號，不要用姓名。管理者可以新增病人、換衛教資料和管理帳號。</div>
           </details>
         </div>
         <div class="kb-card">
@@ -1117,6 +1174,10 @@
           <div id="st-msg" class="kb-msg" role="status"></div>
           <div class="kb-actions"><button class="wb-btn" id="st-save" onclick="saveSettings()">儲存</button></div>
         </div>
+        <details class="kb-card wb-wide" id="pf-box">
+          <summary class="pf-sum"><h4>收案前檢查</h4><span id="pf-sum" class="wb-small">載入中…</span></summary>
+          <div id="pf-body"></div>
+        </details>
         <div class="kb-card wb-wide">
           <h4>人員操作紀錄</h4>
           <div class="wb-audit" id="audit-list"></div>
@@ -1131,7 +1192,7 @@
         <nav aria-label="說明目錄">
           <a href="#hp-start">每天怎麼用</a><a href="#hp-color">四種要處理的事</a><a href="#hp-urgent">收到緊急警示</a><a href="#hp-harm">病人想傷害自己</a>
           <a href="#hp-answer">回答病人的問題</a><a href="#hp-check">檢查 AI 的回答</a><a href="#hp-line">LINE 訊息</a>
-          <a href="#hp-data">查紀錄與下載</a><a href="#hp-kb" data-admin>換衛教資料</a><a href="#hp-admin" data-admin>新增病人與通知</a><a href="#hp-faq">常見問題</a>
+          <a href="#hp-data">查紀錄與下載</a><a href="#hp-kb" data-admin>換衛教資料</a><a href="#hp-admin" data-admin>病人管理</a><a href="#hp-accounts" data-admin>帳號、通知與收案</a><a href="#hp-faq">常見問題</a>
         </nav>
         <div>
           <article id="hp-start"><h3>每天怎麼用</h3>
@@ -1209,16 +1270,33 @@
               <li><b>請只放院內核可的衛教單張。</b>研究論文也能讀進去，但病人會直接收到從論文來的回答，而論文沒有經過院內審核，也不在 IRB 核准的清單裡。</li>
               <li>IRB 核准後要增加、停用或更換單張，先確認是否要送修正案。</li></ul></article>
 
-          <article id="hp-admin" data-admin><h3>新增病人與通知</h3>
-            <ol class="steps"><li><span>到「帳號與通知」，按「新增病人」，填代號（例如 P012），不要填姓名。</span></li>
+          <article id="hp-admin" data-admin><h3>病人管理</h3>
+            <p><b>新增病人並接上 LINE</b></p>
+            <ol class="steps"><li><span>到「病人管理」，按「新增病人」，填代號（例如 P012），不要填姓名。</span></li>
               <li><span>按 <kbd>發通行碼</kbd>，把畫面上的代碼交給病人。代碼只顯示一次。</span></li>
               <li><span>病人加入 LINE 官方帳號，把代碼傳過去，就完成綁定。</span></li></ol>
-            <p>緊急通知：在同一頁「新增通知對象」，再按「傳送測試訊息」，確認真的收得到。建議至少設定兩個人。</p>
-            <p>放假日：每年年初，把國定假日填進同一頁的「放假日」，一行一個日期，再按 <kbd>儲存</kbd>。沒有填的話，系統會把國定假日當成上班日。</p>
-            <p>院內自殺防治窗口：填單位和分機。病人有傷害自己的想法時，會直接顯示給研究人員看。</p></article>
+            <ul><li><b>換手機、綁錯人：</b>按 <kbd>解除或重新綁定</kbd>，選原因。選「綁錯人」時，那段期間的對話不納入分析，也不會再給 AI 看。</li>
+              <li><b>資料填錯：</b>按 <kbd>修改</kbd>。年齡和說明方式會影響 AI 怎麼回答，填錯要改。</li>
+              <li><b>測試用的帳號：</b>在「修改」勾選「這是測試用的」，就不會算進研究資料。</li></ul>
+            <p><b>病人完成研究或要退出</b></p>
+            <ol class="steps"><li><span>按 <kbd>結束參加</kbd>。如果還有緊急的事沒處理，先處理完。</span></li>
+              <li><span>選「完成研究」或「中途退出」，填日期，再選已收集的資料要不要納入分析。這一題照病人同意書的約定選。</span></li>
+              <li><span>系統會解除 LINE，並傳一則感謝訊息。之後病人傳來的話不會記錄，也不會送給 AI；說到急症時，仍會請他撥打 119。</span></li></ol>
+            <p>按錯了：在「已結束」裡按 <kbd>復原參加</kbd>，再重新發通行碼。</p></article>
+
+          <article id="hp-accounts" data-admin><h3>帳號、通知與收案</h3>
+            <ul><li><b>新增研究人員：</b>到「帳號與通知」，按「新增研究人員」。把一次性密碼交給本人，他第一次登入時會設定自己的密碼。</li>
+              <li><b>忘記密碼或被鎖住：</b>按 <kbd>重設密碼</kbd>，把新的一次性密碼交給本人。</li>
+              <li><b>有人離開團隊：</b>按 <kbd>停用</kbd>，他開著的畫面會立刻登出。過去的紀錄會保留。系統一定要留一位管理者。</li>
+              <li><b>緊急通知：</b>按「新增通知對象」，再按「傳送測試訊息」，確認真的收得到。建議至少設定兩個人。</li>
+              <li><b>放假日：</b>每年年初，把國定假日填進同一頁的「放假日」，一行一個日期，再按 <kbd>儲存</kbd>。沒有填的話，系統會把國定假日當成上班日。</li>
+              <li><b>院內自殺防治窗口：</b>填單位和分機。病人有傷害自己的想法時，會直接顯示給研究人員看。</li>
+              <li><b>收案前檢查：</b>在同一頁。標示「還不行」和「請確認」的，照寫的做。全部可以後，按 <kbd>記住目前版本（開始收案）</kbd>。</li>
+              <li><b>首頁說「和開始收案時不同」：</b>代表 AI 模型、規則或單張換過了。先看是哪一項，確認是不是自己人改的、要不要告訴 IRB。這只是提醒，系統照常運作。</li></ul></article>
 
           <article id="hp-faq"><h3>常見問題</h3>
             <p><b>左下角寫「即時連線中斷」怎麼辦？</b><br>等幾秒，系統會自己重新連線。一直沒恢復，先檢查網路，再重新整理。</p>
+            <p><b>想換密碼？</b><br>按左下角「更改密碼」。忘記密碼時請管理者幫您重設。連續輸入錯誤會鎖住 15 分鐘。</p>
             <p><b>兩個人同時在處理會怎樣？</b><br>先完成的人會留下紀錄，另一人的畫面會顯示「已由其他人處理」。</p>
             <p><b>打到一半離開會不見嗎？</b><br>畫面更新不會吃掉打到一半的字。換到別則或登出前，系統會先問您。</p>
             <p><b>按錯「已處理好了」怎麼辦？</b><br>到「病人訊息」的「所有訊息」找到那一則，按「按錯了，重新列入要處理」，會恢復成原來的狀態。電話紀錄會留著，處理結果要重新選。</p></article>
@@ -1253,7 +1331,8 @@ const API = '';
 
 // 所有 API 呼叫都帶登入 token；伺服器從 token 判斷身分，不再相信 body 裡自報的代號
 async function apiFetch(path, opts = {}) {
-  const headers = { ...(opts.headers || {}), 'X-Auth-Token': authToken };
+  const used = authToken;
+  const headers = { ...(opts.headers || {}), 'X-Auth-Token': used };
   if (opts.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
   let res;
   // 沒有回應就放棄，否則畫面會一直停在「傳送中」。AI 回答與單張處理比較久，另外放寬
@@ -1265,9 +1344,10 @@ async function apiFetch(path, opts = {}) {
   try { res = await fetch(`${API}${path}`, { signal: stop.signal, ...opts, headers }); }
   catch { throw stop.signal.aborted ? slow : new Error('連不上伺服器。請確認網路後再試一次'); }
   if (res.status === 401) {
-    if (authToken) {                    // 自動更新可能同時有好幾個請求，只提醒一次
+    if (used && authToken === used) {   // 自動更新可能同時有好幾個請求，只提醒一次；剛換過密碼的舊請求不算
       authToken = '';
-      alert('登入已過期，請重新登入');
+      alert('登入已過期，或您的帳號已變更，請重新登入');
+      showLoginCard(false);
       showScreen('login-screen');
     }
     throw new Error('登入已過期，請重新登入');
@@ -1412,11 +1492,25 @@ async function login() {
     });
 
     if (!res.ok) {
-      showLoginError('帳號或密碼錯誤');
+      const err = await res.json().catch(() => ({}));       // 鎖定、停用時伺服器會說明原因，照實顯示
+      showLoginError(typeof err.detail === 'string' ? err.detail : '系統暫時無法登入，請稍後再試');
       return;
     }
     const data = await res.json();
+    document.getElementById('password-input').value = '';
+    if (data.must_change) { openPassword(data, password); return; }
+    enter(data);
+  } catch {
+    showLoginError('無法連線伺服器，請稍後再試');
+  } finally {
+    document.getElementById('login-icon').textContent = '🔑';
+    document.getElementById('login-text').textContent = '登入';
+    btn.disabled = false;
+  }
+}
 
+// 登入成功：依身分進入病患聊天或研究工作台
+function enter(data) {
     authToken = data.token;
     currentRole = data.role;
     // 病患用 patient_code；研究者/管理者以帳號顯示
@@ -1440,13 +1534,45 @@ async function login() {
       connectNurseWS();
       if (!window._wbTimer) window._wbTimer = setInterval(() => { if (!document.hidden) refreshView(); }, 20000);
     }
-  } catch {
-    showLoginError('無法連線伺服器，請稍後再試');
-  } finally {
-    document.getElementById('login-icon').textContent = '🔑';
-    document.getElementById('login-text').textContent = '登入';
-    btn.disabled = false;
-  }
+}
+
+// ── 更改密碼（POST /password）──
+// PW.data：第一次登入的登入結果（還沒換密碼前不能使用其他功能）；null＝已登入的人自己要換
+let PW = { data: null, old: '' };
+function showLoginCard(pw) {
+  document.getElementById('login-card').hidden = pw;
+  document.getElementById('pw-card').hidden = !pw;
+}
+function openPassword(data = null, old = '') {
+  if (!data && !dropDraft('')) return;
+  PW = { data, old };
+  for (const id of ['pw-old', 'pw-new', 'pw-again']) document.getElementById(id).value = '';
+  document.getElementById('pw-old-box').hidden = !!data;
+  document.getElementById('pw-error').hidden = true;
+  document.getElementById('pw-why').textContent = data ? '您現在用的是一次性密碼。請換成只有您知道的密碼，才能開始使用。' : '換好之後，您在其他電腦或手機上的登入會自動登出。';
+  showLoginCard(true); showScreen('login-screen');
+  document.getElementById(data ? 'pw-new' : 'pw-old').focus();
+}
+function cancelPassword() {
+  showLoginCard(false); showScreen(PW.data || !authToken ? 'login-screen' : 'researcher-screen');
+  PW = { data: null, old: '' };
+}
+async function savePassword() {
+  const val = (id) => document.getElementById(id).value, err = document.getElementById('pw-error'), btn = document.getElementById('pw-save');
+  const fail = (text) => { err.textContent = text; err.hidden = false; };
+  if (val('pw-new').length < 10) return fail('新密碼至少要 10 個字');
+  if (val('pw-new') !== val('pw-again')) return fail('兩次輸入的新密碼不一樣');
+  btn.disabled = true;
+  try {
+    const res = await fetch(`${API}/password`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Auth-Token': PW.data?.token || authToken },
+      body: JSON.stringify({ old_password: PW.data ? PW.old : val('pw-old'), new_password: val('pw-new') }) });
+    const { token } = await kbJson(res), first = PW.data;
+    PW = { data: null, old: '' };
+    showLoginCard(false);
+    if (first) enter({ ...first, token }); else { authToken = token; showScreen('researcher-screen'); }
+    toast('新密碼已儲存');
+  } catch (e) { fail(e instanceof TypeError ? '連不上伺服器，請稍後再試' : e.message); }
+  finally { btn.disabled = false; }
 }
 
 function showLoginError(msg) {
@@ -1596,7 +1722,8 @@ function showView(name, { load = true } = {}) {
   if (name === 'patients') loadSessions();
   if (name === 'kb') openKb();
   if (name === 'data') loadStats();
-  if (name === 'admin') { loadAdminPatients(); loadNotify(); loadStaffAudit(); loadSettings(); }
+  if (name === 'enroll') { PT = { ...PT, open: '', mode: '' }; document.getElementById('code-box').style.display = 'none'; loadAdminPatients(); }
+  if (name === 'admin') { document.getElementById('user-box').style.display = 'none'; loadUsers(); loadNotify(); loadPreflight(); loadStaffAudit(); loadSettings(); }
 }
 
 function logoutStaff() {
@@ -1667,6 +1794,7 @@ function renderHome(d) {
     : `<div class="hm-next"><div class="st s-done">${icon('done')}都完成了</div>
         <div class="bd"><strong>目前沒有要處理的事</strong><p>有新的事會自動出現在這裡，緊急時會發出聲音。</p></div>
         <div class="go"><button class="wb-btn line" onclick="startTodo('all')">看全部訊息</button></div></div>`);
+  renderConfigNotice(d.config_changes || []);
   setHtml('home-tiles', Object.entries(STATE).map(([k, s]) => c[k]
     ? `<button class="hm-tile s-${k}" data-k="${k}" onclick="startTodo(this.dataset.k)"><span class="n">${Number(c[k])}</span>${icon(s.icon)}<span class="l">${s.name}</span><span class="d">${s.desc}</span></button>`
     : `<div class="hm-tile zero"><span class="n">0</span>${icon('done')}<span class="l">${s.name}</span><span class="d">目前沒有</span></div>`).join(''));
@@ -2503,69 +2631,265 @@ async function loadDepartments() {
   } catch { /* 保留「科別（預設）」 */ }
 }
 
+// 每位病人一列；按鈕在該列下方展開一個表單（open＝哪一位，mode＝edit｜unbind｜end）
+let PT = { list: [], open: '', mode: '', alerts: [] };
+const PT_STATUS = { active: ['ok', 'done', '參加中'], completed: ['off', 'done', '已完成'], withdrawn: ['off', 'check', '已退出'] };
+const EDU = { simple: '淺白說明', general: '一般說明', detailed: '詳細說明' };
+const stTag = ([cls, ic, text]) => `<span class="wb-tag pf-${cls}">${icon(ic)}${escHtml(text)}</span>`;
+const twToday = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+
 async function loadAdminPatients() {
-  const box = document.getElementById('admin-patients');
   if (!Object.keys(DEPT_NAMES).length) await loadDepartments();
+  try { PT.list = await kbJson(await apiFetch('/admin/patients')); renderPatients(); }
+  catch { document.getElementById('admin-patients').textContent = '無法載入病人名單'; }
+}
+
+function renderPatients() {
+  const active = PT.list.filter(p => p.status === 'active'), ended = PT.list.filter(p => p.status !== 'active');
+  document.getElementById('admin-patients').innerHTML = (active.map(patientRow).join('') || '<p>目前沒有參加中的病人。按上面的「新增病人」。</p>')
+    + (ended.length ? `<details class="admin-form" ${ended.some(p => p.pseudonym === PT.open) ? 'open' : ''}><summary>已結束（${ended.length} 位）</summary>${ended.map(patientRow).join('')}</details>` : '');
+}
+
+function patientRow(p) {
+  const code = escHtml(p.pseudonym), act = p.status === 'active';
+  const meta = [DEPT_NAMES[p.department] || p.department, p.cancer_type, p.age != null && `${p.age} 歲`, p.gender, EDU[p.education_level]].filter(Boolean).join('・');
+  const line = !act ? `${p.ended_on || ''} 結束・已收集的資料${p.exclude_data ? '不納入' : '納入'}分析`
+    : p.bound_at ? 'LINE 已綁定' : p.pending_code_expires_at ? '已發通行碼，等病人在 LINE 輸入' : '還沒綁定 LINE';
+  const btn = (mode, text, warn) => `<button class="adm-btn${warn ? ' warn' : ''}" data-code="${code}" aria-expanded="${PT.open === p.pseudonym && PT.mode === mode}"
+      aria-label="${text}：${code}" onclick="ptOpen(this.dataset.code, '${mode}')">${text}</button>`;
+  return `<div class="adm-row pt-row"><div><b>${code}</b> ${stTag(PT_STATUS[p.status])}${p.is_test ? ' ' + stTag(['warn', 'help', '測試用，不納入分析']) : ''}
+      <div class="adm-meta">${escHtml(meta)}</div><div class="adm-meta">${escHtml(line)}${p.enrolled_on ? `・${escHtml(p.enrolled_on)} 加入` : ''}</div></div>
+    <div class="adm-actions">${!act ? '' : p.bound_at ? btn('unbind', '解除或重新綁定')
+      : `<button class="adm-btn" data-code="${code}" aria-label="發通行碼：${code}" onclick="issueCode(this.dataset.code)">${p.pending_code_expires_at ? '重發通行碼' : '發通行碼'}</button>`}
+      ${btn('edit', '修改')}${act ? btn('end', '結束參加', true)
+      : `<button class="adm-btn" data-code="${code}" aria-label="復原參加：${code}" onclick="undoEnd(this.dataset.code)">復原參加</button>`}</div></div>
+    ${PT.open === p.pseudonym ? `<form class="pt-panel" id="pt-panel" onsubmit="event.preventDefault(); ptSave()">${PT_PANEL[PT.mode](p)}
+      <div class="wb-err" id="pt-err" role="alert" hidden></div>
+      <div class="wb-btns"><button class="wb-btn" id="pt-save" type="submit">${{ edit: '儲存', unbind: '解除綁定', end: '結束參加' }[PT.mode]}</button>
+        <button class="wb-btn line" type="button" onclick="ptClose()">取消</button></div></form>` : ''}`;
+}
+
+const pick = (name, value, text, note = '', checked = false) => `<label class="pf-pick"><input type="radio" name="${name}" value="${value}" required ${checked ? 'checked' : ''}>
+  <span>${text}${note ? `<small>${note}</small>` : ''}</span></label>`;
+const opts = (list, cur) => list.map(([v, t]) => `<option value="${v}"${v === (cur ?? '') ? ' selected' : ''}>${t}</option>`).join('');
+const PT_PANEL = {
+  edit: (p) => `<h5>修改 ${escHtml(p.pseudonym)} 的資料</h5>
+    <div class="pt-fields"><label>年齡<input name="age" type="number" min="0" max="120" value="${p.age ?? ''}"></label>
+      <label>性別<select name="gender">${opts([['', '不填'], ['男', '男'], ['女', '女'], ['其他', '其他']], p.gender)}</select></label>
+      <label>AI 說明方式<select name="education_level">${opts(Object.entries(EDU), p.education_level)}</select></label>
+      <label>加入日期<input name="enrolled_on" type="date" max="${twToday()}" value="${escHtml(p.enrolled_on || '')}"></label></div>
+    <label class="pf-pick"><input type="checkbox" name="is_test" ${p.is_test ? 'checked' : ''}><span>這是測試用的，不是真的病人<small>他的對話和分數都不納入分析</small></span></label>`,
+  unbind: (p) => `<h5>${escHtml(p.pseudonym)} 為什麼要解除 LINE？</h5>
+    <fieldset><legend class="wb-small">選一個原因</legend>
+      ${pick('reason', 'new_phone', '換手機或換 LINE 帳號', '解除後直接顯示新的通行碼')}
+      ${pick('reason', 'wrong_person', '綁錯人', '這次綁定期間的對話不納入分析，也不會再給 AI 看；解除後直接顯示新的通行碼')}
+      ${pick('reason', 'other', '其他', '只解除，不發新的通行碼')}</fieldset>
+    <p>原本的 LINE 會立刻不能使用，還沒用過的通行碼也會失效。</p>`,
+  end: (p) => {
+    const urgent = PT.alerts.filter(a => a.level === 'high').length;
+    return `<h5>${escHtml(p.pseudonym)} 結束參加</h5>
+    ${PT.alerts.length ? `<div class="kb-msg ${urgent ? 'err' : 'warn'}"><b>這位病人還有 ${PT.alerts.length} 件事沒處理${urgent ? `，其中 ${urgent} 件是緊急` : ''}：</b>
+        <ul style="margin:4px 0 4px 1.2em">${PT.alerts.slice(0, 5).map(a => `<li>${KIND[a.level]}：${escHtml(a.trigger)}（${escHtml(shortTime(a.ts))}）</li>`).join('')}</ul>
+        ${PT.alerts.length > 5 ? `還有 ${PT.alerts.length - 5} 件。` : ''}結束後這些仍會留在「病人訊息」，請照常處理。
+        <button type="button" class="wb-link" onclick="ptGoAlerts()">先去處理</button></div>` : ''}
+    ${urgent ? '<label class="pf-pick"><input type="checkbox" name="confirm_urgent" required><span>我知道還有緊急的事沒處理，仍要結束</span></label>' : ''}
+    <fieldset><legend>結束的原因</legend>${pick('status', 'completed', '完成研究')}${pick('status', 'withdrawn', '中途退出')}</fieldset>
+    <div class="pt-fields"><label>結束日期<input name="ended_on" type="date" required max="${twToday()}" value="${twToday()}"></label></div>
+    <fieldset><legend>已收集的資料是否納入分析</legend>${pick('exclude_data', '0', '納入分析')}${pick('exclude_data', '1', '不納入分析', '資料仍保留在系統裡，但不會出現在統計和下載的檔案')}</fieldset>
+    <p>請照同意書的約定選。按下後會解除 LINE，並傳一則感謝訊息給病人。之後他傳來的話不會記錄，也不會送給 AI。</p>`;
+  },
+};
+
+async function ptOpen(code, mode) {
+  if (PT.open === code && PT.mode === mode) return ptClose();
+  try { PT.alerts = mode === 'end' ? (await kbJson(await apiFetch(`/admin/patients/${encodeURIComponent(code)}/end`))).alerts : []; }
+  catch (e) { toast(e.message); return; }
+  PT.open = code; PT.mode = mode;
+  renderPatients();
+  const panel = document.getElementById('pt-panel');
+  panel.querySelector('input,select').focus({ preventScroll: true });
+  panel.scrollIntoView({ block: 'nearest' });
+}
+function ptClose() {
+  const code = PT.open;
+  PT.open = PT.mode = '';
+  renderPatients();
+  document.querySelector(`#admin-patients [data-code="${CSS.escape(code)}"]`)?.focus();
+}
+function ptGoAlerts() { Object.assign(WB, { view: 'todo', q: '', patient: PT.open, items: [] }); document.getElementById('wb-patient').value = PT.open; showView('replies'); }
+
+async function ptSave() {
+  const f = new FormData(document.getElementById('pt-panel')), code = PT.open, mode = PT.mode;
+  const btn = document.getElementById('pt-save'), err = document.getElementById('pt-err'), url = `/admin/patients/${encodeURIComponent(code)}`;
+  btn.disabled = true; err.hidden = true;
   try {
-    const list = await (await apiFetch('/admin/patients')).json();
-    if (!list.length) { box.textContent = '尚無病患，請先新增'; return; }
-    box.innerHTML = list.map(p => {
-      const status = p.bound_at ? '已綁定 LINE'
-                   : p.pending_code_expires_at ? '已發碼，等病人輸入' : '未綁定 LINE';
-      const meta = [DEPT_NAMES[p.department] || p.department, p.cancer_type, p.age && `${p.age} 歲`, p.gender]
-                   .filter(Boolean).join('・');
-      return `<div class="adm-row">
-          <div><b>${escHtml(p.pseudonym)}</b> <span class="adm-meta">${escHtml(meta)}</span>
-               <div class="adm-meta">${status}</div></div>
-          <div class="adm-actions">
-            <button class="adm-btn" data-code="${escHtml(p.pseudonym)}" onclick="issueCode(this.dataset.code)">
-              ${p.bound_at ? '重發碼' : '發通行碼'}</button>
-            ${p.bound_at ? `<button class="adm-btn warn" data-code="${escHtml(p.pseudonym)}"
-                onclick="unbindLine(this.dataset.code)">解除</button>` : ''}
-          </div></div>`;
-    }).join('');
-  } catch { box.textContent = '無法載入病患清單'; }
+    if (mode === 'edit') {
+      await kbJson(await apiFetch(url, { method: 'PATCH', body: JSON.stringify({
+        age: f.get('age') ? Number(f.get('age')) : null, gender: f.get('gender') || null, education_level: f.get('education_level'),
+        enrolled_on: f.get('enrolled_on') || null, is_test: f.has('is_test') }) }));
+      toast(`${code} 的資料已更新`);
+    } else if (mode === 'unbind') {
+      const reason = f.get('reason');
+      await kbJson(await apiFetch(`${url}/binding?reason=${reason}`, { method: 'DELETE' }));
+      toast(`${code} 的 LINE 已解除`);
+      if (reason !== 'other') await showNewCode(code);
+    } else {
+      const d = await kbJson(await apiFetch(`${url}/end`, { method: 'POST', body: JSON.stringify({
+        status: f.get('status'), ended_on: f.get('ended_on'), exclude_data: f.get('exclude_data') === '1', confirm_urgent: f.has('confirm_urgent') }) }));
+      if (d.goodbye === 'failed') alert(`${code} 已結束參加，但感謝訊息沒有傳到 LINE。請用電話告訴病人。`);
+      else toast(d.goodbye === 'sent' ? `${code} 已結束參加，感謝訊息已傳到 LINE` : `${code} 已結束參加`);
+    }
+    PT.open = PT.mode = '';
+    await loadAdminPatients();
+  } catch (e) { err.textContent = e.message; err.hidden = false; btn.disabled = false; }
+}
+
+async function undoEnd(code) {
+  if (!confirm(`要讓 ${code} 恢復參加嗎？\n結束日期和「不納入分析」會一起取消。LINE 要重新發通行碼才能再使用。`)) return;
+  try {
+    await kbJson(await apiFetch(`/admin/patients/${encodeURIComponent(code)}/end`, { method: 'DELETE' }));
+    toast(`${code} 已恢復參加，請重新發通行碼`);
+  } catch (e) { alert(e.message); }
+  loadAdminPatients();
 }
 
 async function issueCode(code) {
   if (!confirm(`要為 ${code} 發出新的 LINE 通行碼嗎？\n先前未使用的通行碼會失效。`)) return;
-  const res = await apiFetch(`/admin/patients/${encodeURIComponent(code)}/binding-code`, { method: 'POST' });
-  if (!res.ok) { alert('發碼失敗'); return; }
-  const d = await res.json();
-  const box = document.getElementById('code-box');
-  box.innerHTML = `<div class="code-hint">${escHtml(d.patient_code)} 的 LINE 通行碼</div>
-      <div class="code">${escHtml(d.code)}</div>
-      <div class="code-hint">只顯示這一次，請交給病患。有效至 ${escHtml(fmtTime(d.expires_at))}，限用一次。<br>
-      病患加入官方帳號後，在聊天室輸入此碼即完成綁定。</div>`;
-  box.style.display = 'block';
+  try { await showNewCode(code); } catch (e) { alert(e.message); }
   loadAdminPatients();
 }
 
-async function unbindLine(code) {
-  if (!confirm(`確定解除 ${code} 的 LINE 綁定？\n解除後該 LINE 帳號將無法再以此病患身分對話，需重新發碼。`)) return;
-  const res = await apiFetch(`/admin/patients/${encodeURIComponent(code)}/binding`, { method: 'DELETE' });
-  if (!res.ok) { alert('解除失敗'); return; }
-  loadAdminPatients();
+async function showNewCode(code) {
+  const d = await kbJson(await apiFetch(`/admin/patients/${encodeURIComponent(code)}/binding-code`, { method: 'POST' }));
+  showOnce('code-box', `${d.patient_code} 的 LINE 通行碼`, d.code, `只顯示這一次，請交給病人。有效至 ${fmtTime(d.expires_at)}，限用一次。\n病人加入官方帳號後，在聊天室輸入這個代碼就完成綁定。`);
+}
+
+// 只出現一次的代碼或密碼；捲到看得見的地方，按「抄好了」才收起來
+function showOnce(boxId, title, code, note) {
+  const box = document.getElementById(boxId);
+  box.innerHTML = `<div class="code-hint">${escHtml(title)}</div><div class="code">${escHtml(code)}</div><div class="code-hint">${escHtml(note)}</div>
+    <button class="adm-btn" style="margin-top:8px" onclick="this.parentElement.style.display = 'none'">抄好了</button>`;
+  box.style.display = 'block';
+  box.scrollIntoView({ block: 'center' });
 }
 
 async function createPatient() {
   const val = id => document.getElementById(id).value.trim();
-  const body = {
-    pseudonym: val('np-code').toUpperCase(),
-    department: val('np-dept') || null,
-    cancer_type: val('np-cancer') || null,
-    age: val('np-age') ? Number(val('np-age')) : null,
-    gender: val('np-gender') || null,
-    education_level: val('np-edu'),
-  };
-  const res = await apiFetch('/admin/patients', { method: 'POST', body: JSON.stringify(body) });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    alert(err.detail || '建立失敗');
-    return;
-  }
+  const code = val('np-code').toUpperCase();
+  try {
+    await kbJson(await apiFetch('/admin/patients', { method: 'POST', body: JSON.stringify({
+      pseudonym: code, department: val('np-dept') || null, cancer_type: val('np-cancer') || null,
+      age: val('np-age') ? Number(val('np-age')) : null, gender: val('np-gender') || null, education_level: val('np-edu'),
+      is_test: document.getElementById('np-test').checked }) }));
+  } catch (e) { alert(e.message); return; }
   ['np-code', 'np-cancer', 'np-age'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('np-test').checked = false;
+  toast(`已新增 ${code}，接著按「發通行碼」`);
   loadAdminPatients();
+}
+
+// ── 管理者：研究人員帳號（/admin/users，backend/auth.py）──
+const ROLE = { admin: '管理者', researcher: '研究人員' };
+async function loadUsers() {
+  const box = document.getElementById('user-list');
+  try {
+    const list = await kbJson(await apiFetch('/admin/users'));
+    box.innerHTML = list.map(u => {
+      const a = escHtml(u.account), me = u.account === currentCode;
+      const st = u.disabled_at ? ['off', 'check', '已停用'] : u.locked ? ['bad', 'urgent', '輸錯太多次，暫時鎖住'] : u.must_change ? ['warn', 'help', '還沒設定自己的密碼'] : ['ok', 'done', '使用中'];
+      const b = (act, text, warn) => `<button class="adm-btn${warn ? ' warn' : ''}" data-account="${a}" aria-label="${text}：${a}" onclick="userAct(this.dataset.account, '${act}')">${text}</button>`;
+      return `<div class="adm-row pt-row"><div><b>${a}</b> ${stTag(st)}
+          <div class="adm-meta">${ROLE[u.role]}${me ? '・就是您' : ''}・${u.last_login ? `上次登入 ${escHtml(fmtTime(u.last_login))}` : '還沒登入過'}</div></div>
+        <div class="adm-actions">${me ? '<button class="adm-btn" onclick="openPassword()">更改密碼</button>'
+          : u.disabled_at ? b('enable', '恢復')
+          : b('reset', '重設密碼') + b(u.role === 'admin' ? 'researcher' : 'admin', u.role === 'admin' ? '改成研究人員' : '改成管理者') + b('disable', '停用', true)}</div></div>`;
+    }).join('');
+  } catch (e) { box.textContent = '無法載入帳號'; }
+}
+
+const USER_ASK = {
+  reset: (a) => `要重設 ${a} 的密碼嗎？\n他現在的登入會立刻失效，要用新的一次性密碼登入。`,
+  disable: (a) => `要停用 ${a} 嗎？\n他會立刻登出，也不能再登入。過去的紀錄會保留，之後可以恢復。`,
+  enable: (a) => `要恢復 ${a} 嗎？\n他可以用原本的密碼再登入。`,
+  admin: (a) => `要把 ${a} 改成管理者嗎？\n管理者可以新增病人、換衛教資料和管理所有帳號。他要重新登入。`,
+  researcher: (a) => `要把 ${a} 改成研究人員嗎？\n他要重新登入，之後不能再管理病人、衛教資料和帳號。`,
+};
+async function userAct(account, act) {
+  if (!confirm(USER_ASK[act](account))) return;
+  const url = `/admin/users/${encodeURIComponent(account)}/`, role = ROLE[act];
+  try {
+    const d = await kbJson(await apiFetch(url + (role ? 'role' : act), { method: 'POST', ...(role ? { body: JSON.stringify({ role: act }) } : {}) }));
+    if (d.password) showPassword(d);
+  } catch (e) { alert(e.message); }
+  loadUsers(); loadStaffAudit();
+}
+function showPassword(d) {
+  showOnce('user-box', `${d.account} 的一次性密碼`, d.password, '只顯示這一次，請交給本人（橫線也要輸入）。\n第一次登入時，系統會請他設定自己的密碼。');
+}
+async function createUser() {
+  const input = document.getElementById('nu-account');
+  try {
+    showPassword(await kbJson(await apiFetch('/admin/users', { method: 'POST',
+      body: JSON.stringify({ account: input.value.trim(), role: document.getElementById('nu-role').value }) })));
+    input.value = '';
+  } catch (e) { alert(e.message); return; }
+  loadUsers(); loadStaffAudit();
+}
+
+// ── 管理者：收案前檢查與版本紀錄（/admin/preflight，backend/preflight.py、config_version.py）──
+const PF = { ok: ['ok', 'done', '可以了'], warn: ['warn', 'help', '請確認'], bad: ['bad', 'urgent', '還不行'] };
+async function loadPreflight(open = false) {
+  const sum = document.getElementById('pf-sum');
+  try {
+    const d = await kbJson(await apiFetch('/admin/preflight'));
+    const n = (k) => d.items.filter(i => i.state === k).length, todo = d.ticks.filter(t => !t.done).length;
+    sum.innerHTML = [n('bad') && `${n('bad')} 項還不行`, n('warn') && `${n('warn')} 項請確認`, todo && `${todo} 項等您勾選`].filter(Boolean).join('，') || '全部可以了';
+    if (d.changes.length) sum.innerHTML += '・和開始收案時不同';
+    if (open || d.changes.length) document.getElementById('pf-box').open = true;
+    const rank = { bad: 0, warn: 1, ok: 2 };
+    setHtml('pf-body', `<p class="admin-note">只提醒，不會擋住任何功能。${escHtml(d.department)}。</p>
+      <ul class="pf-list">${[...d.items].sort((a, b) => rank[a.state] - rank[b.state]).map(i => `<li><div>${stTag(PF[i.state])}</div>
+        <div><b>${escHtml(i.title)}</b><p>${escHtml(i.text)}</p>${i.fix ? `<p class="fix">怎麼做：${escHtml(i.fix)}</p>` : ''}
+          ${i.key === 'api_key' ? `<button class="adm-btn" id="pf-live" onclick="liveTest()" ${d.can_test ? '' : 'disabled'}>實際問 AI 一題</button>
+            <p class="admin-note">會花一點點費用，通常不到新台幣 1 元。只送一句測試的話，沒有病人資料。</p>` : ''}</div></li>`).join('')}</ul>
+      <fieldset style="border:0;margin-top:18px"><legend><b>系統看不到，要您自己確認後勾選</b></legend>
+        ${d.ticks.map(t => `<label class="pf-pick"><input type="checkbox" data-key="${escHtml(t.key)}" ${t.done ? 'checked' : ''} onchange="pfTick(this)">
+          <span>${escHtml(t.title)}<small>${escHtml(t.text)}${t.done ? `<br>${escHtml(t.done.by)} 在 ${escHtml(fmtTime(t.done.at))} 勾選` : ''}</small></span></label>`).join('')}</fieldset>
+      <div style="margin-top:18px"><b>收案版本</b>
+        <p>${d.baseline ? `${escHtml(fmtTime(d.baseline.at))} 由 ${escHtml(d.baseline.by)} 記住（第 ${Number(d.baseline.id)} 版）。` : '還沒記住。全部確認後再按下面的按鈕，之後 AI 模型、規則或單張有更動，首頁會提醒。'}</p>
+        ${d.changes.length ? `<div class="kb-msg warn"><b>現在和開始收案時不同：</b><ul style="margin-left:1.2em">${d.changes.map(c => `<li>${escHtml(c)}</li>`).join('')}</ul></div>`
+          : d.baseline ? `<p>${stTag(['ok', 'done', '現在和開始收案時相同'])}</p>` : ''}
+        <div class="wb-btns" style="margin-top:10px"><button class="wb-btn ${d.baseline ? 'line' : ''}" data-left="${n('bad') + n('warn') + todo}" data-again="${d.baseline ? 1 : ''}" onclick="setBaseline(this)">${d.baseline ? '改成記住現在的版本' : '記住目前版本（開始收案）'}</button></div>
+        <p class="admin-note">目前是第 ${Number(d.current?.id || 0)} 版${d.current?.version ? `，程式版本 ${escHtml(d.current.version)}` : ''}。每則 AI 回覆都會記下當時的版本。</p></div>`);
+  } catch { sum.textContent = '無法載入'; }
+}
+async function pfTick(el) {
+  try { await kbJson(await apiFetch('/admin/preflight/tick', { method: 'POST', body: JSON.stringify({ key: el.dataset.key, done: el.checked }) })); }
+  catch (e) { alert(e.message); }
+  loadPreflight();
+}
+async function liveTest() {
+  if (!confirm('要實際問 AI 一題嗎？\n會花一點點費用，通常不到新台幣 1 元。')) return;
+  const btn = document.getElementById('pf-live');
+  btn.disabled = true; btn.textContent = '測試中…';
+  try {
+    const d = await kbJson(await apiFetch('/admin/preflight/live-test', { method: 'POST' }));
+    toast(d.ok ? 'AI 有回答，可以使用' : `測試失敗：${d.error}`);
+  } catch (e) { alert(e.message); }
+  document.getElementById('pf-body')._html = '';       // 結果相同時也要把按鈕恢復
+  loadPreflight();
+}
+async function setBaseline(btn) {
+  const left = Number(btn.dataset.left);
+  if (!confirm((left ? `還有 ${left} 項沒有確認完。\n` : '') + (btn.dataset.again ? '要把現在的版本改記為收案版本嗎？\n之後會和現在的版本比對，首頁的提醒會消失。' : '要記住目前版本，開始收案嗎？'))) return;
+  try { await kbJson(await apiFetch('/admin/preflight/baseline', { method: 'POST' })); toast('已記住目前版本'); }
+  catch (e) { alert(e.message); }
+  loadPreflight();
+}
+function renderConfigNotice(changes) {
+  setHtml('home-config', !changes.length ? '' : `<div class="kb-msg warn" style="margin-top:14px;display:flex;gap:10px;align-items:flex-start">${icon('help')}<div>
+    <b>系統設定和開始收案時不同</b><br>${escHtml(changes.slice(0, 3).join('；'))}${changes.length > 3 ? `；還有 ${changes.length - 3} 項` : ''}。
+    ${currentRole === 'admin' ? '<button class="wb-link" onclick="showView(\'admin\'); loadPreflight(true).then(() => document.getElementById(\'pf-box\').scrollIntoView())">看是哪裡不同</button>' : '請告訴管理者。'}</div></div>`);
 }
 
 // ── 管理者：緊急警示通知對象 ──
@@ -2980,7 +3304,7 @@ async function connectNurseWS() {
   if (!authToken) return;
   try {
     // 先用登入 token（放在 header）換一張 60 秒有效的票券；網址裡只放票券，不放登入 token
-    const t = await fetch(`${API}/ws/ticket`, { method: 'POST', headers: { 'X-Auth-Token': authToken } });
+    const t = await apiFetch('/ws/ticket', { method: 'POST' });
     if (!t.ok) { setWsState(false); if (authToken) setTimeout(connectNurseWS, 5000); return; }
     const { ticket } = await t.json();
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -3004,7 +3328,7 @@ async function connectNurseWS() {
       }
       refreshSoon(data.patient_id);
     };
-  } catch { setWsState(false); }
+  } catch { setWsState(false); if (authToken) setTimeout(connectNurseWS, 5000); }      // 伺服器重新啟動中也要繼續試
 }
 
 // 緊急警示自動通知的狀態：沒設定或最近一次失敗都要讓值班人員看得到

@@ -9,20 +9,29 @@ LINE 通行碼綁定：管理者為病患發一組一次性通行碼，病患在
 - 資料庫只存 SHA-256 雜湊，明碼只在發碼當下回傳一次
 - 同一 LINE 帳號 15 分鐘內輸錯 5 次即暫時鎖定，防暴力猜碼
 - 一位病患同時只綁一個 LINE；新綁定會讓舊綁定失效
+- 解除綁定要選原因（revoked_reason）。綁錯人（wrong_person）的那段期間不納入分析（study.py），也不再交給 AI 當對話歷史
+- 結束參加（patients.status）：解除綁定、作廢通行碼；這個 LINE 之後傳來的話只回固定文字，不記錄
 """
 from __future__ import annotations
 
 import hashlib
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
-from db import _now, get_conn, log_event
+from db import _now, clear_assessment_state, get_conn, log_event
+from service_hours import TW
 
 ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 CODE_LEN = 8
 CODE_TTL = timedelta(hours=72)
 MAX_FAILS = 5
 FAIL_WINDOW = timedelta(minutes=15)
+
+UNBIND_REASONS = ("new_phone", "wrong_person", "other")       # 管理者可選的；ended、rebound 由系統填
+
+
+class ParticipationError(ValueError):
+    """和參加狀態衝突的操作；訊息直接顯示給管理者看。"""
 
 
 def normalize(raw: str) -> str:
@@ -54,6 +63,8 @@ def patient_exists(patient_code: str) -> bool:
 def issue_code(patient_code: str, issued_by: str) -> dict:
     if not patient_exists(patient_code):
         raise LookupError(patient_code)
+    if is_ended(patient_code):
+        raise ParticipationError("這位病人已結束參加，不能發通行碼。如果是按錯了，請先按「復原參加」")
     code = "".join(secrets.choice(ALPHABET) for _ in range(CODE_LEN))
     now = datetime.now(timezone.utc)
     expires = now + CODE_TTL
@@ -123,8 +134,8 @@ def redeem(line_user_id: str, raw_code: str) -> dict:
             ).rowcount == 1
             if claimed:
                 conn.execute(   # 一位病患同時只綁一個 LINE
-                    "UPDATE line_bindings SET revoked_at=? WHERE patient_code=? AND revoked_at IS NULL",
-                    (now, row["patient_code"]),
+                    "UPDATE line_bindings SET revoked_at=?, revoked_reason='rebound' "
+                    "WHERE patient_code=? AND revoked_at IS NULL", (now, row["patient_code"]),
                 )
                 conn.execute(
                     "INSERT INTO line_bindings(line_user_id, patient_code, bound_at) VALUES (?,?,?)",
@@ -137,15 +148,106 @@ def redeem(line_user_id: str, raw_code: str) -> dict:
     return {"ok": False, "reason": "invalid"}
 
 
-def unbind(patient_code: str, by: str) -> bool:
-    with get_conn() as conn:
-        n = conn.execute(
-            "UPDATE line_bindings SET revoked_at=? WHERE patient_code=? AND revoked_at IS NULL",
-            (_now(), patient_code),
-        ).rowcount
-    if n:
-        log_event("line_unbound", patient_code, {}, actor=by)
+def _release(conn, patient_code: str, reason: str) -> bool:
+    """解除綁定並作廢還沒用的通行碼：舊碼若還能用，拿到舊紙條的人就能綁成這位病人。回傳原本是否有綁定。"""
+    now = _now()
+    n = conn.execute("UPDATE line_bindings SET revoked_at=?, revoked_reason=? WHERE patient_code=? AND revoked_at IS NULL",
+                     (now, reason, patient_code)).rowcount
+    conn.execute("UPDATE binding_codes SET revoked_at=? WHERE patient_code=? AND used_at IS NULL AND revoked_at IS NULL",
+                 (now, patient_code))
     return n > 0
+
+
+def unbind(patient_code: str, by: str, reason: str = "other") -> bool:
+    if line_for_patient(patient_code) is None:
+        return False
+    with get_conn() as conn:
+        _release(conn, patient_code, reason)
+    clear_assessment_state(patient_code)        # 問到一半的症狀評估不可以由下一個綁定的人接著回答
+    log_event("line_unbound", patient_code, {"reason": reason}, actor=by)
+    return True
+
+
+# ── 參加狀態 ──────────────────────────────────────────────────────
+def _today() -> date:
+    """台灣日期（主機時區可能是 UTC）。"""
+    return datetime.now(TW).date()
+
+
+def is_ended(patient_code: str) -> bool:
+    with get_conn() as conn:
+        row = conn.execute("SELECT status FROM patients WHERE pseudonym=?", (patient_code,)).fetchone()
+    return row is not None and row["status"] != "active"
+
+
+def ended_patient(line_user_id: str) -> bool:
+    """這個 LINE 最後一次綁定的病人是否已結束參加。復原參加後就不算，會回到「請輸入通行碼」。"""
+    with get_conn() as conn:
+        row = conn.execute("""SELECT b.revoked_reason, p.status FROM line_bindings b JOIN patients p ON p.pseudonym = b.patient_code
+                              WHERE b.line_user_id=? ORDER BY b.id DESC LIMIT 1""", (line_user_id,)).fetchone()
+    return row is not None and row["revoked_reason"] == "ended" and row["status"] != "active"
+
+
+def open_alerts(patient_code: str) -> list[dict]:
+    """結束參加前要先看的：這位病人還沒處理完的警示，緊急的在前。"""
+    with get_conn() as conn:
+        return [dict(r) for r in conn.execute(
+            "SELECT id, level, trigger, ts FROM alerts WHERE patient_code=? AND ack_at IS NULL "
+            "ORDER BY level!='high', level!='medium', id", (patient_code,))]
+
+
+def update_patient(patient_code: str, changes: dict, by: str) -> None:
+    """更正病人資料。changes 只含要改的欄位（由 models.PatientUpdate 驗證）。"""
+    with get_conn() as conn:
+        row = conn.execute("SELECT * FROM patients WHERE pseudonym=?", (patient_code,)).fetchone()
+        if row is None:
+            raise LookupError(patient_code)
+        if (changes.get("enrolled_on") or "") > (row["ended_on"] or _today().isoformat()):
+            raise ParticipationError("加入日期不能晚於今天或結束日期")
+        changes = {k: v for k, v in changes.items() if row[k] != v}
+        if not changes:
+            return
+        conn.execute(f"UPDATE patients SET {', '.join(f'{k}=?' for k in changes)} WHERE pseudonym=?",
+                     (*changes.values(), patient_code))
+    log_event("patient_updated", patient_code, {k: [row[k], v] for k, v in changes.items()}, actor=by)
+
+
+def end_participation(patient_code: str, status: str, ended_on: date, exclude_data: bool, by: str,
+                      confirm_urgent: bool = False) -> str | None:
+    """結束參加（completed＝完成，withdrawn＝退出）。回傳原本綁定的 LINE，供呼叫端傳感謝訊息；沒有綁定回 None。
+    未結案的警示不會被關掉，仍留在待處理清單。"""
+    if not patient_exists(patient_code):
+        raise LookupError(patient_code)
+    if is_ended(patient_code):
+        raise ParticipationError("這位病人已經結束參加")
+    if ended_on > _today():
+        raise ParticipationError("結束日期不能是以後的日子")
+    with get_conn() as conn:
+        enrolled = conn.execute("SELECT enrolled_on FROM patients WHERE pseudonym=?", (patient_code,)).fetchone()["enrolled_on"]
+    if enrolled and ended_on.isoformat() < enrolled:
+        raise ParticipationError(f"結束日期不能早於加入日期（{enrolled}）")
+    if not confirm_urgent and any(a["level"] == "high" for a in open_alerts(patient_code)):
+        raise ParticipationError("這位病人還有緊急警示沒有處理。請先處理，或勾選「我知道」再繼續")
+    line_user = line_for_patient(patient_code)
+    with get_conn() as conn:
+        conn.execute("UPDATE patients SET status=?, ended_on=?, exclude_data=? WHERE pseudonym=?",
+                     (status, ended_on.isoformat(), int(exclude_data), patient_code))
+        _release(conn, patient_code, "ended")
+    clear_assessment_state(patient_code)
+    log_event("participation_ended", patient_code,
+              {"status": status, "ended_on": ended_on.isoformat(), "exclude_data": exclude_data}, actor=by)
+    return line_user
+
+
+def undo_end(patient_code: str, by: str) -> None:
+    """按錯時復原。LINE 不會自動接回來（病人已收到結束訊息），要重新發通行碼。"""
+    if not patient_exists(patient_code):
+        raise LookupError(patient_code)
+    if not is_ended(patient_code):
+        raise ParticipationError("這位病人仍在參加中，不需要復原")
+    with get_conn() as conn:
+        conn.execute("UPDATE patients SET status='active', ended_on=NULL, exclude_data=0 WHERE pseudonym=?", (patient_code,))
+    log_event("participation_reopened", patient_code, {}, actor=by)
 
 
 def list_patients() -> list[dict]:
@@ -154,6 +256,7 @@ def list_patients() -> list[dict]:
     with get_conn() as conn:
         rows = conn.execute(
             """SELECT p.pseudonym, p.cancer_type, p.age, p.gender, p.education_level, p.department,
+                      p.status, p.is_test, p.enrolled_on, p.ended_on, p.exclude_data,
                       (SELECT bound_at FROM line_bindings b
                         WHERE b.patient_code=p.pseudonym AND b.revoked_at IS NULL
                         ORDER BY b.id DESC LIMIT 1) AS bound_at,

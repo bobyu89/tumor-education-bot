@@ -20,11 +20,13 @@ import secrets
 import activity
 import auth
 import binding
+import config_version
 import db
 import departments
 import kb
 import leaflets
 import line_bot
+import preflight
 import quiz
 import safety_text
 import service_hours
@@ -32,14 +34,15 @@ import staff_chat
 import staff_notify
 import stats
 import workbench
-from chat_service import process_message
+from chat_service import _dept_of, ended_response, process_message
 from config import settings
 from models import (AlertAck, CallLog, ChatRequest, ChatResponse, LeafletAction, LeafletDraftUpdate, LeafletUpload, LoginRequest,
-                    PatientCreate, QuizSubmit, ReplyReview, StaffContactCreate, StaffMessage,
-                    StaffSettings)
+                    ParticipationEnd, PasswordChange, PatientCreate, PatientUpdate, PreflightTick, QuizSubmit, ReplyReview,
+                    RoleChange, StaffContactCreate, StaffCreate, StaffMessage, StaffSettings)
 from rag import retriever
+from safety_text import goodbye
 from security import (admin_user, check_patient_code, is_valid_patient_code,
-                      patient_user, staff_from_ws_ticket, staff_user)
+                      patient_user, session_user, staff_from_ws_ticket, staff_user)
 from websocket_manager import manager
 
 app = FastAPI(
@@ -53,7 +56,7 @@ _cors = [o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()]
 if _cors:
     app.add_middleware(
         CORSMiddleware, allow_origins=_cors,
-        allow_methods=["GET", "POST", "DELETE"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Content-Type", "X-Auth-Token"],
     )
 
@@ -66,6 +69,7 @@ if FRONTEND_DIR.exists():
 async def startup():
     db.init_db()
     _bootstrap_accounts()
+    await asyncio.to_thread(config_version.record)      # 之後每則回覆都記下用的是哪個版本
     app.state.remind_task = asyncio.create_task(staff_chat.remind_loop())   # 病患沒回覆時提醒改打電話
 
 
@@ -86,8 +90,9 @@ def _bootstrap_accounts():
         has_admin = conn.execute("SELECT 1 FROM users WHERE role='admin' LIMIT 1").fetchone()
         has_any = conn.execute("SELECT 1 FROM users LIMIT 1").fetchone()
     if not has_admin and settings.ADMIN_PASSWORD:
+        # .env 裡留著這組密碼，所以第一次登入就要換掉
         auth.create_user(settings.ADMIN_ACCOUNT, settings.ADMIN_PASSWORD, "admin",
-                         created_by="bootstrap")
+                         created_by="bootstrap", must_change=True)
         logging.info(f"[bootstrap] 已建立管理者帳號 {settings.ADMIN_ACCOUNT}")
     elif not has_any:
         logging.warning("[bootstrap] 尚無任何帳號。請在 .env 設定 ADMIN_PASSWORD，"
@@ -126,9 +131,24 @@ async def login(req: LoginRequest):
     except auth.LoginLocked:
         raise HTTPException(status_code=429,
                             detail=f"登入失敗次數過多，請 {settings.LOGIN_LOCK_MINUTES} 分鐘後再試，或聯絡管理者")
+    except auth.AccountDisabled:
+        raise HTTPException(status_code=403, detail="這個帳號已停用，請聯絡管理者")
     if not result:
         raise HTTPException(status_code=401, detail="帳號或密碼錯誤")
     return result
+
+
+@app.post("/password")
+async def change_password(req: PasswordChange, user: dict = Depends(session_user)):
+    """本人更改密碼。回傳新的 token 給這個畫面繼續用；這個帳號在其他地方的登入都失效。"""
+    try:
+        token = auth.change_password(user, req.old_password, req.new_password)
+    except auth.LoginLocked:
+        raise HTTPException(status_code=429, detail=f"密碼輸入錯誤次數過多，請 {settings.LOGIN_LOCK_MINUTES} 分鐘後再試")
+    except auth.AccountError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    await manager.close_account(user["account"])
+    return {"token": token}
 
 
 @app.get("/")
@@ -142,6 +162,8 @@ async def serve_frontend():
 # ── 病患 ──────────────────────────────────────────────────────────
 @app.post("/chat", response_model=ChatResponse)
 async def chat(req: ChatRequest, user: dict = Depends(patient_user)):
+    if binding.is_ended(user["patient_code"]):
+        return ended_response(req.message, "web")
     return await process_message(user["patient_code"], req.message, channel="web")
 
 
@@ -166,6 +188,8 @@ async def quiz_get(onc_code: str):
 
 @app.post("/quiz/{onc_code}")
 async def quiz_submit(onc_code: str, req: QuizSubmit, user: dict = Depends(patient_user)):
+    if binding.is_ended(user["patient_code"]):
+        raise HTTPException(status_code=403, detail="您已結束參加這項研究")
     try:
         result = quiz.score(user["patient_code"], onc_code, req.answers, req.phase)
     except ValueError as e:
@@ -302,7 +326,8 @@ async def staff_home(user: dict = Depends(staff_user)):
     """工作台首頁：現在要處理什麼、最近的訊息、近 7 天的圖。"""
     if workbench.should_audit(user["account"], "home"):
         _audit(user, "view_replies", None, view="home")
-    return await asyncio.to_thread(workbench.home) | {"notify": staff_notify.status()}
+    return await asyncio.to_thread(workbench.home) | {"notify": staff_notify.status(),
+                                                      "config_changes": config_version.status()["changes"]}
 
 
 @app.get("/replies")
@@ -369,6 +394,15 @@ async def staff_log(account: str | None = None, user: dict = Depends(admin_user)
 
 
 # ── 管理者：病患與 LINE 通行碼 ────────────────────────────────────
+def _patient_call(fn, *args):
+    try:
+        return fn(*args)
+    except binding.ParticipationError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except LookupError:
+        raise HTTPException(status_code=404, detail="查無此病患")
+
+
 @app.get("/admin/patients")
 async def admin_list_patients(user: dict = Depends(admin_user)):
     if workbench.should_audit(user["account"], "patients"):
@@ -390,7 +424,8 @@ async def admin_create_patient(req: PatientCreate, user: dict = Depends(admin_us
                      pseudonym=req.pseudonym, created_by=user["account"],
                      cancer_type=req.cancer_type, age=req.age, gender=req.gender,
                      education_level=req.education_level,
-                     department=req.department or settings.DEFAULT_DEPARTMENT)
+                     department=req.department or settings.DEFAULT_DEPARTMENT,
+                     enrolled_on=binding._today().isoformat(), is_test=req.is_test)
     return {"pseudonym": req.pseudonym, "department": req.department or settings.DEFAULT_DEPARTMENT}
 
 
@@ -405,18 +440,139 @@ async def list_departments(user: dict = Depends(staff_user)):
 async def admin_issue_code(patient_code: str, user: dict = Depends(admin_user)):
     """發一組一次性通行碼。明碼只在這次回應出現，資料庫只存雜湊。"""
     check_patient_code(patient_code)
-    try:
-        return binding.issue_code(patient_code, user["account"])
-    except LookupError:
-        raise HTTPException(status_code=404, detail="查無此病患")
+    return _patient_call(binding.issue_code, patient_code, user["account"])
 
 
 @app.delete("/admin/patients/{patient_code}/binding")
-async def admin_unbind(patient_code: str, user: dict = Depends(admin_user)):
+async def admin_unbind(patient_code: str, reason: str = Query(default="other", pattern=f"^({'|'.join(binding.UNBIND_REASONS)})$"),
+                       user: dict = Depends(admin_user)):
+    """解除綁定。reason=wrong_person（綁錯人）時，那段期間的訊息不納入分析，也不再給 AI 看。"""
     check_patient_code(patient_code)
-    if not binding.unbind(patient_code, user["account"]):
+    if not binding.unbind(patient_code, user["account"], reason):
         raise HTTPException(status_code=404, detail="此病患目前沒有綁定 LINE")
     return {"unbound": patient_code}
+
+
+@app.patch("/admin/patients/{patient_code}")
+async def admin_update_patient(patient_code: str, req: PatientUpdate, user: dict = Depends(admin_user)):
+    """更正年齡、性別、說明方式、加入日期，或標示為測試用。年齡與說明方式會影響 AI 怎麼回答。"""
+    check_patient_code(patient_code)
+    _patient_call(binding.update_patient, patient_code, req.model_dump(exclude_unset=True, mode="json"), user["account"])
+    return {"updated": patient_code}
+
+
+@app.get("/admin/patients/{patient_code}/end")
+async def admin_end_preview(patient_code: str, user: dict = Depends(admin_user)):
+    """結束參加前先看：這位病人還有哪些警示沒處理。"""
+    check_patient_code(patient_code)
+    if workbench.should_audit(user["account"], "end", patient_code):
+        _audit(user, "view_alerts", patient_code)
+    return {"alerts": binding.open_alerts(patient_code)}
+
+
+@app.post("/admin/patients/{patient_code}/end")
+async def admin_end_participation(patient_code: str, req: ParticipationEnd, user: dict = Depends(admin_user)):
+    """登錄完成或退出：解除 LINE、作廢通行碼，傳一則感謝訊息。還有緊急警示時要先確認。
+    goodbye：sent 已傳｜failed 沒送到｜none 沒有綁定 LINE。"""
+    check_patient_code(patient_code)
+    contact = departments.get(_dept_of(patient_code)).emergency_contact or settings.EMERGENCY_CONTACT
+    line_user = _patient_call(binding.end_participation, patient_code, req.status, req.ended_on, req.exclude_data,
+                              user["account"], req.confirm_urgent)
+    sent = "none"
+    if line_user:
+        try:       # 不等太久：重試也送不到時，畫面會請研究人員改用電話告知
+            error = await asyncio.wait_for(staff_notify.deliver_line(line_user, {"type": "text", "text": goodbye(contact)}), 15)
+        except asyncio.TimeoutError:
+            error = "等太久沒有回應"
+        sent = "failed" if error else "sent"
+    db.log_event("goodbye_sent" if sent == "sent" else "goodbye_not_sent", patient_code, {"result": sent}, actor=user["account"])
+    await manager.broadcast_event("UPDATED")
+    return {"ended": patient_code, "goodbye": sent}
+
+
+@app.delete("/admin/patients/{patient_code}/end")
+async def admin_undo_end(patient_code: str, user: dict = Depends(admin_user)):
+    """按錯時復原參加。LINE 要重新發通行碼才能再用。"""
+    check_patient_code(patient_code)
+    _patient_call(binding.undo_end, patient_code, user["account"])
+    return {"reopened": patient_code}
+
+
+# ── 管理者：研究人員帳號 ──────────────────────────────────────────
+async def _staff_call(fn, *args, close: str | None = None):
+    """close：帳號狀態改變後，立刻關掉這個人開著的即時連線（登入本身由 token_version 擋下）。"""
+    try:
+        out = fn(*args)
+    except auth.AccountError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except LookupError:
+        raise HTTPException(status_code=404, detail="沒有這個研究人員帳號")
+    if close:
+        await manager.close_account(close)
+    return out or {"ok": True}
+
+
+@app.get("/admin/users")
+async def admin_list_users(user: dict = Depends(admin_user)):
+    return auth.list_staff()
+
+
+@app.post("/admin/users", status_code=201)
+async def admin_create_user(req: StaffCreate, user: dict = Depends(admin_user)):
+    """回傳的一次性密碼只出現這一次；本人第一次登入就要換掉。"""
+    return await _staff_call(auth.create_staff, req.account, req.role, user["account"])
+
+
+@app.post("/admin/users/{account}/reset")
+async def admin_reset_user(account: str, user: dict = Depends(admin_user)):
+    return await _staff_call(auth.reset_password, account, user["account"], close=account)
+
+
+@app.post("/admin/users/{account}/disable")
+async def admin_disable_user(account: str, user: dict = Depends(admin_user)):
+    return await _staff_call(auth.set_disabled, account, True, user["account"], close=account)
+
+
+@app.post("/admin/users/{account}/enable")
+async def admin_enable_user(account: str, user: dict = Depends(admin_user)):
+    return await _staff_call(auth.set_disabled, account, False, user["account"])
+
+
+@app.post("/admin/users/{account}/role")
+async def admin_change_role(account: str, req: RoleChange, user: dict = Depends(admin_user)):
+    return await _staff_call(auth.set_role, account, req.role, user["account"], close=account)
+
+
+# ── 管理者：收案前檢查與版本紀錄 ──────────────────────────────────
+@app.get("/admin/preflight")
+async def admin_preflight(user: dict = Depends(admin_user)):
+    return await asyncio.to_thread(lambda: preflight.run(_chunk_counts(settings.DEFAULT_DEPARTMENT)))
+
+
+@app.post("/admin/preflight/live-test")
+async def admin_live_test(user: dict = Depends(admin_user)):
+    """實際問 AI 一題（會產生很少的費用），只在管理者按按鈕時執行。"""
+    try:
+        return await asyncio.to_thread(preflight.live_test, user["account"])
+    except preflight.NotReady as e:
+        raise HTTPException(status_code=409, detail=str(e))
+
+
+@app.post("/admin/preflight/tick")
+async def admin_preflight_tick(req: PreflightTick, user: dict = Depends(admin_user)):
+    try:
+        preflight.tick(req.key, req.done, user["account"])
+    except LookupError:
+        raise HTTPException(status_code=404, detail="沒有這個檢查項目")
+    return {"ok": True}
+
+
+@app.post("/admin/preflight/baseline")
+async def admin_set_baseline(user: dict = Depends(admin_user)):
+    """記住目前版本（開始收案）。之後的設定不同時，首頁會提醒。"""
+    if await asyncio.to_thread(config_version.set_baseline, user["account"]) is None:
+        raise HTTPException(status_code=500, detail="無法記錄目前版本，詳細原因在主機的紀錄裡")
+    return config_version.status()
 
 
 # ── 管理者：緊急警示的通知對象 ────────────────────────────────────
@@ -482,6 +638,13 @@ def _leaflet_call(fn, *args, **kwargs):
         raise HTTPException(status_code=404, detail=str(e))
 
 
+def _leaflet_change(fn, *args):
+    """上架、停用、退回：完成後記下新的版本組合（config_version）。"""
+    out = _leaflet_call(fn, *args)
+    config_version.record()
+    return out
+
+
 def _chunk_counts(dept: str) -> dict[str, int]:
     counts: dict[str, int] = {}
     if retriever.collection.count():
@@ -540,20 +703,20 @@ async def admin_discard_draft(version_id: int, user: dict = Depends(admin_user))
 async def admin_publish_leaflet(version_id: int, req: LeafletAction, user: dict = Depends(admin_user)):
     """上架並同步向量索引（約數秒）：下一則病人提問就用新版。"""
     import asyncio
-    return await asyncio.to_thread(_leaflet_call, leaflets.publish, version_id, user["account"],
+    return await asyncio.to_thread(_leaflet_change, leaflets.publish, version_id, user["account"],
                                    req.reviewed, req.note)
 
 
 @app.post("/admin/leaflets/{dept}/{code}/retire")
 async def admin_retire_leaflet(dept: str, code: str, req: LeafletAction, user: dict = Depends(admin_user)):
     import asyncio
-    return await asyncio.to_thread(_leaflet_call, leaflets.retire, dept, code, user["account"], req.note)
+    return await asyncio.to_thread(_leaflet_change, leaflets.retire, dept, code, user["account"], req.note)
 
 
 @app.post("/admin/leaflets/{dept}/{code}/restore")
 async def admin_restore_leaflet(dept: str, code: str, req: LeafletAction, user: dict = Depends(admin_user)):
     import asyncio
-    return await asyncio.to_thread(_leaflet_call, leaflets.restore, dept, code, req.version_id,
+    return await asyncio.to_thread(_leaflet_change, leaflets.restore, dept, code, req.version_id,
                                    user["account"], req.note)
 
 
@@ -593,10 +756,11 @@ async def ws_ticket(user: dict = Depends(staff_user)):
 @app.websocket("/ws/nurse")
 async def nurse_websocket(websocket: WebSocket, ticket: str = Query(default="")):
     # 瀏覽器的 WebSocket 不能帶自訂 header → 用 ?ticket= 短效票券驗證（資安審查 S2；2026-11 同儕審查）
-    if staff_from_ws_ticket(ticket) is None:
+    staff = staff_from_ws_ticket(ticket)
+    if staff is None:
         await websocket.close(code=1008)
         return
-    await manager.connect(websocket)
+    await manager.connect(websocket, staff["account"])
     try:
         while True:
             await websocket.receive_text()

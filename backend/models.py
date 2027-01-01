@@ -3,7 +3,7 @@ Pydantic 資料模型定義
 """
 from pydantic import BaseModel, Field
 from typing import Literal, Optional
-from datetime import datetime
+from datetime import date, datetime
 
 
 class PatientProfile(BaseModel):
@@ -100,13 +100,54 @@ class QuizSubmit(BaseModel):
     phase: str = "post"      # pre | post
 
 
+EducationLevel = Literal["simple", "general", "detailed"]
+
+
 class PatientCreate(BaseModel):
     pseudonym: str                       # P001 格式
     cancer_type: Optional[str] = None
-    age: Optional[int] = None
+    age: Optional[int] = Field(default=None, ge=0, le=120)
     gender: Optional[str] = None
-    education_level: str = "general"     # simple | general | detailed
+    education_level: EducationLevel = "general"
     department: Optional[str] = None     # 科別代號（GET /departments）；省略 = 預設科別
+    is_test: bool = False                # 測試用，不納入分析
+
+
+class PatientUpdate(BaseModel):
+    """更正病人資料；只送要改的欄位。"""
+    age: Optional[int] = Field(default=None, ge=0, le=120)
+    gender: Optional[Literal["男", "女", "其他"]] = None
+    education_level: EducationLevel = "general"
+    is_test: bool = False
+    enrolled_on: Optional[date] = None
+
+
+class ParticipationEnd(BaseModel):
+    """結束參加。exclude_data 沒有預設值：一定要由人選擇已收集的資料是否納入分析。"""
+    status: Literal["completed", "withdrawn"]
+    ended_on: date
+    exclude_data: bool
+    confirm_urgent: bool = False         # 還有緊急警示沒處理，仍要結束
+
+
+class StaffCreate(BaseModel):
+    account: str = Field(max_length=40)
+    role: Literal["researcher", "admin"] = "researcher"
+
+
+class RoleChange(BaseModel):
+    role: Literal["researcher", "admin"]
+
+
+class PasswordChange(BaseModel):
+    old_password: str = Field(max_length=200)
+    new_password: str = Field(max_length=200)
+
+
+class PreflightTick(BaseModel):
+    """收案前檢查中，系統看不到、要由人確認的項目。"""
+    key: str = Field(max_length=40)
+    done: bool
 
 
 class ChatResponse(BaseModel):
