@@ -57,8 +57,8 @@ def _help_text(channel: Channel, dept: str | None = None) -> str:
     return help_text(channel, _contact(dept))
 
 
-def _emergency_reply(channel: Channel, category: str = "other", dept: str | None = None) -> str:
-    return emergency_reply(channel, category, _contact(dept), departments.get(dept).safety_text)
+def _emergency_reply(channel: Channel, category: str = "other", dept: str | None = None, recorded: bool = True) -> str:
+    return emergency_reply(channel, category, _contact(dept), departments.get(dept).safety_text, recorded)
 
 
 def _dept_of(pid: str) -> str:

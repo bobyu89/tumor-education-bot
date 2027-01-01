@@ -26,6 +26,7 @@ from websocket_manager import manager
 
 MAX_LEN = 1000
 AWAIT_WINDOW = timedelta(hours=24)        # 超過就不再把病患的話當成回覆、也不再提醒打電話
+SETTLED = ("已經就醫", "已經好多了")           # 病患這樣回覆後，研究人員再補一句關心，不用催打電話
 INBOX_WINDOW = timedelta(days=7)          # 病患登入網頁時，往回顯示幾天內的研究人員訊息
 CHECK_EVERY_SEC = 30
 ONE_WAY = ("info", "review")               # 回答問題或更正：說明完就結案，病患接著問的話仍由 AI 回答
@@ -128,17 +129,19 @@ def inbox(pid: str, after: int = 0) -> list[dict]:
 
 # ── 後台顯示 ──────────────────────────────────────────────────────
 def _state(level: str, sent: list[dict], replies: list[dict], now: datetime) -> tuple[str, int | None]:
-    """聯絡狀態與還可等幾分鐘。call＝該打電話了（只有緊急警示；病患回覆過就由研究人員判斷，不再催）。"""
+    """聯絡狀態與還可等幾分鐘。call＝該打電話了（只有緊急警示）。
+    病患回覆後研究人員又傳訊息，就從那一則重新計時：同意書寫的是「訊息傳出 1 小時後還沒有回覆，會改打電話」。"""
     if not sent:
         return "none", None
-    first, last = sent[0], sent[-1]
-    if any(r["ts"] > last["ts"] for r in replies):
+    answered = replies[-1]["ts"] if replies else ""
+    sent = [m for m in sent if m["ts"] > answered]             # 最後一次回覆之後傳的訊息
+    if not sent:
         return "replied", None
-    if level != "high" or replies:
+    if level != "high" or (replies and replies[-1]["content"].strip() in SETTLED):
         return "waiting", None
     if all(m["via"] == "web" and not m["read_at"] for m in sent):
         return "call", 0                                       # LINE 沒送到、網頁也沒看到
-    left = settings.STAFF_REPLY_WAIT_MIN - (now - datetime.fromisoformat(first["ts"])).total_seconds() / 60
+    left = settings.STAFF_REPLY_WAIT_MIN - (now - datetime.fromisoformat(sent[0]["ts"])).total_seconds() / 60
     return ("call", 0) if left <= 0 else ("waiting", max(1, round(left)))
 
 
@@ -163,16 +166,24 @@ def annotate(items: list[dict]) -> None:
 
 
 # ── 沒回覆 → 提醒改打電話 ─────────────────────────────────────────
+def _settled(conn, pid: str, since: str) -> bool:
+    row = conn.execute("SELECT content FROM messages WHERE patient_code=? AND role='patient' AND ts>? ORDER BY id DESC LIMIT 1",
+                       (pid, since)).fetchone()
+    return bool(row) and row["content"].strip() in SETTLED
+
+
 async def remind_due() -> int:
-    """緊急警示的第一則訊息傳出已滿 STAFF_REPLY_WAIT_MIN 分鐘、病患沒說過話、尚未結案 → 提醒一次。回傳提醒筆數。"""
+    """緊急警示的訊息傳出已滿 STAFF_REPLY_WAIT_MIN 分鐘、之後病患沒說過話、尚未結案 → 每一輪提醒一次。回傳提醒筆數。"""
     with db.get_conn() as conn:
         due = conn.execute(
-            """SELECT a.id, a.patient_code, MIN(s.ts) AS first_ts FROM alerts a JOIN staff_messages s ON s.alert_id = a.id
-               WHERE a.level='high' AND a.ack_at IS NULL AND a.call_reminded_at IS NULL
-               GROUP BY a.id HAVING first_ts <= ? AND first_ts >= ?
+            """SELECT a.id, a.patient_code, a.ts AS alert_ts, MIN(s.ts) AS first_ts FROM alerts a JOIN staff_messages s ON s.alert_id = a.id
+               WHERE a.level='high' AND a.ack_at IS NULL
                  AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.patient_code = a.patient_code
-                                 AND m.role='patient' AND m.ts > first_ts)""",
+                                 AND m.role='patient' AND m.ts > s.ts)
+               GROUP BY a.id HAVING first_ts <= ? AND first_ts >= ?
+                 AND (a.call_reminded_at IS NULL OR a.call_reminded_at < first_ts)""",
             (_ago(timedelta(minutes=settings.STAFF_REPLY_WAIT_MIN)), _ago(AWAIT_WINDOW))).fetchall()
+        due = [r for r in due if not _settled(conn, r["patient_code"], r["alert_ts"])]
         for r in due:                       # 先記下再通知：重啟或重複執行也只提醒一次
             conn.execute("UPDATE alerts SET call_reminded_at=? WHERE id=?", (db._now(), r["id"]))
     for r in due:

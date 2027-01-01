@@ -16,9 +16,10 @@
 - 個資遮蔽規則單一來源是 `backend/pii.py`：病患說的話送進 LLM 前與匯出研究資料時都要經過它；本機資料庫保留原文。改規則要跑 `test_pii.py`（臨床數值不可被遮）。
 - 紅旗漏接的第二道防線：模型輸出 `[緊急就醫]`（`prompt.EMERGENCY_MARK`）→ `chat_service` 回固定就醫指引並建立 HIGH 警示。
 - 緊急（HIGH）警示自動通知研究人員：`backend/staff_notify.py`，對象由管理者在網頁設定（`staff_contacts`，schema v8）；LINE 沿用同一個官方帳號，email 用 `SMTP_*`。通知內容只能有警示編號與時間，不可加入病患代號、症狀或對話。
-- 研究人員從後台傳訊息給病患：`backend/staff_chat.py`（`POST /alerts/{id}/message`，schema v9 `staff_messages`）。訊息不進 `messages`、不送外部 AI；病患在等待回覆期間說的第一句話視為回覆，照樣篩紅旗但回固定文字。緊急警示過 `STAFF_REPLY_WAIT_MIN`（60）分鐘沒回覆，提醒研究人員改打電話；這個時限與 `ALERT_SLA_HIGH_MIN`（60）都與同意書一致，改了要一起改。
+- 研究人員從後台傳訊息給病患：`backend/staff_chat.py`（`POST /alerts/{id}/message`，schema v9 `staff_messages`）。訊息不進 `messages`、不送外部 AI；病患在等待回覆期間說的第一句話視為回覆，照樣篩紅旗但回固定文字。緊急警示過 `STAFF_REPLY_WAIT_MIN`（60）分鐘沒回覆，提醒研究人員改打電話（病患回覆「還沒就醫」等之後再傳的訊息重新計時；回覆「已經就醫」「已經好多了」就不催）；這個時限與 `ALERT_SLA_HIGH_MIN`（60）都與同意書一致，改了要一起改。
 - 工作台首頁 `GET /home`（`workbench.home`）：四種待辦（緊急 > 不舒服 > 沒答到 > 要檢查）互斥，加總等於「要處理」。`messages.channel`（schema v11）記錄 line／web，舊資料為空、不回推。每則訊息進來與回覆完成會推 `NEW_MESSAGE`／`REPLY_DONE`（只有代號與管道，沒有內容；緊急警示一定先推）。狀態顏色、圖示、文字成組定義在前端 `STATE`／`KIND`，顏色不可單獨使用；改按鈕或流程時，同頁的使用說明（`#view-help`）要一起改。
 - 研究工作台（`frontend/index.html` 研究人員端，`backend/workbench.py`）：一筆＝病患一則提問＋系統回覆（`messages.reply_to`，schema v10；由 `db.CURRENT_TURN` 帶入）＋警示。已傳訊息、只能等病患回覆的暫時排在後面（`_waiting`，有時限）。按錯「已處理好了」用 `POST /alerts/{id}/reopen` 復原（等級、時限、打電話提醒都恢復）。核對結果存 `reply_reviews`；判為有問題時開一筆 `level=review` 警示，不是紅旗、不計入紅旗統計。未結案的警示一律要出現在「要處理」。
+- 紅旗規則抓不到所有說法：請沒看過規則的人另寫急症句測試，改規則前第一批抓到 57/94（61%），擴充後換一批新句子抓到 99/120（82%），80 句一般提問有 11 句誤判為緊急。兩批都已收進 `backend/redflag_cases.json`，所以它的通過率不能當成實際命中率；要重新估計就再寫一批新的。未綁定的 LINE 使用者只給就醫指引，不記錄、不通知，文字不可說會通知研究人員。
 - 紅旗規則單一來源是 `backend/redflag.py`，病患端安全文字是 `backend/safety_text.py`；改了要跑 `python -X utf8 scripts/build_pages.py` 重建 `docs/demo_data.js`（演示引擎直接讀匯出的規則）。
 - Cloudflare 測試部署：`deploy/cloudflare/`（Worker + 容器，網站密碼保護；硬碟暫時、只供測試），映像用根目錄 Dockerfile 加 `BAKE_MODELS=1`；步驟見 `docs/deploy/Cloudflare測試部署.md`。
 - 演示不需 API key：`.env` 設 `LLM_PROVIDER=mock`；`scripts/seed_demo.py --reset` 植入模擬病患，`scripts/demo_dry_run.py` 彩排 9 個情境；腳本在 `docs/demo/演示腳本.md`。

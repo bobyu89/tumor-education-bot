@@ -43,9 +43,13 @@
     }
     return R.negCues.some(function (n) { return endsWith(p, n); });
   }
+  function hypothetical(prefix, R) {
+    var p = prefix.replace(new RegExp(R.notHypothetical, 'g'), '');
+    return R.hypothetical.some(function (h) { return p.indexOf(h) !== -1; });
+  }
   function suppressed(clause, pos, R) {
     var prefix = clause.slice(0, pos);
-    if (R.hypothetical.some(function (h) { return prefix.indexOf(h) !== -1; })) return true;
+    if (hypothetical(prefix, R)) return true;
     return immediatelyNegated(prefix, R);
   }
   function matchRules(clauses, rules, R) {
@@ -78,14 +82,18 @@
   }
   function stoolExcluded(prefix, gap, R) {
     var K = R.stool, near = prefix + gap, t = function (k, x) { return new RegExp(K[k]).test(x); };
-    return R.hypothetical.some(function (h) { return near.indexOf(h) !== -1; }) || immediatelyNegated(prefix, R) ||
+    return hypothetical(near, R) || immediatelyNegated(prefix, R) ||
       t('under', gap) || t('other', gap) || (t('span', near) && !t('daily', near)) || (t('past', near) && !t('now', near));
   }
   function stoolScreen(sents, R) {
     var K = R.stool, prefixOf = function (s, pos) { return s.slice(pos ? s.lastIndexOf(',', pos - 1) + 1 : 0, pos); };
     for (var i = 0; i < sents.length; i++) {
       var s = sents[i], watery = new RegExp(K.watery).test(s);
-      var b = findAll(s, 're:' + K.before).filter(function (h) { return watery && !stoolExcluded(prefixOf(s, h.pos), '', R); })[0];
+      var b = findAll(s, 're:' + K.before).filter(function (h) {
+        var prefix = prefixOf(s, h.pos);
+        var nth = h.label[0] === '第' && (new RegExp(K.course).test(prefix) || !new RegExp(K.now + '|已經|了').test(s));
+        return watery && !nth && !stoolExcluded(prefix, '', R);
+      })[0];
       if (b) return new RegExp(K.count).exec(b.label)[0];
       var subs = findAll(s, 're:' + K.subject), counts = findAll(s, 're:' + K.count);
       for (var j = 0; j < subs.length; j++) {
@@ -102,7 +110,8 @@
   }
   function parseTemperature(clause, data) {
     var R = data.redflag, X = rf(data), vals = [], m;
-    if (R.ambient.some(function (a) { return clause.indexOf(a) !== -1; })) return null;
+    var inClause = function (w) { return clause.indexOf(w) !== -1; };
+    if (R.ambient.some(inClause) && !R.body.some(inClause)) return null;
     [X.temp, X.tempCtx].forEach(function (re) {
       re.lastIndex = 0;
       while ((m = re.exec(clause)) !== null) vals.push(parseFloat(m[1]));
@@ -111,6 +120,7 @@
       X.zh.lastIndex = 0;
       while ((m = X.zh.exec(clause)) !== null) vals.push(R.zhNum[m[1]] + (m[2] ? 0.5 : 0));
     }
+    if (!R.notTemp.some(inClause)) findAll(clause, 're:' + R.bareTempRe).forEach(function (h) { vals.push(parseFloat(h.label)); });
     vals = vals.filter(function (v) { return v >= 35 && v <= 43; });
     return vals.length ? Math.max.apply(null, vals) : null;
   }
@@ -120,9 +130,10 @@
     clauses.forEach(function (cl) {
       var t = parseTemperature(cl, data);
       if (t === null) return;
-      var m = /\d|三十|四十/.exec(cl);
+      var m = /\d|三十|四十|三[七八九]/.exec(cl);
       if (m && immediatelyNegated(cl.slice(0, m.index), R)) return;
-      if (R.hypothetical.some(function (h) { return cl.indexOf(h) !== -1; })) return;
+      var at = m ? m.index : cl.length, rest = cl.slice(at);
+      if (hypothetical(cl.slice(0, at), R) || R.hypothetical.some(function (h) { return ['預防', '避免', '以免'].indexOf(h) === -1 && rest.indexOf(h) !== -1; })) return;
       if (best === null || t > best) best = t;
     });
     if (best === null) return null;
@@ -135,7 +146,10 @@
 
   function screenRedFlag(text, data) {
     var R = data.redflag, norm = normalizeText(text), cl = splitClauses(norm, data);
-    var self = R.selfHarm.filter(function (k) { return norm.indexOf(k) !== -1; });
+    var self = uniq(R.selfHarm.map(function (k) {
+      if (k.indexOf('re:') !== 0) return norm.indexOf(k) !== -1 ? k : null;
+      var m = new RegExp(k.slice(3)).exec(norm); return m ? m[0] : null;
+    }).filter(Boolean));
     if (self.length) return { severity: 'high', keywords: self, kind: 'self_harm', category: 'self_harm' };
     var temp = temperatureScreen(cl, data);
     var sents = norm.split(new RegExp(R.sentenceSplit)).filter(Boolean);

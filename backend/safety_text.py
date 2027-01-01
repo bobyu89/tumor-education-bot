@@ -34,6 +34,7 @@ SELF_HARM_LEAD = ("謝謝您願意告訴我，聽起來您現在真的很辛苦�
                   "如果您有傷害自己的想法，請現在就撥打 24 小時安心專線 1925，或撥 119；"
                   "也請讓身邊的家人或朋友知道您現在的感受。")
 
+LINE_NOT_RECORDED = "這裡不是 24 小時有醫護人員即時監看，請不要等待這裡的回覆。"      # 還沒綁定或系統故障：沒有記錄、也沒有通知人
 LINE_NOT_MONITORED = "這裡不是 24 小時有醫護人員即時監看，系統會記錄並提醒研究人員，但請不要等待這裡的回覆。"
 
 
@@ -43,14 +44,15 @@ def _web_action(contact: str) -> str:
             "系統會記錄並提醒研究人員，但不一定有人立刻看到，請不要等待這裡的回覆。")
 
 
-def emergency_reply(channel: str, category: str, contact: str, overrides: dict | None = None) -> str:
+def emergency_reply(channel: str, category: str, contact: str, overrides: dict | None = None,
+                    recorded: bool = True) -> str:
     """HIGH 紅旗的固定回覆。overrides：科別設定檔的 safety_text（依類別覆寫第一句；自傷不可覆寫）。"""
     if category == "self_harm":
         lead = SELF_HARM_LEAD
     else:
         lead = (overrides or {}).get(category) or CATEGORY_LEAD.get(category, DEFAULT_LEAD)
     if channel == "line":
-        return f"{lead}\n{contact}。\n{LINE_NOT_MONITORED}"
+        return f"{lead}\n{contact}。\n{LINE_NOT_MONITORED if recorded else LINE_NOT_RECORDED}"
     return f"{lead}\n{_web_action(contact)}"
 
 

@@ -148,6 +148,7 @@ with TestClient(main.app) as client:
 
     hook([text_event("U_new", "我突然胸痛", "e2")])
     check("未綁定但說胸痛 → 仍先給緊急指引", "119" in last_text())
+    check("未綁定：沒有記錄也沒有通知，不可以說有", "提醒研究人員" not in last_text() and "不要等待" in last_text())
 
     line_code = client.post("/admin/patients/P002/binding-code", headers=A).json()["code"]
     hook([text_event("U_new", line_code, "e3")])
