@@ -27,6 +27,10 @@ NO_ANSWER_AFTER = timedelta(minutes=2)       # 超過這個時間還沒有回覆
 AUDIT_EVERY = timedelta(minutes=10)          # 畫面每 20 秒自動更新，同一人看同一範圍不重複記稽核
 _last_audit: dict[tuple, datetime] = {}
 
+_IN = "('" + "','".join(PROBLEM) + "')"      # 固定常數，不含使用者輸入
+
+# 一則訊息有兩筆回覆時（舊資料補上的對應可能如此），顯示需要檢查的那一筆。
+# 核對之後才到的回覆要重新檢查；舊資料（channel 為空）的對應是推算的，不判定「沒有回覆」。
 _TURNS = f"""
 WITH al AS (
   SELECT source_message_id AS sid, MAX(ack_at IS NULL) AS open, MAX(level='high' AND ack_at IS NULL) AS high_open,
@@ -38,13 +42,14 @@ rv AS (
 t AS (
   SELECT p.id, p.patient_code, p.content AS question, p.ts, p.redflag_level, p.channel,
          b.content AS answer, b.ts AS answer_ts, b.answer_quality AS quality, b.rag_sources, b.rag_doc_versions,
-         rv.verdict, rv.note AS review_note, rv.account AS review_by, rv.ts AS review_ts,
+         rv.id AS review_id, rv.verdict, rv.note AS review_note, rv.account AS review_by, rv.ts AS review_ts,
          COALESCE(al.high_open, 0) AS urgent, COALESCE(al.medium_open, 0) AS medium, COALESCE(al.info_open, 0) AS info,
          COALESCE(al.open, 0) AS open, COALESCE(al.rank, 9) AS rank,
-         (rv.id IS NULL AND (COALESCE(b.answer_quality, '') IN ({','.join('?' * len(PROBLEM))})
-                             OR (b.id IS NULL AND p.ts < ?))) AS chk
+         ((COALESCE(b.answer_quality, '') IN {_IN} AND (rv.id IS NULL OR rv.ts < b.ts))
+          OR (b.id IS NULL AND rv.id IS NULL AND p.channel IS NOT NULL AND p.ts < ?)) AS chk
   FROM messages p
-  LEFT JOIN messages b ON b.id = (SELECT MIN(id) FROM messages WHERE reply_to = p.id)
+  LEFT JOIN messages b ON b.id = (SELECT id FROM messages WHERE reply_to = p.id
+                                  ORDER BY COALESCE(answer_quality, '') NOT IN {_IN}, id LIMIT 1)
   LEFT JOIN al ON al.sid = p.id
   LEFT JOIN rv ON rv.message_id = p.id
   WHERE p.role = 'patient')
@@ -59,7 +64,7 @@ _ORPHAN_VIEW = {"high": "urgent", "medium": "care", "info": "unanswered"}
 
 
 def _args() -> list:
-    return [*PROBLEM, (datetime.now(timezone.utc) - NO_ANSWER_AFTER).isoformat()]
+    return [(datetime.now(timezone.utc) - NO_ANSWER_AFTER).isoformat()]
 
 
 def sla_minutes(level: str) -> int:
@@ -107,7 +112,7 @@ def _kind(t: dict, alerts: list[dict]) -> str:
 
 
 def _item(t: dict, alerts: list[dict]) -> dict:
-    review = {"verdict": t["verdict"], "note": t["review_note"], "account": t["review_by"],
+    review = {"id": t["review_id"], "verdict": t["verdict"], "note": t["review_note"], "account": t["review_by"],
               "ts": t["review_ts"]} if t["verdict"] else None
     return {**{k: t[k] for k in ("id", "patient_code", "question", "ts", "channel", "answer", "answer_ts", "quality")},
             "sources": json.loads(t["rag_sources"] or "[]"), "doc_versions": json.loads(t["rag_doc_versions"] or "{}"),
@@ -121,18 +126,42 @@ def _orphan_item(a: dict) -> dict:
             "todo": not a["ack_at"], "review": None, "alerts": [a], "kind": a["level"]}
 
 
+def _departments(conn, codes: set) -> dict:
+    if not codes:
+        return {}
+    return {r["pseudonym"]: r["department"] for r in conn.execute(
+        f"SELECT pseudonym, department FROM patients WHERE pseudonym IN ({','.join('?' * len(codes))})", list(codes))}
+
+
 def _build(conn, rows: list) -> list[dict]:
     by_turn: dict[int, list] = {}
     if rows:
         ids = [r["id"] for r in rows]
         for a in _alerts(conn, f"a.source_message_id IN ({','.join('?' * len(ids))})", ids):
             by_turn.setdefault(a["source_message_id"], []).append(a)
-    return [_item(dict(r), by_turn.get(r["id"], [])) for r in rows]
+    depts = _departments(conn, {r["patient_code"] for r in rows})
+    return [_item(dict(r), by_turn.get(r["id"], [])) | {"department": depts.get(r["patient_code"])} for r in rows]
+
+
+def _waiting(item: dict) -> bool:
+    """這一筆目前只能等病患回覆，可以先做別的。只在有期限內算數：緊急是打電話倒數中，不舒服是訊息已送到且未滿處理時限；
+    時間到、沒送到、或回覆後又再追問的，都留在原本的急迫順序，不會一直沉在後面。"""
+    def one(a: dict) -> bool:
+        if a["contact"]["state"] != "waiting" or a["level"] not in ("high", "medium"):
+            return False
+        if a["level"] == "high":
+            return a["contact"]["wait_min"] is not None
+        last = [m for m in a["thread"] if m["who"] == "staff"][-1]
+        age = datetime.now(timezone.utc) - datetime.fromisoformat(last["ts"])
+        return (last["via"] == "line" or bool(last["read_at"])) and age < timedelta(minutes=a["sla_min"])
+    opened = [a for a in item["alerts"] if not a["ack_at"]]
+    return bool(opened) and not item["needs_check"] and all(map(one, opened))
 
 
 def listing(view: str = "todo", patient: str | None = None, q: str = "", before: int | None = None,
             limit: int = 50) -> dict:
-    """all：新的在前，用 before（上一頁最後一筆的 id）往前翻。其他（待處理）：最急、等最久的在前，不分頁。"""
+    """all：新的在前，用 before（上一頁最後一筆的 id）往前翻。其他（待處理）：最急、等最久的在前，不分頁；
+    已傳訊息、正在等病患回覆的暫時排在後面（見 _waiting），不擋住還沒有人處理的。"""
     where, args = [_WHERE[view]], []
     if patient:
         where.append("patient_code = ?"); args.append(patient)
@@ -158,10 +187,11 @@ def listing(view: str = "todo", patient: str | None = None, q: str = "", before:
     if queue and not q.strip():
         extra = [_orphan_item(a) for a in orphans if (view == "todo" or _ORPHAN_VIEW.get(a["level"], "check") == view)
                  and (not patient or a["patient_code"] == patient)]
-        items = sorted(items + extra, key=lambda i: ({"high": 0, "medium": 1}.get(i["kind"], 2), i["ts"]))
+        items += extra
     decorate([a for i in items for a in i["alerts"]])
+    if queue:
+        items.sort(key=lambda i: (_waiting(i), {"high": 0, "medium": 1}.get(i["kind"], 2), i["ts"]))
     return {"view": view, "counts": counts, "items": items, "more": len(rows) > cap}
-
 
 
 # ── 首頁 ──────────────────────────────────────────────────────────
@@ -217,8 +247,13 @@ def get(message_id: int) -> dict | None:
     return item
 
 
-def review(message_id: int, verdict: str, note: str, account: str) -> dict | None:
+class Conflict(Exception):
+    """核對的同時，別人已經先核對過。"""
+
+
+def review(message_id: int, verdict: str, note: str, account: str, seen: int | None = None) -> dict | None:
     """記錄核對結果。ok＝沒問題；issue＝有問題，並開一筆待處理（已有未結案的警示就沿用那一筆）。
+    seen：畫面上看到的最後一筆核對 id（沒有則 0）；之後有別人核對過就丟 Conflict，不覆蓋對方的結果。
     病患看到的回覆不會被改掉或收回：LINE 已送出的訊息收不回來，要另外傳訊息更正。"""
     note = note.strip()
     with db.get_conn() as conn:
@@ -226,19 +261,27 @@ def review(message_id: int, verdict: str, note: str, account: str) -> dict | Non
                          (message_id,)).fetchone()
         if m is None:
             return None
+        last = conn.execute("SELECT MAX(id) AS id FROM reply_reviews WHERE message_id=?", (message_id,)).fetchone()["id"]
+        if seen is not None and (last or 0) > seen:
+            raise Conflict
+        answered = conn.execute("SELECT 1 FROM messages WHERE reply_to=? LIMIT 1", (message_id,)).fetchone()
         conn.execute("INSERT INTO reply_reviews(message_id, patient_code, verdict, note, account, ts) VALUES (?,?,?,?,?,?)",
                      (message_id, m["patient_code"], verdict, note or None, account, db._now()))
         opened = conn.execute("SELECT id FROM alerts WHERE source_message_id=? AND ack_at IS NULL LIMIT 1",
                               (message_id,)).fetchone()
     if verdict == "issue" and opened is None:
-        db.add_alert(m["patient_code"], f"研究人員標記回答有問題{'：' + note if note else ''}", "review", message_id)
+        db.add_alert(m["patient_code"], ("研究人員標記回答有問題" if answered else "系統沒有回覆，要聯絡病患")
+                     + (f"：{note}" if note else ""), "review", message_id)
     db.log_event("reply_reviewed", m["patient_code"], {"message_id": message_id, "verdict": verdict}, actor=account)
     return get(message_id)
 
 
-def should_audit(account: str, patient: str | None) -> bool:
-    now, key = datetime.now(timezone.utc), (account, patient or "")
-    if key in _last_audit and now - _last_audit[key] < AUDIT_EVERY:
+def should_audit(account: str, *scope) -> bool:
+    """同一人看同一範圍（分類、搜尋字、病患、翻頁），AUDIT_EVERY 內只記一次。"""
+    now, key = datetime.now(timezone.utc), (account, *scope)
+    for k in [k for k, t in _last_audit.items() if now - t >= AUDIT_EVERY]:
+        del _last_audit[k]
+    if key in _last_audit:
         return False
     _last_audit[key] = now
     return True

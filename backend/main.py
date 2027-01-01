@@ -230,7 +230,22 @@ async def ack_alert(alert_id: int, user: dict = Depends(staff_user)):
     if result == "already":
         raise HTTPException(status_code=409, detail="此警示已被確認")
     _audit(user, "ack_alert", alert_id=alert_id)
+    await manager.broadcast_event("UPDATED")          # 其他人開著的畫面也要馬上知道已有人處理
     return {"ok": True, "alert_id": alert_id, "ack_by": user["account"]}
+
+
+@app.post("/alerts/{alert_id}/reopen")
+async def reopen_alert(alert_id: int, user: dict = Depends(staff_user)):
+    """按錯「已處理好了」時復原：原來的等級、時限與打電話提醒都恢復。誰結案、誰復原都留在操作紀錄。"""
+    before = db.reopen_alert(alert_id)
+    if before is None:
+        raise HTTPException(status_code=404, detail="無此警示")
+    if not before["ack_at"]:
+        raise HTTPException(status_code=409, detail="此警示本來就在要處理的清單")
+    _audit(user, "reopen_alert", before["patient_code"], alert_id=alert_id,
+           ack_by=before["ack_by"], ack_at=before["ack_at"])
+    await manager.broadcast_event("UPDATED")
+    return {"ok": True, "alert_id": alert_id}
 
 
 @app.post("/alerts/{alert_id}/message", status_code=201)
@@ -246,8 +261,8 @@ async def message_patient(alert_id: int, req: StaffMessage, user: dict = Depends
 @app.get("/home")
 async def staff_home(user: dict = Depends(staff_user)):
     """工作台首頁：現在要處理什麼、最近的訊息、近 7 天的圖。"""
-    if workbench.should_audit(user["account"], None):
-        _audit(user, "view_replies", None)
+    if workbench.should_audit(user["account"], "home"):
+        _audit(user, "view_replies", None, view="home")
     return await asyncio.to_thread(workbench.home) | {"notify": staff_notify.status()}
 
 
@@ -259,8 +274,8 @@ async def list_replies(view: str = Query(default="todo", pattern=f"^({'|'.join(w
     """所有病人的提問與系統回覆；view=todo 只列需要處理的（緊急與等最久的在前）。"""
     if patient:
         check_patient_code(patient)
-    if workbench.should_audit(user["account"], patient):
-        _audit(user, "view_replies", patient)
+    if workbench.should_audit(user["account"], view, patient, q, before):
+        _audit(user, "view_replies", patient, view=view, q=q, before=before)
     return {**workbench.listing(view, patient, q, before, limit), "notify": staff_notify.status()}
 
 
@@ -269,17 +284,21 @@ async def get_reply(message_id: int, user: dict = Depends(staff_user)):
     item = workbench.get(message_id)
     if item is None:
         raise HTTPException(status_code=404, detail="無此提問")
-    if workbench.should_audit(user["account"], item["patient_code"]):
-        _audit(user, "view_replies", item["patient_code"])
+    if workbench.should_audit(user["account"], "message", item["patient_code"]):
+        _audit(user, "view_replies", item["patient_code"], view="message")
     return item
 
 
 @app.post("/replies/{message_id}/review")
 async def review_reply(message_id: int, req: ReplyReview, user: dict = Depends(staff_user)):
     """核對系統回覆：ok＝沒問題；issue＝有問題，開一筆待處理以便傳訊息給病人更正。"""
-    item = workbench.review(message_id, req.verdict, req.note, user["account"])
+    try:
+        item = workbench.review(message_id, req.verdict, req.note, user["account"], req.seen)
+    except workbench.Conflict:
+        raise HTTPException(status_code=409, detail="這則剛才已由其他人核對")
     if item is None:
         raise HTTPException(status_code=404, detail="無此提問")
+    await manager.broadcast_event("UPDATED")
     return item
 
 

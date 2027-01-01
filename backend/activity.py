@@ -32,7 +32,7 @@ _PATIENT_EVENTS = {
     "view_history": "查看對話紀錄",
     "view_trends": "查看症狀趨勢",
     "view_activity_log": "查看活動 LOG",
-    "view_replies": "查看回覆狀況",
+    "view_replies": "查看病人訊息",
     "reply_reviewed": "核對系統回覆",
 }
 
@@ -45,9 +45,10 @@ _STAFF_EVENTS = {
     "view_activity_log": "查看病患 LOG",
     "view_staff_audit": "查看人員稽核",
     "view_alerts": "查看警示清單",
-    "view_replies": "查看回覆狀況",
+    "view_replies": "查看病人訊息",
     "reply_reviewed": "核對系統回覆",
     "ack_alert": "確認警示（已處理）",
+    "reopen_alert": "復原警示（重新列入要處理）",
     "export_csv": "匯出 CSV",
     "user_created": "建立帳號",
     "binding_code_issued": "發出 LINE 通行碼",
@@ -58,6 +59,9 @@ _STAFF_EVENTS = {
     "alert_notified": "傳送警示通知測試（成功）",
     "alert_notify_failed": "傳送警示通知測試（失敗）",
 }
+
+_VIEWS = {"home": "首頁", "todo": "全部要處理", "urgent": "緊急", "care": "不舒服", "unanswered": "沒答到",
+          "check": "要檢查", "all": "所有訊息"}
 
 # 由研究者/管理者觸發、在病患時間軸上標示為「存取」的事件
 _ACCESS_EVENTS = {"view_history", "view_trends", "view_activity_log", "view_replies"}
@@ -142,7 +146,9 @@ def staff_audit(account: str | None = None, limit: int = 500) -> list[dict]:
         for r in conn.execute(sql, params):
             payload = json.loads(r["payload"] or "{}")
             label = _STAFF_EVENTS.get(r["event_type"], r["event_type"])
-            target = r["patient_code"] or payload.get("table") or ""
+            target = "・".join(str(x) for x in (r["patient_code"] or payload.get("table"), _VIEWS.get(payload.get("view")),
+                                               payload.get("q") and f"搜尋「{payload['q']}」",
+                                               not r["patient_code"] and payload.get("alert_id") and f"編號 {payload['alert_id']}") if x)
             out.append({"ts": r["ts"], "actor": r["actor"], "action": label,
                         "target": target, "event_type": r["event_type"]})
     return out

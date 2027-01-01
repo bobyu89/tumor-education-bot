@@ -81,10 +81,29 @@ with TestClient(main.app) as c:
         check(f"{q} → 需要核對", wb.get(m)["kind"] == "check")
     for q in ("safety_escalation", "assessment", "staff_reply_ack"):
         check(f"{q} → 不用處理", not wb.get(turn("P002", q, "x", q))["todo"])
-    silent = db.add_message("P003", "patient", "有人在嗎")
+    silent = db.add_message("P003", "patient", "有人在嗎", channel="web")
     check("剛送出還沒回覆 → 不算問題", wb.get(silent)["kind"] == "pending" and not wb.get(silent)["todo"])
     old(silent, 5)
     check("超過 2 分鐘沒有回覆 → 列出來", wb.get(silent)["kind"] == "no_answer" and wb.get(silent)["todo"])
+
+    legacy = db.add_message("P003", "patient", "舊資料")
+    old(legacy, 5)
+    check("舊資料（未記錄管道）的配對是推算的，不判定沒回覆", not wb.get(legacy)["todo"])
+    two_r = turn("P003", "連問兩題", "第一則回覆", "grounded")
+    db.add_message("P003", "bot", "第二則沒標依據", answer_quality="uncited")
+    check("同一則有兩筆回覆時，有問題的那筆不會被蓋掉", wb.get(two_r)["todo"] and wb.get(two_r)["answer"] == "第二則沒標依據")
+    c.post(f"/replies/{two_r}/review", headers=staff, json={"verdict": "ok"})
+    slow_m = db.add_message("P003", "patient", "很慢才回", channel="line")
+    old(slow_m, 5)
+    c.post(f"/replies/{slow_m}/review", headers=staff, json={"verdict": "ok"})
+    check("沒回覆的核對後離開清單", not wb.get(slow_m)["todo"])
+    db.add_message("P003", "bot", "遲到又沒標依據", answer_quality="uncited")
+    check("核對之後才到的回覆要重新檢查", wb.get(slow_m)["todo"] and wb.get(slow_m)["kind"] == "check")
+    seen = wb.get(slow_m)["review"]["id"]
+    c.post(f"/replies/{slow_m}/review", headers=admin, json={"verdict": "ok", "seen": seen})
+    r = c.post(f"/replies/{slow_m}/review", headers=staff, json={"verdict": "issue", "seen": seen})
+    check("兩人同時核對：後按的收到 409，不覆蓋先核對的", r.status_code == 409 and wb.get(slow_m)["review"]["account"] == "A001"
+          and not wb.get(slow_m)["alerts"])
 
     print("[2] 同一位病患連續傳兩則，回覆不會配錯")
 
@@ -125,6 +144,49 @@ with TestClient(main.app) as c:
     oid = next(i for i in get()["items"] if i["id"] is None)["alerts"][0]["id"]
     c.post(f"/alerts/{oid}/ack", headers=staff); c.post(f"/alerts/{hid}/ack", headers=staff)
     check("已處理後離開清單", not get(view="urgent")["items"] and get()["counts"]["urgent"] == 0)
+    with db.get_conn() as conn:
+        conn.execute("UPDATE alerts SET call_reminded_at='x' WHERE id=?", (hid,))
+    check("按錯可以復原：回到緊急，打電話提醒重新計算", c.post(f"/alerts/{hid}/reopen", headers=staff).status_code == 200
+          and get(view="urgent")["items"][0]["kind"] == "high"
+          and rows("SELECT ack_by, ack_at, call_reminded_at FROM alerts WHERE id=?", hid) == [dict(ack_by=None, ack_at=None, call_reminded_at=None)])
+    check("復原留下紀錄，寫明原本是誰結案", "R001" in rows("SELECT payload FROM events WHERE event_type='reopen_alert'")[0]["payload"])
+    check("沒結案的不能再復原；不存在 404；病患不能用", c.post(f"/alerts/{hid}/reopen", headers=staff).status_code == 409
+          and c.post("/alerts/99999/reopen", headers=staff).status_code == 404
+          and c.post(f"/alerts/{hid}/reopen", headers=patient).status_code == 403)
+    c.post(f"/alerts/{hid}/message", headers=staff, json={"text": "請問是否已就醫？"})
+    with db.get_conn() as conn:
+        conn.execute("UPDATE staff_messages SET via='line' WHERE alert_id=?", (hid,))
+    asyncio.run(chat_service.process_message("P005", "我發燒 39 度", channel="line"))
+    new = get()["items"]
+    check("已傳訊息在等回覆的，不擋住新的緊急警示", new[0]["patient_code"] == "P005" and new[-1]["alerts"][0]["id"] == hid
+          and c.get("/home", headers=staff).json()["next"]["patient_code"] == "P005")
+    with db.get_conn() as conn:
+        conn.execute("UPDATE staff_messages SET ts=? WHERE alert_id=?", ((datetime.now(timezone.utc) - timedelta(minutes=61)).isoformat(), hid))
+    check("60 分鐘沒回覆要打電話的，回到最前面", get()["items"][0]["alerts"][0]["id"] == hid)
+    check("對已經開著的警示按復原（409）不會重設提醒", staff_chat and c.post(f"/alerts/{hid}/reopen", headers=staff).status_code == 409)
+    ago = lambda m: (datetime.now(timezone.utc) - timedelta(minutes=m)).isoformat()
+    with db.get_conn() as conn:                       # 病人回覆後又追問，之後沒消息：沒有倒數，不可以沉到最後
+        conn.execute("UPDATE staff_messages SET ts=? WHERE alert_id=?", (ago(70), hid))
+        conn.execute("INSERT INTO messages(patient_code,role,content,ts,channel) VALUES ('P001','patient','還沒',?,'line')", (ago(69),))
+        conn.execute("INSERT INTO staff_messages(patient_code,alert_id,account,content,ts,via) VALUES ('P001',?,'R001','請去急診',?,'line')", (hid, ago(68)))
+    check("追問後沒消息的緊急警示仍排在一般事項前面", {i["kind"] for i in get()["items"][:2]} == {"high"})
+    med = db.add_message("P002", "patient", "有點頭暈", channel="line")
+    db.add_message("P002", "bot", "請多休息（ONC-37）", answer_quality="grounded")
+    mid = db.add_alert("P002", "頭暈", "medium", med)
+    where = lambda: [i["id"] for i in get()["items"]].index(med)
+    with db.get_conn() as conn:
+        conn.execute("INSERT INTO staff_messages(patient_code,alert_id,account,content,ts,via) VALUES ('P002',?,'R001','還好嗎',?,'line')", (mid, db._now()))
+    n_all = len(get()["items"])
+    check("不舒服：訊息已送到，先排後面", where() == n_all - 1)
+    with db.get_conn() as conn:
+        conn.execute("UPDATE staff_messages SET via='web', error='x' WHERE alert_id=?", (mid,))
+    check("不舒服：訊息沒送到，留在原本順序", where() < n_all - 1)
+    with db.get_conn() as conn:
+        conn.execute("UPDATE staff_messages SET via='line', error=NULL, ts=? WHERE alert_id=?", (ago(300), mid))
+    check("不舒服：超過時限沒回覆，回到原本順序", where() < n_all - 1)
+    c.post(f"/alerts/{mid}/ack", headers=staff)
+    for i in get(view="urgent")["items"]:
+        c.post(f"/alerts/{i['alerts'][0]['id']}/ack", headers=staff)
 
     print("[4] 核對與標記")
     before = stats.cohort_overview()["alerts"]
@@ -139,7 +201,7 @@ with TestClient(main.app) as c:
     s = c.post(f"/alerts/{aid}/message", headers=staff, json={"text": "補充說明：每天四次"})
     check("可以從這一則傳訊息給病人", s.status_code == 201 and wb.get(good)["alerts"][0]["thread"][0]["content"].startswith("補充說明"))
     box = c.get("/staff-messages", headers=patient).json()
-    check("更正訊息不要求病人回覆", "請直接在這裡回覆" not in str(box))
+    check("更正訊息不要求病人回覆", "補充說明" in box[-1]["text"] and "請直接在這裡回覆" not in str(box[-1]))
     a = c.post("/chat", headers=patient, json={"message": "白血球低下要怎麼預防感染"}).json()
     check("更正後病人接著問，仍由 AI 回答", a["sources"] and "已收到您的回覆" not in a["response"])
     c.post(f"/alerts/{aid}/ack", headers=staff)
@@ -179,8 +241,13 @@ with TestClient(main.app) as c:
     check("不存在的提問 404", c.post("/replies/99999/review", headers=staff, json={"verdict": "ok"}).status_code == 404)
     check("機器人的訊息不能當成提問", c.get(f"/replies/{good + 1}", headers=staff).status_code == 404)
     check("參數不合法 422", c.get("/replies", headers=staff, params={"view": "x"}).status_code == 422)
-    n = len(rows("SELECT 1 FROM events WHERE event_type='view_replies' AND patient_code IS NULL AND actor='R001'"))
-    check("自動更新不會灌爆稽核紀錄", n == 1)
+    views = lambda: len(rows("SELECT 1 FROM events WHERE event_type='view_replies' AND actor='R001'"))
+    n = views(); get(); get(); get(view="all", q="木瓜")
+    check("自動更新、重複看同一範圍不會灌爆稽核紀錄", views() == n)
+    get(view="all", q="沒搜過的字")
+    log = c.get("/logs/staff", headers=admin).json()["items"]
+    check("換了搜尋範圍就會記錄，並寫出看了什麼", views() == n + 1 and any("沒搜過的字" in x["target"] for x in log)
+          and any(x["target"] == "首頁" for x in log))
     check("看單一病人會記到該病人", rows("SELECT 1 FROM events WHERE event_type='view_replies' AND patient_code='P002'"))
     check("核對留有稽核紀錄", rows("SELECT 1 FROM events WHERE event_type='reply_reviewed' AND actor='R001'"))
     check("回傳內容不含真名", "測試病患" not in c.get("/replies?view=all", headers=staff).text)

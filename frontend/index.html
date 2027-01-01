@@ -623,7 +623,7 @@
   .ch-key { display: flex; gap: 16px; flex-wrap: wrap; font-size: 14px; margin-top: 8px; }
   .ch-key span::before { content: ''; display: inline-block; width: 14px; height: 14px; border-radius: 4px; margin-right: 6px; vertical-align: -2px; background: var(--k); }
   .ch-bars { list-style: none; display: grid; gap: 10px; }
-  .ch-bars li { position: relative; display: grid; grid-template-columns: 9.5em minmax(0,1fr); gap: 12px; align-items: center; font-size: 15px; }
+  .ch-bars li { position: relative; display: grid; grid-template-columns: 12.5em minmax(0,1fr); gap: 12px; align-items: center; font-size: 15px; }
   .ch-bars .l { display: flex; align-items: center; gap: 6px; } .ch-bars .l .wb-i { width: 18px; height: 18px; }
   .ch-bars .t { display: flex; align-items: center; gap: 8px; }
   .ch-bars .t i { display: block; height: 20px; border-radius: 0 4px 4px 0; min-width: 2px; }
@@ -748,7 +748,7 @@
   .kb-qi b { font-size: 17px; } .kb-qi p { font-size: 15px; color: var(--ink-2); }
   .kb-sum { list-style: none; display: grid; gap: 6px; margin: 12px 0; font-size: 16px; }
   .kb-sum li { display: grid; grid-template-columns: 7em minmax(0,1fr); gap: 10px; } .kb-sum span { color: var(--ink-2); }
-  .kb-cols { margin-top: 4px; }
+  .kb-cols { margin-top: 4px; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); }
 
   .wb-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-top: 16px; align-items: start; }
   .wb-wide { grid-column: 1 / -1; }
@@ -970,6 +970,7 @@
           <form class="wb-find" onsubmit="event.preventDefault(); wbSearch()">
             <input id="wb-q" type="search" placeholder="搜尋內容" aria-label="搜尋提問或回答" maxlength="100" onsearch="wbSearch()">
             <input id="wb-patient" placeholder="病人代號" aria-label="病人代號" maxlength="7" onchange="wbSearch()">
+            <button type="submit" hidden>搜尋</button>
           </form></div>
         <div class="wb-tabs" id="wb-tabs" role="group" aria-label="分類"></div>
         <div class="wb-rows" id="wb-rows"><div class="wb-empty">載入中…</div></div>
@@ -1003,7 +1004,7 @@
         <svg class="wb-i" aria-hidden="true"><use href="#i-up"/></svg>
         <div><b>把檔案拖到這裡</b><p>Word、PDF 或 Markdown，可以一次放很多個</p></div>
         <button class="wb-btn big" onclick="kbPick()">選擇檔案</button>
-        <input type="file" id="kb-file" accept=".docx,.pdf,.md,.markdown,.txt" multiple hidden onchange="kbAddFiles(this.files); this.value = ''">
+        <input type="file" id="kb-file" accept=".docx,.pdf,.md,.markdown,.txt" multiple hidden onchange="kbAddFiles(this.files, KB.replaceCode); this.value = ''">
       </div>
       <ol class="kb-flow"><li>放檔案：系統自動讀出編號、版本和章節，切成小段</li><li>您看一眼內容對不對</li><li>按「開始使用」：立刻進入 AI 的資料庫</li></ol>
       <div class="kb-q" id="kb-queue" aria-live="polite"></div>
@@ -1092,7 +1093,7 @@
         <div>
           <article id="hp-start"><h3>每天怎麼用</h3>
             <p>打開工作台，看首頁最上面那一格就好。</p>
-            <ol class="steps"><li><span>按 <kbd>開始處理</kbd>。系統已經排好順序，最急的在最前面。</span></li>
+            <ol class="steps"><li><span>按 <kbd>開始處理</kbd>。系統已經排好順序，最急的在最前面；已經傳訊息、正在等病人回覆的會先排到後面，時間到了再回到前面。</span></li>
               <li><span>看病人說了什麼、AI 回了什麼，再照「要做的事」處理。</span></li>
               <li><span>處理完會自動跳到下一則。首頁顯示「都完成了」，就可以離開。</span></li></ol>
             <p>畫面會自己更新，不用重新整理。</p></article>
@@ -1102,11 +1103,11 @@
               <tr><td><span class="wb-tag s-urgent"><svg class="wb-i" aria-hidden="true"><use href="#i-urgent"/></svg>緊急</span></td><td>病人說的話符合急症，例如發燒、喘不過氣</td><td>確認病人是否已就醫</td><td>1 小時</td></tr>
               <tr><td><span class="wb-tag s-care"><svg class="wb-i" aria-hidden="true"><use href="#i-care"/></svg>不舒服</span></td><td>有症狀，但還不到急症</td><td>傳訊息關心</td><td>4 小時</td></tr>
               <tr><td><span class="wb-tag s-unanswered"><svg class="wb-i" aria-hidden="true"><use href="#i-help"/></svg>沒答到</span></td><td>衛教資料裡沒有答案，AI 沒有回答</td><td>由您回答，或告訴病人該問誰</td><td>1 天</td></tr>
-              <tr><td><span class="wb-tag s-check"><svg class="wb-i" aria-hidden="true"><use href="#i-check"/></svg>要檢查</span></td><td>AI 回答了，但沒有寫依據或對不上</td><td>看一下對不對</td><td>1 天</td></tr></table>
+              <tr><td><span class="wb-tag s-check"><svg class="wb-i" aria-hidden="true"><use href="#i-check"/></svg>要檢查</span></td><td>AI 回答了，但沒有寫依據或對不上；或病人沒收到回覆</td><td>看一下對不對，或決定要不要聯絡病人</td><td>1 天</td></tr></table>
             <p>每種都有自己的顏色、圖示和文字，看不清楚顏色也能分辨。</p></article>
 
           <article id="hp-urgent"><h3>收到緊急警示</h3>
-            <p>病人已經先收到「請立即就醫或撥打 119」的文字。您要確認病人真的有去。</p>
+            <p>病人已經先收到固定的就醫文字：用 LINE 的請他撥打 119 或聯絡科室，用網頁的請他按呼叫鈴。您要確認病人真的有得到幫忙。</p>
             <ol class="steps"><li><span>畫面上方出現紅色橫條，按 <kbd>現在處理</kbd>。</span></li>
               <li><span>按 <kbd>傳訊息給病人</kbd>，內容已經幫您打好，可以直接送出。</span></li>
               <li><span>病人 60 分鐘沒回覆，或訊息沒送到，畫面會寫「請改打電話」。電話在您保管的病人代號對照表。</span></li>
@@ -1116,35 +1117,37 @@
           <article id="hp-answer"><h3>回答病人的問題</h3>
             <ol class="steps"><li><span>在首頁按「沒答到」，選一則。</span></li>
               <li><span>按 <kbd>傳訊息給病人</kbd>，寫下回答，或告訴病人可以問誰。</span></li>
-              <li><span>按 <kbd>傳送並結案</kbd>。病人有綁定 LINE 就會收到 LINE，沒有綁定要登入網頁才看得到。</span></li></ol>
+              <li><span>按 <kbd>傳送</kbd>。有綁定 LINE 的病人，這件事就完成了。</span></li>
+              <li><span>沒有綁定 LINE 的病人要登入網頁才看得到，所以這件事會留著。確定病人看到了，或打過電話，再按 <kbd>已處理好了</kbd>。</span></li></ol>
             <p>訊息只用來關心、協助就醫和說明衛教內容。不要下診斷、不要請病人調整用藥，也不要寫病人姓名。</p></article>
 
           <article id="hp-check"><h3>檢查 AI 的回答</h3>
             <ol class="steps"><li><span>比對 AI 的回答和衛教單張。</span></li>
               <li><span>正確：按 <kbd>沒有問題</kbd>。</span></li>
               <li><span>有錯：按 <kbd>有錯，要更正</kbd>，寫下哪裡錯，再傳一則正確的說明給病人。病人已經收到的回答收不回來。</span></li></ol>
-            <p>其他看起來正常的回答，如果發現有錯，也可以在該則下面按「這則回答有問題」。</p></article>
+            <p>其他看起來正常的回答，如果發現有錯，也可以在該則下面按「這則回答有問題」。</p>
+            <p>標示「沒回覆」的，是病人傳了訊息卻沒收到任何回覆，通常是當時系統出錯。要聯絡就按 <kbd>要聯絡病人</kbd>，不用就按 <kbd>不用處理</kbd>。</p></article>
 
           <article id="hp-line"><h3>LINE 訊息</h3>
             <p>LINE 接好後，病人在 LINE 說的話和 AI 的回覆會立刻出現在這裡，標示 <span class="wb-ch line">LINE</span>。不用另外打開 LINE 官方帳號。</p>
             <ul><li><b>請都在這裡回覆病人。</b>在 LINE 官方帳號後台打的字，這裡看不到，也不會留下研究紀錄。</li>
               <li>病人要先輸入通行碼完成綁定，系統才知道是哪一位。還沒綁定的人說的話不會出現在這裡。</li>
               <li>貼圖、照片、語音不會出現在這裡，系統會請病人改用文字。</li>
-              <li>LINE 不提供「已讀」，所以只能知道有沒有送到。</li></ul></article>
+              <li>LINE 不提供「已讀」，系統只知道 LINE 收下了訊息。病人封鎖官方帳號時也看不出來，所以緊急時沒回覆就要打電話。</li></ul></article>
 
           <article id="hp-data"><h3>查紀錄與下載</h3>
             <ul><li><b>找一句話：</b>「病人訊息」上方可以搜尋內容或病人代號。</li>
               <li><b>看一位病人的全部對話：</b>到「病人紀錄」選代號。</li>
               <li><b>下載資料：</b>到「研究資料」，按要下載的項目，用 Excel 開啟。</li></ul>
-            <p>每一次查看和下載都會留下紀錄。</p></article>
+            <p>誰看了哪位病人、下載了什麼，都會留下紀錄。在「病人訊息」裡，同一位病人 10 分鐘內重複看只記一次。</p></article>
 
           <article id="hp-kb" data-admin><h3>換衛教資料</h3>
             <ol class="steps"><li><span>到「衛教資料」，把 Word、PDF 或 Markdown 檔拖進虛線框，可以一次放很多個。</span></li>
-              <li><span>系統會自動讀出編號、版本、標題和章節，切成小段。同一個編號會當成新版，取代舊的。</span></li>
+              <li><span>系統會自動讀出編號、版本、標題和章節，切成小段。同一個編號會當成新版，取代舊的。標示「要您確認」的，要先看過原因。</span></li>
               <li><span>按 <kbd>看內容</kbd>，確認和原檔一樣。PDF 容易斷行錯亂，一定要核對後打勾。</span></li>
               <li><span>按 <kbd>開始使用</kbd>。下一位病人提問就會用新的內容。</span></li></ol>
             <ul><li>放檔案不會影響病人，按了「開始使用」才會。</li>
-              <li>換錯了：在清單按「查看／更換」，可以退回任何一版。</li>
+              <li>只換某一份：在清單按「查看／更換」，再按「換新版」。換錯了也在這裡，可以退回任何一版。</li>
               <li>掃描成圖片的 PDF 讀不到字，請改用 Word 或可以選取文字的 PDF。</li>
               <li><b>請只放院內核可的衛教單張。</b>研究論文也能讀進去，但病人會直接收到從論文來的回答，而論文沒有經過院內審核，也不在 IRB 核准的清單裡。</li>
               <li>IRB 核准後要增加、停用或更換單張，先確認是否要送修正案。</li></ul></article>
@@ -1159,7 +1162,7 @@
             <p><b>左下角寫「即時連線中斷」怎麼辦？</b><br>等幾秒，系統會自己重新連線。一直沒恢復，先檢查網路，再重新整理。</p>
             <p><b>兩個人同時在處理會怎樣？</b><br>先完成的人會留下紀錄，另一人的畫面會顯示「已由其他人處理」。</p>
             <p><b>打到一半離開會不見嗎？</b><br>畫面更新不會吃掉打到一半的字。換到別則或登出前，系統會先問您。</p>
-            <p><b>按錯「已處理好了」怎麼辦？</b><br>到「病人訊息」的「所有訊息」找到那一則，按「這則回答有問題」，會重新列入要處理的事。</p></article>
+            <p><b>按錯「已處理好了」怎麼辦？</b><br>到「病人訊息」的「所有訊息」找到那一則，按「按錯了，重新列入要處理」，會恢復成原來的狀態。</p></article>
         </div>
       </div>
     </section>
@@ -1193,14 +1196,19 @@ const API = '';
 async function apiFetch(path, opts = {}) {
   const headers = { ...(opts.headers || {}), 'X-Auth-Token': authToken };
   if (opts.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
-  const res = await fetch(`${API}${path}`, { ...opts, headers });
+  let res;
+  // 沒有回應就放棄，否則畫面會一直停在「傳送中」。AI 回答與單張處理比較久，另外放寬
+  const limit = /^\/(chat|admin\/leaflets|export)/.test(path) ? 180000 : 20000;
+  try { res = await fetch(`${API}${path}`, { signal: AbortSignal.timeout(limit), ...opts, headers }); }
+  catch (e) { throw new Error(e.name === 'TimeoutError' ? '伺服器太久沒有回應，不確定有沒有成功。請先重新整理，看一下結果再決定要不要重做'
+    : '連不上伺服器。請確認網路後再試一次'); }
   if (res.status === 401) {
     if (authToken) {                    // 自動更新可能同時有好幾個請求，只提醒一次
       authToken = '';
       alert('登入已過期，請重新登入');
       showScreen('login-screen');
     }
-    throw new Error('unauthorized');
+    throw new Error('登入已過期，請重新登入');
   }
   return res;
 }
@@ -1513,7 +1521,7 @@ function showView(name, { load = true } = {}) {
 }
 
 function logoutStaff() {
-  if (staffDraft && !confirm('還有一則訊息沒送出，確定要登出嗎？')) return;
+  if (!dropDraft('') || !kbLeaveDraft()) return;
   authToken = '';
   location.reload();
 }
@@ -1532,7 +1540,7 @@ const STATE = {
   urgent: { name: '緊急', icon: 'urgent', desc: '病人可能是急症' },
   care: { name: '不舒服', icon: 'care', desc: '有症狀，需要關心' },
   unanswered: { name: '沒答到', icon: 'help', desc: '衛教資料裡沒有答案' },
-  check: { name: '要檢查', icon: 'check', desc: 'AI 的回答沒有寫清楚依據' },
+  check: { name: '要檢查', icon: 'check', desc: 'AI 的回答沒有寫清楚依據，或病人沒收到回覆' },
 };
 const KIND = { high: '緊急', medium: '不舒服', info: '沒答到', check: '要檢查', no_answer: '沒回覆', review: '要更正',
                assessment: '症狀詢問', to_staff: '回覆您', ok: '正常', pending: '回答中' };
@@ -1541,6 +1549,7 @@ const TODO_TEXT = { high: '確認病人是否已經就醫', medium: '傳訊息�
                     check: '看一下 AI 的回答對不對', no_answer: '病人沒有收到回覆，確認要不要聯絡', review: '傳訊息向病人更正' };
 const icon = (n) => `<svg class="wb-i" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const kindTag = (k, text) => `<span class="wb-tag s-${escHtml(k)} ${escHtml(k)}">${KIND_ICON[k] ? icon(KIND_ICON[k]) : ''}${escHtml(text || KIND[k] || '')}</span>`;
+const kindName = (i) => i.kind === 'review' && !i.answer ? '要聯絡' : KIND[i.kind];
 const channelTag = (c) => c === 'line' ? '<span class="wb-ch line">LINE</span>' : c === 'web' ? '<span class="wb-ch">網頁</span>' : '';
 
 async function loadHome() {
@@ -1561,17 +1570,18 @@ function nextAction(i) {
   const open = i.alerts.filter(a => !a.ack_at);
   if (open.some(a => a.contact.state === 'call')) return '病人沒有回覆，請改打電話';
   if (open.some(a => a.contact.state === 'replied')) return '病人回覆了，看一下內容';
+  if (open.some(a => a.contact.state === 'waiting' && ONE_WAY.includes(a.level))) return '已經傳訊息，確認病人看到後就可以結案';
   if (open.some(a => a.contact.state === 'waiting')) return '已經傳訊息，等病人回覆';
   return TODO_TEXT[i.kind] || '看一下這則訊息';
 }
 
 function renderHome(d) {
   document.getElementById('home-time').textContent = `${new Date().toLocaleDateString('zh-TW', { month: 'long', day: 'numeric', weekday: 'long' })}・${now()} 更新`;
-  document.getElementById('home-guide').hidden = !!localStorage.getItem('wb-guide-done');
+  document.getElementById('home-guide').hidden = guideDone();
   const n = d.next, c = d.counts;
   setHtml('home-next', n ? `<div class="hm-next">
       <div class="st s-${escHtml(n.kind)}">${icon(KIND_ICON[n.kind] || 'check')}${KIND[n.kind]}<small>${ago(minutesSince(n.ts))}</small></div>
-      <div class="bd"><p>${escHtml(n.patient_code)} ${channelTag(n.channel)}</p>
+      <div class="bd"><p>${alertNo(n)}${escHtml(n.patient_code)} ${channelTag(n.channel)}</p>
         <strong>${escHtml(oneLine(n.question || n.alerts[0].trigger).slice(0, 90))}</strong><p>要做的事：${nextAction(n)}</p></div>
       <div class="go"><button class="wb-btn big" onclick="startTodo('todo')">開始處理</button></div></div>`
     : `<div class="hm-next"><div class="st s-done">${icon('done')}都完成了</div>
@@ -1625,7 +1635,7 @@ function barChart(title, sub, rows, heads) {
 function outcomeChart(d) {
   const all = Object.values(d.outcome).reduce((a, b) => a + b, 0);
   if (!all) return '';
-  const rows = [['answered', '依單張回答', 'done', 'var(--c-done)'], ['urgent', '請病人就醫', 'urgent', 'var(--c-urgent)'],
+  const rows = [['answered', '依單張回答', 'done', 'var(--c-done)'], ['urgent', '請病人就醫或聯絡團隊', 'urgent', 'var(--c-urgent)'],
                 ['unanswered', '沒答到', 'help', 'var(--c-unanswered)'], ['check', '要檢查', 'check', 'var(--c-check)'], ['asking', '詢問症狀', 'care', 'var(--c-care)']]
     .map(([k, name, ic, color]) => { const n = d.outcome[k], pct = Math.round(n / all * 100); return { name, icon: ic, color, n, tip: `${n} 則，占 ${pct}%`, cells: [name, n, pct + '%'] }; });
   return barChart('系統怎麼回應', '近 7 天，每則訊息算一次', rows, ['回應', '則數', '占比']);
@@ -1642,7 +1652,14 @@ const dataTable = (heads, rows) => `<details class="ch-table"><summary>看數字
   rows.map(r => `<tr>${r.map(x => `<td>${escHtml(x)}</td>`).join('')}</tr>`).join('')}</table></details>`;
 const minutesSince = (iso) => Math.max(0, Math.floor((Date.now() - new Date(iso)) / 60000));
 
-function closeGuide() { localStorage.setItem('wb-guide-done', '1'); document.getElementById('home-guide').hidden = true; }
+// 瀏覽器禁止儲存時（隱私設定）只在這次登入記住，不可讓首頁壞掉
+let guideClosed = false;
+function guideDone() { try { return guideClosed || !!localStorage.getItem('wb-guide-done'); } catch { return guideClosed; } }
+function closeGuide() {
+  guideClosed = true;
+  try { localStorage.setItem('wb-guide-done', '1'); } catch { /* 不能儲存就算了 */ }
+  document.getElementById('home-guide').hidden = true;
+}
 
 // 從首頁開始處理：直接打開最急的那一則
 async function startTodo(view) {
@@ -1657,8 +1674,13 @@ async function openMessage(id) {
   resetFind('all');
   showView('replies', { load: false });
   await loadReplies();
-  if (!WB.items.some(i => i.id === id)) { const r = await apiFetch(`/replies/${id}`); if (r.ok) WB.items.unshift(await r.json()); }
-  wbOpen('m' + id);
+  if (WB.items.some(i => i.id === id)) { wbOpen('m' + id); return; }
+  const r = await apiFetch(`/replies/${id}`), one = r.ok ? await r.json() : null;      // 比清單第一頁更早：只開內容，不插進清單（會打亂「載入更早的」）
+  if (!one) { toast('無法載入這則訊息'); return; }
+  if (WB.cur) return;                // 等待時已經點開別則
+  WB.cur = one;
+  document.getElementById('view-replies').classList.add('open');
+  renderReplies();
 }
 function resetFind(view) {
   WB = { ...WB, view, q: '', patient: '', items: [], cur: null };
@@ -1674,6 +1696,7 @@ function refreshSoon(patient) {
 }
 function refreshView(patient) {
   if (!authToken) return;
+  if (acting) { refreshLater = true; return; }
   if (currentView === 'home') return loadHome();
   loadReplies();
   if (currentView === 'patients' && patient) {
@@ -1701,17 +1724,22 @@ const QUALITY_WHY = {
   staff_reply_ack: '病人在回覆研究人員，AI 沒有回答。',
 };
 const UNANSWERED_WHY = '單張沒有涵蓋這個問題，病人收到的是固定轉介文字。';
+const ONE_WAY = ['info', 'review'];        // 回答或更正：送到就結束，不用等病人回覆（staff_chat.ONE_WAY）
 const STAFF_TEMPLATE = {
   high: '您好，我是研究人員。系統顯示您剛才提到身體不舒服，請問現在狀況如何？是否已經就醫？',
   medium: '您好，我是研究人員。想關心您剛才提到的不舒服，現在有沒有好一點？',
   review: '您好，我是研究人員。關於您剛才問的問題，補充說明如下：\n',
   info: '',
 };
+// 沒收到回覆的病人：不是更正，訊息由研究人員自己寫
+const templateFor = (level) => level === 'review' && !WB.cur?.answer ? '您好，我是研究人員。您剛才的訊息系統沒有回覆到，' : STAFF_TEMPLATE[level] || '';
 const itemKey = (i) => i.id ? `m${i.id}` : `a${i.alerts[0].id}`;
 
 async function loadReplies({ more = false } = {}) {
   if (!authToken) return;
+  if (!more && WB.moreBusy && WB.items.length) return;      // 正在載入更早的，這次自動更新先跳過
   const seq = ++WB.seq;
+  WB.moreBusy = more;
   const p = new URLSearchParams({ view: WB.view });
   if (WB.q) p.set('q', WB.q);
   if (WB.patient) p.set('patient', WB.patient);
@@ -1719,25 +1747,33 @@ async function loadReplies({ more = false } = {}) {
   else if (WB.items.length > 50) p.set('limit', Math.min(200, WB.items.length));   // 自動更新時保留已展開的筆數
   try {
     const res = await apiFetch('/replies?' + p);
-    if (seq !== WB.seq) return;                       // 已有更新的查詢，丟掉舊結果
     if (!res.ok) throw new Error();
     const d = await res.json();
-    WB.items = more ? WB.items.concat(d.items) : d.items;
-    WB.counts = d.counts; WB.more = d.more;
+    if (seq !== WB.seq) return false;                 // 已有更新的查詢，丟掉舊結果
+    const last = d.items.length ? d.items[d.items.length - 1].id : 0;
+    const older = WB.view === 'all' && d.more ? WB.items.filter(i => i.id < last) : [];     // 已展開超過一次能更新的筆數：保留後面的
+    WB.items = more ? WB.items.concat(d.items) : d.items.concat(older);
+    WB.counts = d.counts;
+    if (more || !older.length) WB.more = d.more;
     renderNotifyState(d.notify);
     if (WB.cur) {
-      const fresh = WB.items.find(i => itemKey(i) === itemKey(WB.cur));
+      const fresh = d.items.find(i => itemKey(i) === itemKey(WB.cur));
       if (fresh) WB.cur = fresh;
       else if (WB.cur.id) {                           // 不在目前的分類裡（例如已由別人處理）：單獨更新，不讓畫面停在舊狀態
-        const one = await apiFetch(`/replies/${WB.cur.id}`);
-        if (seq !== WB.seq) return;
-        if (one.ok) WB.cur = await one.json();
-      } else if (WB.view !== 'all') WB.cur = null;
+        const res1 = await apiFetch(`/replies/${WB.cur.id}`), one = res1.ok ? await res1.json() : null;
+        if (seq !== WB.seq) return false;
+        if (one) {
+          if (WB.cur && WB.cur.id === one.id) WB.cur = one;            // 等待時已經換看別則：不可以跳回前一位病人
+          WB.items = WB.items.map(i => i.id === one.id ? one : i);     // 保留在清單後段的那一筆也換成最新
+        }
+      } else if (WB.view !== 'all') { WB.cur = null; wbBack(); }
     }
     renderReplies();
+    return true;
   } catch {
+    if (more && seq === WB.seq) toast('沒有載入成功，請再按一次');
     if (seq === WB.seq && !WB.items.length) document.getElementById('wb-rows').innerHTML = '<div class="wb-empty">無法載入，請檢查網路後重新整理</div>';
-  }
+  } finally { if (seq === WB.seq) WB.moreBusy = false; }
 }
 
 function renderNavCount() {
@@ -1767,15 +1803,17 @@ function rowHtml(i) {
   const open = i.alerts.filter(a => !a.ack_at), late = open.some(a => a.overdue);
   const call = open.some(a => a.contact.state === 'call'), replied = open.some(a => a.contact.state === 'replied');
   const waiting = open.some(a => a.contact.state === 'waiting');
-  const state = call ? '<span class="late">請打電話</span>' : replied ? '病人已回覆' : late ? '<span class="late">逾時</span>' : waiting ? '等病人回覆' : '';
+  const state = call ? '<span class="late">請打電話</span>' : replied ? '病人已回覆' : late ? '<span class="late">逾時</span>' : waiting ? (i.kind === 'info' || i.kind === 'review' ? '已傳訊息，還沒結案' : '等病人回覆') : '';
   const handled = !i.todo && (i.review || i.alerts.length);
   return `<button class="wb-row${WB.cur && itemKey(WB.cur) === itemKey(i) ? ' sel' : ''}" data-key="${itemKey(i)}" onclick="wbOpen(this.dataset.key)">
-      ${handled ? kindTag('done', '已處理') : kindTag(i.kind)}
+      ${handled ? kindTag('done', '已處理') : kindTag(i.kind, kindName(i))}
       <span class="q">${escHtml(oneLine(i.question || i.alerts[0].trigger))}</span>
-      <span class="who">${state ? state + '・' : ''}${channelTag(i.channel)} ${escHtml(i.patient_code)}・${escHtml(shortTime(i.ts))}</span>
+      <span class="who">${state ? state + '・' : ''}${alertNo(i)}${channelTag(i.channel)} ${escHtml(i.patient_code)}・${escHtml(shortTime(i.ts))}</span>
       <span class="a">${i.answer ? escHtml(oneLine(i.answer).slice(0, 120)) : '尚未回覆'}</span>
     </button>`;
 }
+// LINE／email 通知只寫警示編號，清單上要找得到同一個編號
+const alertNo = (i) => i.alerts.filter(a => a.level === 'high' && !a.ack_at).map(a => `編號 ${Number(a.id)}・`).join('');
 const oneLine = (s) => String(s || '').replace(/\s+/g, ' ');
 
 function wbTab(k) { WB.view = k; WB.items = []; loadReplies(); }
@@ -1794,15 +1832,15 @@ function wbOpen(key) {
   WB.cur = i;
   document.getElementById('view-replies').classList.add('open');
   renderReplies();
-  document.getElementById('wb-detail').scrollTop = 0;
+  detailTop();
 }
 function wbBack() { document.getElementById('view-replies').classList.remove('open'); }
 
 // 換到別則之前，打到一半的字要先問
 function dropDraft(key) {
   if (staffDraft && staffDraft.key !== key) {
-    if (staffDraft.sending) return false;
-    const typed = staffDraft.text.trim() && staffDraft.text !== STAFF_TEMPLATE[staffDraft.level];
+    if (staffDraft.sending) { toast('上一則還在傳送，請稍等'); return false; }
+    const typed = staffDraft.text.trim() && staffDraft.text !== templateFor(staffDraft.level);
     if (typed && !confirm('這則還沒送出，要放棄剛才打的內容嗎？')) return false;
     staffDraft = null;
   }
@@ -1819,6 +1857,7 @@ function renderDetail() {
   const box = document.getElementById('wb-detail'), i = WB.cur;
   if (!i) { box.innerHTML = `<div class="wb-empty">${WB.items.length ? '從左邊選一則' : ''}</div>`; return; }
   const key = itemKey(i);
+  if (i.id && WB.seen !== key) { WB.seen = key; apiFetch(`/replies/${i.id}`).catch(() => {}); }   // 伺服器記錄「誰看了這位病人」
   if (staffDraft && staffDraft.type === 'message' && !i.alerts.some(a => a.id === staffDraft.id && !a.ack_at)) {
     if (staffDraft.key === key) { staffDraft = null; toast('這則已由其他人處理'); }
   }
@@ -1829,24 +1868,26 @@ function renderDetail() {
     : i.answer ? QUALITY_WHY[i.quality] || '' : i.needs_check ? '病人送出這則訊息後沒有收到任何回覆。' : '');
   const src = [...new Set(i.sources)].map(s => {
     const code = s.split(' ')[0], label = escHtml(s) + (i.doc_versions[code] ? `・${escHtml(i.doc_versions[code])}` : '');
-    return currentRole === 'admin' ? `<button data-code="${escHtml(code)}" onclick="openLeaflet(this.dataset.code)">${label}</button>` : `<span class="s">${label}</span>`;
+    return currentRole === 'admin' ? `<button data-code="${escHtml(code)}" data-dept="${escHtml(i.department || '')}" onclick="openLeaflet(this.dataset.code, this.dataset.dept)">${label}</button>` : `<span class="s">${label}</span>`;
   }).join('');
   box.innerHTML = `<div class="wb-d">
       <div class="wb-d-head"><button class="wb-link wb-back" onclick="wbBack()">← 清單</button>
-        ${i.todo || !(i.review || i.alerts.length) ? kindTag(i.kind) : kindTag('done', '已處理')}<h3>${escHtml(i.patient_code)}</h3>
+        ${i.todo || !(i.review || i.alerts.length) ? kindTag(i.kind, kindName(i)) : kindTag('done', '已處理')}<h3 tabindex="-1">${escHtml(i.patient_code)}</h3>
         ${channelTag(i.channel)}<span class="adm-meta">${escHtml(fmtTime(i.ts))}</span></div>
       ${i.id ? `<div class="wb-step"><b>1</b>看病人說了什麼</div><div class="wb-qa">
         <div class="wb-say p"><small>病人</small>${escHtml(i.question)}</div>
         <div class="wb-say b"><small>系統回覆</small>${i.answer ? escHtml(i.answer) : '（沒有回覆）'}</div>
-        ${src ? `<div class="wb-src">依據 ${src}</div>` : ''}</div>` : ''}
+        ${src ? `<div class="wb-src">${(i.quality || '').startsWith('deflected') ? '查過的單張' : '依據'} ${src}</div>` : ''}</div>` : ''}
       ${why ? `<p class="wb-why">${why}</p>` : ''}
       ${i.todo ? `<div class="wb-step"><b>${i.id ? 2 : 1}</b>要做的事</div>` : ''}
       ${open.map(a => alertHtml(a, key)).join('')}
       ${i.id ? checkHtml(i, key) : ''}
-      ${closed.map(a => `<div class="wb-done">${escHtml(a.ack_by)} 已於 ${escHtml(fmtTime(a.ack_at))} 處理：${escHtml(a.trigger)}${contactHtml(a, true)}</div>`).join('')}
+      ${closed.map(a => `<div class="wb-done">${escHtml(a.ack_by)} 已於 ${escHtml(fmtTime(a.ack_at))} 處理：${escHtml(a.trigger)}${contactHtml(a, true)}
+        <button class="wb-link" onclick="reopenAlert(${Number(a.id)})">按錯了，重新列入要處理</button></div>`).join('')}
       <button class="wb-link" style="align-self:flex-start" data-code="${escHtml(i.patient_code)}" onclick="openPatient(this.dataset.code)">看 ${escHtml(i.patient_code)} 的完整對話</button>
       ${i.todo ? `<button class="wb-link" onclick="openHelp('${HELP_FOR[i.kind] || 'hp-start'}')">不知道怎麼做？看說明</button>` : ''}
     </div>`;
+  lockButtons();
   const ta = document.getElementById('staff-text');
   if (ta && staffDraft && (caret || staffDraft.focus)) {
     ta.focus(); ta.setSelectionRange(...(caret || [ta.value.length, ta.value.length]));
@@ -1854,21 +1895,22 @@ function renderDetail() {
   }
 }
 
-const HELP_FOR = { high: 'hp-urgent', medium: 'hp-color', info: 'hp-answer', check: 'hp-check', no_answer: 'hp-answer', review: 'hp-check' };
+const HELP_FOR = { high: 'hp-urgent', medium: 'hp-color', info: 'hp-answer', check: 'hp-check', no_answer: 'hp-check', review: 'hp-check' };
 const HOW = {
   high: '先傳訊息問病人是否已就醫。一直沒回覆時，系統會提醒您改打電話。',
   medium: '傳訊息問病人現在好一點了嗎。需要時請病人聯絡醫療團隊。',
-  info: '寫下回答，或告訴病人可以問誰。送出後這件事就完成了。',
-  review: '寫下正確的說明。送出後這件事就完成了。',
+  info: '寫下回答，或告訴病人可以問誰。用 LINE 送出後，這件事就完成了。',
+  review: '寫下正確的說明。用 LINE 送出後，這件事就完成了。',
 };
 
 // 一筆未結案的警示：聯絡狀態、傳訊息、已處理
 function alertHtml(a, key) {
   const composing = staffDraft && staffDraft.type === 'message' && staffDraft.id === a.id;
-  const title = { high: '確認病人是否已經就醫', medium: '關心病人的狀況', info: '回答病人的問題', review: '向病人更正' }[a.level] || '處理';
+  const noReply = a.level === 'review' && !WB.cur.answer;
+  const title = { high: '確認病人是否已經就醫', medium: '關心病人的狀況', info: '回答病人的問題', review: noReply ? '聯絡病人' : '向病人更正' }[a.level] || '處理';
   return `<div class="wb-act ${escHtml(a.level)}">
       <h4>${title}</h4>
-      ${(a.contact && a.contact.state !== 'none') ? '' : `<div class="how">${HOW[a.level] || ''}</div>`}
+      ${(a.contact && a.contact.state !== 'none') ? '' : `<div class="how">${noReply ? '病人沒有收到任何回覆。寫訊息回答或說明。用 LINE 送出後，這件事就完成了。' : HOW[a.level] || ''}</div>`}
       <div class="meta">${escHtml(a.trigger || '')}<br>警示編號 ${Number(a.id)}・${ago(a.age_min)}${a.overdue ? `・<span class="overdue-tag">超過 ${ago(a.sla_min, true)}時限</span>` : ''}${deliveryTag(a)}</div>
       ${contactHtml(a)}
       ${composing ? composeHtml(a) : `<div class="wb-btns">
@@ -1889,49 +1931,82 @@ function checkHtml(i, key) {
         <div class="wb-btns"><button class="wb-btn" onclick="sendReview('issue')" ${d.sending ? 'disabled' : ''}>下一步</button>
           <button class="wb-btn line" onclick="closeCompose()" ${d.sending ? 'disabled' : ''}>取消</button></div></div>`;
   }
-  const rv = i.review && `${escHtml(i.review.account)} 已於 ${escHtml(fmtTime(i.review.ts))} ${i.review.verdict === 'ok' ? '核對，沒有問題' : `標記有問題${i.review.note ? '：' + escHtml(i.review.note) : ''}`}`;
+  const rv = i.review && `${escHtml(i.review.account)} 已於 ${escHtml(fmtTime(i.review.ts))} ${i.review.verdict === 'ok' ? (i.answer ? '核對，沒有問題' : '標記不用處理') : `${i.answer ? '標記有問題' : '標記要聯絡病人'}${i.review.note ? '：' + escHtml(i.review.note) : ''}`}`;
   if (i.needs_check) return `<div class="wb-act"><h4>${i.answer ? 'AI 這樣回答，對嗎？' : '要聯絡這位病人嗎？'}</h4>
       <div class="wb-btns"><button class="wb-btn" onclick="sendReview('ok')">${i.answer ? '沒有問題' : '不用處理'}</button>
-        <button class="wb-btn line" data-key="${key}" onclick="openIssue(this.dataset.key)">${i.answer ? '有錯，要更正' : '要聯絡病人'}</button></div></div>`;
-  if (rv) return `<div class="wb-done">${rv}</div>`;
-  return i.answer && !i.alerts.some(a => !a.ack_at)
-    ? `<button class="wb-link" style="align-self:flex-start" data-key="${key}" onclick="openIssue(this.dataset.key)">這則回答有問題</button>` : '';
+        <button class="wb-btn line" data-key="${key}" onclick="${i.answer ? 'openIssue(this.dataset.key)' : "sendReview('issue')"}">${i.answer ? '有錯，要更正' : '要聯絡病人'}</button></div></div>`;
+  return (rv ? `<div class="wb-done">${rv}</div>` : '') + (i.answer && !i.alerts.some(a => !a.ack_at)
+    ? `<button class="wb-link wb-issue" style="align-self:flex-start" data-key="${key}" onclick="openIssue(this.dataset.key)">這則回答有問題</button>` : '');
 }
 
-function openIssue(key) { if (dropDraft(key)) { staffDraft = { type: 'issue', key, text: '', focus: true }; renderDetail(); } }
+function openIssue(key) { if (!acting && dropDraft('')) { staffDraft = { type: 'issue', key, text: '', focus: true }; renderDetail(); } }
+
+// 處理一筆時鎖住全部按鈕：同一位置會換成下一筆的按鈕，連按兩下不可以連下一筆也處理掉。
+// 這段時間的自動更新先記下來，做完再更新，否則會打斷「自動跳下一則」
+let acting = false, refreshLater = false;
+function lock() { acting = true; lockButtons(); }
+function release() {
+  setTimeout(() => {
+    acting = false; lockButtons();
+    if (refreshLater) { refreshLater = false; refreshView(); }
+  }, 600);
+}
+function lockButtons() {
+  document.querySelectorAll('#wb-detail .wb-act button, #wb-detail .wb-done button, #wb-detail .wb-issue').forEach(b => {
+    if (acting && !b.disabled) { b.disabled = true; b.dataset.locked = '1'; }
+    else if (!acting && b.dataset.locked) { b.disabled = false; delete b.dataset.locked; }
+  });
+}
 
 async function sendReview(verdict) {
-  const i = WB.cur, d = staffDraft;
-  if (d) { if (d.sending) return; d.sending = true; d.error = ''; renderDetail(); }
+  if (acting) return;
+  const i = WB.cur, key = itemKey(i), d = staffDraft?.type === 'issue' && staffDraft.key === key ? staffDraft : null;
+  if (!d && !dropDraft('')) return;
+  lock();
+  if (d) { d.sending = true; d.error = ''; renderDetail(); }
   try {
-    const res = await apiFetch(`/replies/${i.id}/review`, { method: 'POST', body: JSON.stringify({ verdict, note: d ? d.text : '' }) });
+    const res = await apiFetch(`/replies/${i.id}/review`, { method: 'POST', body: JSON.stringify({ verdict, note: d ? d.text : '', seen: i.review ? i.review.id : 0 }) });
+    if (res.status === 409) { if (staffDraft === d) staffDraft = null; toast('這則剛才已由其他人核對'); await loadReplies(); return; }
     if (!res.ok) throw new Error();
-    staffDraft = null;
-    WB.cur = await res.json();
-    if (verdict === 'ok') { toast('已核對'); await nextTodo(); }
-    else { const a = WB.cur.alerts.find(x => !x.ack_at); if (a) openCompose(a.id, a.level, itemKey(WB.cur)); loadReplies(); }
+    const done = await res.json();
+    if (staffDraft === d) staffDraft = null;
+    const here = WB.cur && itemKey(WB.cur) === key;            // 等待時已經換看別則：不要跳回來
+    if (here) WB.cur = done;
+    if (verdict === 'ok') { toast(`${i.patient_code} 已核對`); await nextTodo(key); }
+    else { const a = done.alerts.find(x => !x.ack_at); if (a && here) startCompose(a.id, a.level, key); await loadReplies(); }
   } catch {
     if (d) { d.sending = false; d.error = '沒有存成功，請再試一次'; renderDetail(); } else toast('沒有存成功，請再試一次');
-  }
+  } finally { release(); }
 }
 
 // 處理完一則：待處理清單自動帶到下一則
-async function nextTodo() {
-  const done = WB.cur && itemKey(WB.cur);
+async function nextTodo(done) {
+  const pane = document.getElementById('view-replies').classList, open = pane.contains('open');
+  const mine = !!WB.cur && itemKey(WB.cur) === done;
   await loadReplies();
-  if (WB.view === 'all' || !WB.cur || itemKey(WB.cur) !== done || WB.cur.todo) return;
+  const gone = mine && !WB.cur && done.startsWith('a');        // 沒有原始訊息的警示，處理完就不在清單裡
+  if (WB.view === 'all' || (!gone && (!WB.cur || itemKey(WB.cur) !== done || WB.cur.todo))) return;
   WB.cur = WB.items[0] || null;      // 待處理清單已照急迫程度排序，一律接最急的那一則
-  if (window.innerWidth <= 860) wbBack();
+  pane.toggle('open', open && !!WB.cur);      // 手機：還有下一則就留在內容頁，做完了才回清單
   renderReplies();
+  detailTop();
+  document.querySelector('#wb-detail h3')?.focus({ preventScroll: true });     // 讀螢幕軟體會念出下一位病人
 }
+// 手機是整個畫面在捲，電腦只有右側在捲
+function detailTop() { for (const id of ['wb-detail', 'researcher-screen']) document.getElementById(id).scrollTop = 0; }
 
 async function openPatient(code) { selectedPatient = code; showView('patients'); await loadSessions(); selectPatient(code); }
-async function openLeaflet(code) { showView('kb'); await KB.ready; kbShowVersions(code); }
+async function openLeaflet(code, dept) {
+  showView('kb'); await KB.ready;
+  const sel = document.getElementById('kb-dept');
+  if (dept && dept !== KB.dept && [...sel.options].some(o => o.value === dept)) { sel.value = dept; await loadKbList(); }
+  kbShowVersions(code);
+}
 
 // ── 傳訊息給病人（POST /alerts/{id}/message，backend/staff_chat.py）──
-function openCompose(id, level, key) {
-  if (!dropDraft(key)) return;
-  staffDraft = { type: 'message', key, id, level, text: STAFF_TEMPLATE[level] || '', focus: true };
+function openCompose(id, level, key) { if (!acting && dropDraft('')) startCompose(id, level, key); }
+function startCompose(id, level, key) {
+  staffDraft = { type: 'message', key, id, level, text: templateFor(level), focus: true };
   renderDetail();
 }
 function closeCompose() { staffDraft = null; renderDetail(); }
@@ -1943,33 +2018,38 @@ function composeHtml(a) {
         placeholder="${a.level === 'info' ? '回答這個問題，或說明該找誰詢問' : ''}" oninput="staffDraft.text = this.value">${taText(d.text)}</textarea>
       <div class="meta">只用來關心、協助就醫與說明衛教內容：不診斷、不調整用藥，也不要寫病人姓名。系統會自動加上「緊急請撥 119」。</div>
       ${d.error ? `<div class="wb-err">${escHtml(d.error)}</div>` : ''}
-      <div class="wb-btns"><button class="wb-btn" onclick="sendStaffMessage()" ${d.sending ? 'disabled' : ''}>${d.sending ? '傳送中…' : a.level === 'info' || a.level === 'review' ? '傳送並結案' : '傳送'}</button>
+      <div class="wb-btns"><button class="wb-btn" onclick="sendStaffMessage()" ${d.sending ? 'disabled' : ''}>${d.sending ? '傳送中…' : '傳送'}</button>
         <button class="wb-btn line" onclick="closeCompose()" ${d.sending ? 'disabled' : ''}>取消</button></div>`;
 }
 
 async function sendStaffMessage() {
   const d = staffDraft;
-  if (!d || d.sending) return;
+  if (acting || !d || d.sending) return;
   if (!d.text.trim()) { d.error = '請輸入訊息內容'; renderDetail(); return; }
+  lock();
   d.sending = true; d.error = ''; renderDetail();
   try {
     const res = await apiFetch(`/alerts/${d.id}/message`, { method: 'POST', body: JSON.stringify({ text: d.text }) });
     const out = await res.json();
     if (res.ok) {
-      staffDraft = null;
+      if (staffDraft === d) staffDraft = null;
       if (out.error) alert(`LINE 沒有傳成功：${out.error}。\n病人登入網頁時才看得到這則訊息，緊急時請直接打電話。`);
-      else {
-        toast(out.via === 'line' ? '已傳到病人的 LINE' : '病人未綁定 LINE，登入網頁才看得到');
-        if (d.level === 'info' || d.level === 'review') { await apiFetch(`/alerts/${d.id}/ack`, { method: 'POST' }); await nextTodo(); return; }
-      }
+      else if (out.via !== 'line') toast('病人沒有綁定 LINE，登入網頁才看得到');       // 病人可能看不到，不自動結案
+      else if (ONE_WAY.includes(d.level)) {
+        const ack = await apiFetch(`/alerts/${d.id}/ack`, { method: 'POST' });
+        toast(ack.ok || ack.status === 409 ? '已交給 LINE 傳送，這件事完成了' : '訊息已交給 LINE 傳送，請再按「已處理好了」');
+        await nextTodo(d.key); return;
+      } else toast('已交給 LINE 傳送');
     } else { d.sending = false; d.error = typeof out.detail === 'string' ? out.detail : '傳送失敗，請稍後再試'; }
-  } catch { d.sending = false; d.error = '無法確認是否送出，請先看上面有沒有這則訊息'; }
-  await loadReplies();
+    renderDetail();                  // 重新載入失敗時也要看得到結果
+    await loadReplies();
+  } catch { d.sending = false; d.error = '無法確認是否送出，請先看上面有沒有這則訊息'; renderDetail(); await loadReplies(); }
+  finally { release(); }
 }
 
 function sentLabel(m) {
   if (m.read_at) return '網頁已讀';
-  if (m.via === 'line') return '已傳到 LINE';
+  if (m.via === 'line') return '已交給 LINE 傳送';
   return m.error ? `LINE 傳送失敗：${m.error}` : '未綁定 LINE，登入網頁才看得到';
 }
 
@@ -1977,22 +2057,42 @@ function contactHtml(a, closed = false) {
   const thread = (a.thread || []).map((m) => `<div class="ack-line ${m.who}"><b>${m.who === 'staff'
       ? `研究人員 ${escHtml(m.account)}・${escHtml(fmtTime(m.ts))}・${escHtml(sentLabel(m))}`
       : `病人・${escHtml(fmtTime(m.ts))}`}</b>${escHtml(m.content.slice(0, 300))}</div>`).join('');
-  const c = a.contact || {};
+  const c = a.contact || {}, last = (a.thread || []).filter(m => m.who === 'staff').pop();
   const text = closed ? '' : { call: '病人沒有回覆或沒收到訊息，請改打電話',
                  replied: '病人已回覆，請查看內容。還需要協助就再傳訊息或打電話，完成後按「已處理好了」',
-                 waiting: c.wait_min ? `等待病人回覆，${c.wait_min} 分鐘後沒回覆請打電話` : '等待病人回覆' }[c.state];
+                 waiting: ONE_WAY.includes(a.level) ? (last && (last.read_at || last.via === 'line') ? '訊息已送出，請按「已處理好了」'
+                     : last && last.error ? 'LINE 沒有傳成功。請打電話告訴病人，或稍後再傳一次，完成後按「已處理好了」'
+                     : '病人還沒看到這則訊息。請打電話告訴病人；或請管理者發通行碼，病人綁定 LINE 後再傳一次')
+                   : c.wait_min ? `等待病人回覆，${c.wait_min} 分鐘後沒回覆請打電話` : '等待病人回覆' }[c.state];
   return (thread ? `<div class="ack-thread">${thread}</div>` : '')
     + (text ? `<div class="ack-contact ${escHtml(c.state)}">${text}</div>` : '');
 }
 
 async function ackAlert(id, d = {}) {
+  if (acting) return;
   if (d.level === 'high' && (d.state === 'waiting' || d.state === 'call')
       && !confirm('病人還沒有回覆。\n確定已經用其他方式聯絡上，要標示為已處理嗎？\n（標示後就不會再提醒打電話）')) return;
+  if (!dropDraft('')) return;
+  const key = WB.cur && itemKey(WB.cur), who = WB.cur ? WB.cur.patient_code + ' ' : '';
+  lock();
   try {
     const res = await apiFetch(`/alerts/${id}/ack`, { method: 'POST' });
-    toast(res.ok ? '已處理' : res.status === 409 ? '這筆已由其他人處理' : '沒有存成功，請再試一次');
+    toast(res.ok ? `${who}已處理` : res.status === 409 ? '這筆已由其他人處理' : '沒有存成功，請再試一次');
+    await nextTodo(key);
   } catch { toast('無法連線伺服器'); }
-  await nextTodo();
+  finally { release(); }
+}
+
+// 按錯「已處理好了」：恢復成原本的等級與時限
+async function reopenAlert(id) {
+  if (acting) return;
+  lock();
+  try {
+    const res = await apiFetch(`/alerts/${id}/reopen`, { method: 'POST' });
+    toast(res.ok || res.status === 409 ? '已重新列入要處理' : '沒有存成功，請再試一次');
+    await loadReplies();
+  } catch { toast('無法連線伺服器'); }
+  finally { release(); }
 }
 
 // ── 即時警報 ──
@@ -2007,13 +2107,17 @@ function hideLive() { liveAlert = null; document.getElementById('live-banner').h
 async function openLive() {
   const d = liveAlert;
   if (!d || !dropDraft('')) return;
-  hideLive();
   resetFind('todo');
   showView('replies', { load: false });
-  await loadReplies();
+  let loaded = false;
+  for (let n = 0; n < 4 && !loaded; n++) loaded = await loadReplies();        // 剛好在存別筆時，清單會被換掉，再載入一次
+  if (!loaded) { toast('沒有打開成功，請再按一次'); return; }                  // 橫條留著，不可以讓緊急警示無聲消失
   const same = WB.items.filter(i => i.patient_code === d.patient);
-  const hit = same.find(i => i.alerts.some(a => a.id === d.alertId)) || same[0];
-  if (hit) wbOpen(itemKey(hit));
+  const newest = Math.max(0, ...same.flatMap(i => i.alerts.filter(a => a.level === 'high' && !a.ack_at).map(a => a.id)));
+  const want = d.alertId || newest;            // 橫條沒有帶編號時，開這位病人最新的緊急警示
+  const hit = same.find(i => i.alerts.some(a => a.id === want)) || same[0];
+  if (liveAlert === d) hideLive();
+  if (hit) wbOpen(itemKey(hit)); else toast('這筆剛才已經處理好了');
 }
 
 // ── 病人對話 ──
@@ -2285,7 +2389,7 @@ async function kbInit() {
 // 草稿的內文改到一半，離開前先問
 function kbLeaveDraft() {
   const ed = document.getElementById('kbd-body');
-  if (ed && KB.draft && ed.value !== KB.draft.body && !confirm('剛才改的內文還沒按「更新預覽」，要放棄嗎？')) return false;
+  if (ed && KB.draft && ed.value !== KB.draft.body.replace(/\r\n?/g, '\n') && !confirm('剛才改的內文還沒按「更新預覽」，要放棄嗎？')) return false;
   return true;
 }
 
@@ -2307,7 +2411,7 @@ async function loadKbList() {
       d.items.map(i => `<tr class="${i.active ? '' : 'off'}">
         <td style="white-space:nowrap;"><b>${escHtml(i.code)}</b></td>
         <td>${escHtml(i.title || i.topic)}<div class="adm-meta">${escHtml(i.category)}${i.chunks ? '・' + i.chunks + ' 段' : ''}</div></td>
-        <td>${escHtml(i.doc_version)}<div>${!i.active ? '' : i.origin === 'uploaded'
+        <td style="white-space:nowrap;">${escHtml(i.doc_version)}<div>${!i.active ? '' : i.origin === 'uploaded'
               ? `<span class="kb-badge up" title="${escHtml((i.updated_by || '') + ' ' + fmtTime(i.updated_at))}">自行上傳</span>`
               : '院內原始版'}</div></td>
         <td>${i.active ? '<span class="kb-badge up">使用中</span>' : '<span class="kb-badge off">已停用</span>'}</td>
@@ -2321,7 +2425,13 @@ function kbFocusWork() {
 }
 
 // ── 放檔案：自動轉換、讀出編號版本章節、切段；人核對後按「開始使用」才會影響病人 ──
-function kbPick() { document.getElementById('kb-file').click(); }
+// code：從某一份單張的「換新版」進來，新檔案就是取代那一份
+function kbPick(code = '') {
+  KB.replaceCode = code;
+  const input = document.getElementById('kb-file');
+  input.multiple = !code;
+  input.click();
+}
 (() => {
   const z = document.getElementById('kb-drop');
   const stop = (e) => { e.preventDefault(); z.classList.toggle('over', e.type === 'dragenter' || e.type === 'dragover'); };
@@ -2331,7 +2441,9 @@ function kbPick() { document.getElementById('kb-file').click(); }
   ['dragover', 'drop'].forEach(t => window.addEventListener(t, (e) => { if (currentView === 'kb') e.preventDefault(); }));
 })();
 
-async function kbAddFiles(files) {
+async function kbAddFiles(files, code = '') {
+  const dept = KB.dept;                        // 上傳途中換科別，也要放進原來選的科別
+  KB.replaceCode = '';
   const jobs = [...files].map(f => ({ key: ++KB.seq, name: f.name, file: f, state: 'busy' }));
   KB.local.push(...jobs); kbRenderQueue();
   for (const j of jobs) {                      // 依序處理：自動編號不會撞號，主機也不會同時轉換很多檔
@@ -2339,7 +2451,7 @@ async function kbAddFiles(files) {
       if (!/\.(docx|pdf|md|markdown|txt)$/i.test(j.name)) throw new Error('只接受 Word（.docx）、PDF 或 Markdown。舊版 .doc 請先另存成 .docx');
       if (j.file.size > 10 * 1024 * 1024) throw new Error('檔案超過 10 MB，請分成幾份');
       const d = await kbJson(await apiFetch('/admin/leaflets/drafts', { method: 'POST',
-        body: JSON.stringify({ dept: KB.dept, filename: j.name, content_b64: await kbFileB64(j.file) }) }));
+        body: JSON.stringify({ dept, filename: j.name, content_b64: await kbFileB64(j.file), code: jobs.length === 1 ? code : '' }) }));
       KB.detected[d.id] = d.detected;
       KB.local = KB.local.filter(x => x !== j);
       await loadKbList();
@@ -2354,11 +2466,11 @@ function kbRenderQueue() {
     : `<div class="kb-qi">${kindTag('high', '放不進去')}<div><b>${escHtml(j.name)}</b><p>${escHtml(j.error)}</p></div>
         <button class="wb-btn line" onclick="KB.local = KB.local.filter(x => x.key !== ${j.key}); kbRenderQueue()">知道了</button></div>`);
   const drafts = KB.drafts.map(d => {
-    const bad = d.errors.length, pdf = d.format === 'pdf' && !d.reviewed, look = bad || pdf || d.older;
-    return `<div class="kb-qi">${bad || d.older ? kindTag('check', '要您確認') : pdf ? kindTag('check', '要核對') : kindTag('done', '可以使用')}
+    const bad = d.errors.length, pdf = d.format === 'pdf' && !d.reviewed, look = bad || pdf || d.confirm.length;
+    return `<div class="kb-qi">${bad || d.confirm.length ? kindTag('check', '要您確認') : pdf ? kindTag('check', '要核對') : kindTag('done', '可以使用')}
       <div><b>${escHtml(d.meta.code)} ${escHtml(d.meta.title)}</b>
-        <p>${bad ? escHtml(d.errors[0]) : `${escHtml(d.meta.doc_version)}・切成 ${d.chunk_count} 段・${d.is_new ? '新增的資料' : d.older ? '<b>比目前使用中的版本舊，請確認沒有拿錯檔案</b>' : '會取代目前的版本'}`}</p></div>
-      <div class="wb-btns">${look ? '' : `<button class="wb-btn" onclick="kbOpenDraft(${d.id}).then(kbPublish)">開始使用</button>`}
+        <p>${bad ? escHtml(d.errors[0]) : `${escHtml(d.meta.doc_version)}・切成 ${d.chunk_count} 段・${d.is_new ? '新增的資料' : '會取代目前的版本'}${d.confirm.map(w => `<br><b>${escHtml(w)}</b>`).join('')}`}</p></div>
+      <div class="wb-btns">${look ? '' : `<button class="wb-btn" onclick="kbOpenDraft(${d.id}).then(ok => ok && kbPublish())">開始使用</button>`}
         <button class="wb-btn ${look ? '' : 'line'}" onclick="kbOpenDraft(${d.id})">看內容</button></div></div>`;
   });
   document.getElementById('kb-queue').innerHTML = local.concat(drafts).join('');
@@ -2417,15 +2529,18 @@ async function kbSaveDraft() {
   const rv = document.getElementById('kbd-reviewed');
   if (rv) body.reviewed = rv.checked;
   try {
-    KB.draft = await kbJson(await apiFetch(`/admin/leaflets/drafts/${d.id}`, { method: 'PUT', body: JSON.stringify(body) }));
+    const saved = await kbJson(await apiFetch(`/admin/leaflets/drafts/${d.id}`, { method: 'PUT', body: JSON.stringify(body) }));
+    if (KB.draft?.id !== d.id) return false;       // 等待時已經打開另一份
+    KB.draft = saved;
     kbRenderDraft();
-  } catch (e) { document.getElementById('kb-draft-msg').innerHTML = `<div class="kb-msg err">${escHtml(e.message)}</div>`; }
+    return true;
+  } catch (e) { document.getElementById('kb-draft-msg').innerHTML = `<div class="kb-msg err">${escHtml(e.message)}</div>`; return false; }
 }
 
 async function kbPublish() {
   if (!KB.draft) return;
   const note = document.getElementById('kbd-note').value.trim();
-  await kbSaveDraft();
+  if (!await kbSaveDraft()) return;            // 修改沒有存成功就不能用，否則病人會讀到改之前的內容
   const d = KB.draft;
   if (d.preview.errors.length) return;
   const rv = document.getElementById('kbd-reviewed');
@@ -2433,18 +2548,20 @@ async function kbPublish() {
     document.getElementById('kb-draft-msg').innerHTML = '<div class="kb-msg err">請先和 PDF 原檔核對，並勾選上面那一格</div>';
     return;
   }
-  if (!confirm(`開始使用 ${d.meta.code} ${d.meta.title}（${d.meta.doc_version}）？\n病人的下一個提問就會用這一版。\n\n${d.preview.older ? '注意：這一版比目前使用中的舊。\n' : ''}IRB 核准後增加或更換單張，請先確認是否要送修正案。`)) return;
+  if (!confirm(`開始使用 ${d.meta.code} ${d.meta.title}（${d.meta.doc_version}）？\n病人的下一個提問就會用這一版。\n\n${d.preview.confirm.map(w => `注意：${w}\n`).join('')}IRB 核准後增加或更換單張，請先確認是否要送修正案。`)) return;
   const msg = document.getElementById('kb-draft-msg');
   msg.innerHTML = '<div class="kb-msg">正在放進 AI 的資料庫…</div>';
   try {
     const r = await kbJson(await apiFetch(`/admin/leaflets/drafts/${d.id}/publish`, {
       method: 'POST', body: JSON.stringify({ reviewed: !!(rv && rv.checked), note }) }));
-    KB.draft = null;
-    document.getElementById('kb-work').innerHTML = `<div class="kb-msg ok">${escHtml(r.code)} 已經開始使用。病人的下一個提問就會用這一版。</div>
+    if (KB.draft?.id === d.id) {                 // 等待時已經打開另一份：不可以蓋掉正在改的內容
+      KB.draft = null;
+      document.getElementById('kb-work').innerHTML = `<div class="kb-msg ok">${escHtml(r.code)} 已經開始使用。病人的下一個提問就會用這一版。</div>
       <div class="admin-note">新增 ${r.sync.added} 段、移除 ${r.sync.removed} 段舊內容。換錯了可以在清單按「查看／更換」退回。</div>`;
-    toast('已開始使用');
+    }
+    toast(`${r.code} 已開始使用`);
     loadKbList();
-  } catch (e) { msg.innerHTML = `<div class="kb-msg err">${escHtml(e.message)}</div>`; }
+  } catch (e) { if (KB.draft?.id !== d.id) alert(`${d.meta.code} 沒有開始使用：${e.message}`); msg.innerHTML = `<div class="kb-msg err">${escHtml(e.message)}</div>`; loadKbList(); }
 }
 
 async function kbDiscard() {
@@ -2490,12 +2607,12 @@ async function kbShowVersions(code) {
     work.innerHTML = `<h4>${escHtml(code)} ${escHtml(cur.title || '')}</h4>
       <div class="admin-note">目前：${escHtml(cur.doc_version || '')}・${cur.origin === 'uploaded' ? '自行上傳' : '院內原始版'}・${cur.active ? '使用中' : '已停用'}</div>
       <div class="kb-actions">
-        <button class="wb-btn" onclick="kbPick()">換新版</button>
+        <button class="wb-btn" data-code="${escHtml(code)}" onclick="kbPick(this.dataset.code)">換新版</button>
         ${cur.active ? `<button class="adm-btn warn" data-code="${escHtml(code)}" onclick="kbRetire(this.dataset.code)">停用這份單張</button>` : ''}
         ${cur.has_builtin && cur.origin === 'uploaded' ? `<button class="adm-btn" data-code="${escHtml(code)}" onclick="kbRestore(this.dataset.code, null)">退回院內原始版</button>` : ''}
       </div>
       ${rows ? `<table class="kb-table" style="margin-top:10px;"><tr><th>#</th><th>版本</th><th>狀態</th><th>操作者</th><th></th></tr>${rows}</table>`
-             : '<div class="admin-note" style="margin-top:10px;">這份還沒有換過版本，目前使用院內原始版。換新版時直接放檔案，系統會用編號自動對應。</div>'}
+             : '<div class="admin-note" style="margin-top:10px;">這份還沒有換過版本，目前使用院內原始版。要更換時按「換新版」選檔案。</div>'}
       ${cur.active ? '<div class="kb-text" id="kb-text">載入中…</div>' : ''}`;
     if (cur.active) {
       apiFetch(`/admin/leaflets/${encodeURIComponent(KB.dept)}/${encodeURIComponent(code)}/text`).then(kbJson)
@@ -2506,10 +2623,12 @@ async function kbShowVersions(code) {
   } catch (e) { work.innerHTML = `<div class="kb-msg err">${escHtml(e.message)}</div>`; }
 }
 
+// 回傳是否真的打開了這一份；取消或失敗時，接著的「開始使用」不可以動到別份
 async function kbOpenDraft(id) {
-  if (KB.draft?.id !== id && !kbLeaveDraft()) return;
-  try { KB.draft = await kbJson(await apiFetch(`/admin/leaflets/drafts/${id}`)); kbRenderDraft(); }
-  catch (e) { alert(e.message); }
+  if (KB.draft?.id === id && document.getElementById('kbd-body')) { kbFocusWork(); return true; }   // 已經開著：保留改到一半的內文
+  if (!kbLeaveDraft()) return false;
+  try { KB.draft = await kbJson(await apiFetch(`/admin/leaflets/drafts/${id}`)); kbRenderDraft(); return true; }
+  catch (e) { alert(e.message); return false; }
 }
 
 async function kbRetire(code) {

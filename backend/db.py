@@ -464,6 +464,17 @@ def ack_alert(alert_id: int, account: str) -> str:
     return "ok"
 
 
+def reopen_alert(alert_id: int) -> dict | None:
+    """把已結案的警示改回未結案，回傳改之前的內容（無此警示回 None）。沒回覆時的打電話提醒也重新計算。"""
+    with get_conn() as conn:
+        row = conn.execute("SELECT patient_code, ack_by, ack_at FROM alerts WHERE id=?", (alert_id,)).fetchone()
+        if row is None:
+            return None
+        conn.execute("UPDATE alerts SET ack_by=NULL, ack_at=NULL, call_reminded_at=NULL "
+                     "WHERE id=? AND ack_at IS NOT NULL", (alert_id,))
+    return dict(row)
+
+
 # ── 研究者查詢用 ──────────────────────────────────────────────────
 def list_sessions_summary() -> list[dict]:
     with get_conn() as conn:

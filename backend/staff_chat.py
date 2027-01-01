@@ -181,7 +181,7 @@ async def remind_due() -> int:
         db.log_event("call_reminder", r["patient_code"], {"alert_id": r["id"]})
         await staff_notify.notify_text(
             r["id"], r["patient_code"], "請改用電話聯絡",
-            f"訊息已傳出 {settings.STAFF_REPLY_WAIT_MIN} 分鐘，研究對象尚未回覆，請以電話聯絡，處理後按「已處理」。")
+            f"訊息已傳出 {settings.STAFF_REPLY_WAIT_MIN} 分鐘，研究對象尚未回覆，請以電話聯絡，處理後按「已處理好了」。")
     return len(due)
 
 

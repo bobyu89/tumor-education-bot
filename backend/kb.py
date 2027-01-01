@@ -47,7 +47,7 @@ def _load(dept) -> list[dict]:
         code = fm.get("code") or path.stem.split()[0]
         topic = fm.get("topic", "")
         for name, content in index_vault.split_sections(body):
-            if name in index_vault.EXCLUDED_SECTIONS:
+            if index_vault.is_excluded(name):
                 continue
             text = index_vault.clean_markdown(content)
             if not text:

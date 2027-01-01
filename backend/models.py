@@ -74,6 +74,7 @@ class ReplyReview(BaseModel):
     """研究人員核對系統回覆的結果。"""
     verdict: Literal["ok", "issue"]
     note: str = Field(default="", max_length=300)
+    seen: Optional[int] = None      # 畫面上看到的最後一筆核對 id（沒有則 0）；不帶就不檢查
 
 
 class QuizSubmit(BaseModel):

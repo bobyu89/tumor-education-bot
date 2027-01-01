@@ -131,6 +131,19 @@ check("PDF：院內頁尾（含頁碼）與頁首認得出來",
           "46-ONC-21（2010.06 醫療紀錄管理審議會審核通過、2026.03）-1-",
           "46-ONC-39(2014.06 醫療紀錄管理審議會審核通過、2024.08 六版) -2-"))
       and leaflets._LEAFLET_HEADER.match("護理指導資訊 ONC-21") is not None)
+trap = leaflets._pages_to_markdown(["一、何時要立即就醫\n一、發燒超過38度\n二、持續嘔吐超過24小時\n二、日常照顧\n多休息。\n四、參考文獻\nSmith 2020."])
+lost = leaflets.empty_sections(trap)
+trap = trap.replace("## 一、發燒", "一、發燒").replace("## 二、持續", "二、持續")
+one = "# 化療飲食\n\n# 一、可以吃\n煮熟的食物\n\n# 二、不可以吃\n生魚片"
+check("只有一個 # 的章節標題會被指出來（開頭的文件標題不算）", leaflets.dropped_headings(one) == ["一、可以吃", "二、不可以吃"]
+      and not leaflets.dropped_headings("護理指導資訊\n# 化療飲食\n## 說明\n內容", "化療飲食"))
+check("## 標題底下只有 # 標題也算沒有內容", leaflets.empty_sections("## 何時就醫\n# 發燒\n## 日常\n休息") == ["何時就醫"])
+kept = index_vault.document_chunks("hemato-oncology", {"code": "T-1", "topic": "t", "category": "c"}, trap, leaflets._count_tokens)
+check("PDF：長得像章節標題的條列會被指出來", lost == ["一、何時要立即就醫", "一、發燒超過38度", "二、持續嘔吐超過24小時"])
+check("照提示刪掉「## 」後內容完整，而且留在原本的章節", not leaflets.empty_sections(trap)
+      and any(c.section == "一、何時要立即就醫" and "發燒超過38度" in c.text for c in kept[0]) and all(any(x in c.text for c in kept[0]) for x in ("發燒超過38度", "持續嘔吐超過24小時", "多休息")))
+check("「四、參考文獻」不放進知識庫", kept[1] == ["四、參考文獻"] and not any("Smith" in c.text for c in kept[0]))
+check("「五、護理指導評值：」也認得；一般章節不受影響", index_vault.is_excluded("五、護理指導評值：") and not index_vault.is_excluded("三、參考資料怎麼看"))
 check("PDF：內文不會被當成頁尾", not leaflets._LEAFLET_FOOTER.match("10-15%（依醫師審核通過的處方）調整"))
 try:
     leaflets.convert("x.doc", b"abc")
@@ -268,6 +281,31 @@ with TestClient(main.app) as client:
     same = up("ONC-17.md", leaflets.current(D, "ONC-17")["body"].encode(), doc_version="2030.01 九版")
     check("內容和目前相同 → 不讓人白換一版", body17 and any("完全相同" in e for e in same["preview"]["errors"]))
     client.delete(f"/admin/leaflets/drafts/{same['id']}", headers=A)
+    foot = lambda t: leaflets.detect_meta(D, "a.pdf", t, "").get("doc_version", ("",))[0]
+    check("頁尾沒寫「版」也讀得到版次", foot("46-ONC-21（2010.06 醫療紀錄管理審議會審核通過、2023.03）-1-") == "2023.03")
+    x = up("化療注意.md", "## 口腔\n口腔照護請參閱護理指導資訊 ONC-17。".encode())
+    check("內文提到別份單張，不會當成自己的編號", x["meta"]["code"].startswith("DOC-"))
+    client.delete(f"/admin/leaflets/drafts/{x['id']}", headers=A)
+    xs = [up(f"{t}.md", f"## 說明\n{t}的說明。".encode()) for t in ("化療須知 ver-2", "飲食 ver-2", "PD-1 抑制劑", "CA-125 檢查")]
+    check("檔名的 ver-2、PD-1、CA-125 不是編號，也不會從標題刪掉", [d["meta"]["code"] for d in xs] == ["DOC-01", "DOC-02", "DOC-03", "DOC-04"]
+          and xs[2]["meta"]["title"] == "PD-1 抑制劑")
+    for d in xs:
+        client.delete(f"/admin/leaflets/drafts/{d['id']}", headers=A)
+    x = up("ONC-21 新.md", "護理指導資訊 ONC-17\n\n## 說明\n新的內容。".encode())
+    listed = next(d for d in client.get("/admin/leaflets", headers=A).json()["drafts"] if d["id"] == x["id"])
+    check("檔名和檔案裡的編號不同 → 要人確認", any("ONC-21" in w and "ONC-17" in w for w in listed["confirm"]))
+    check("已有的編號卻讀不到版次 → 要人確認", any("上傳日期" in w for w in listed["confirm"]))
+    client.delete(f"/admin/leaflets/drafts/{x['id']}", headers=A)
+    x = up("新版.md", "護理指導資訊 ONC-21\n\n## 說明\n新的內容。".encode(), code="ONC-17", doc_version="2030.01 九版")
+    listed = next(d for d in client.get("/admin/leaflets", headers=A).json()["drafts"] if d["id"] == x["id"])
+    check("從 ONC-17 按換新版卻放到 ONC-21 的檔案 → 要人確認", x["meta"]["code"] == "ONC-17" and any("ONC-21" in w for w in listed["confirm"]))
+    fixed = client.put(f"/admin/leaflets/drafts/{x['id']}", headers=A, json={"code": "ONC-21"}).json()
+    check("改成正確的編號後提醒消失", not fixed["preview"]["confirm"])
+    client.delete(f"/admin/leaflets/drafts/{x['id']}", headers=A)
+    x = up("新檔.md", "## 一、發燒\n\n## 二、照顧\r\n多休息。\r\n".encode())
+    check("空的章節會擋下來，不讓那一行默默消失", any("一、發燒" in e for e in x["preview"]["errors"]))
+    check("Windows 換行已統一", "\r" not in x["body"])
+    client.delete(f"/admin/leaflets/drafts/{x['id']}", headers=A)
     check("Word 頁首頁尾的編號與版次讀得到", leaflets.detect_meta(
         D, "a.docx", "護理指導資訊 ONC-41\n46-ONC-41（2026.01 醫療紀錄管理審議會審核通過、2027.01 二版）-1-", "")["doc_version"][0] == "2027.01 二版")
 

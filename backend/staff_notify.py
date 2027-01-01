@@ -162,7 +162,7 @@ def drop_line(line_user_id: str) -> None:
 
 # ── 傳送 ──────────────────────────────────────────────────────────
 def compose(alert_id: int, ts: str, title: str = "緊急警示",
-            body: str = "有研究對象觸發緊急警示。請登入管理系統查看內容並依流程聯絡，處理後按「已處理」。") -> str:
+            body: str = "有研究對象觸發緊急警示。請登入管理系統查看內容並依流程聯絡，處理後按「已處理好了」。") -> str:
     when = datetime.fromisoformat(ts).astimezone(TAIPEI).strftime("%m/%d %H:%M")
     text = f"【{title}】編號 {alert_id}（{when}）\n{body}"
     return f"{text}\n{settings.SITE_URL}" if settings.SITE_URL else text
