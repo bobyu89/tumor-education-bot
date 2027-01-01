@@ -2354,12 +2354,12 @@ function kbRenderQueue() {
     : `<div class="kb-qi">${kindTag('high', '放不進去')}<div><b>${escHtml(j.name)}</b><p>${escHtml(j.error)}</p></div>
         <button class="wb-btn line" onclick="KB.local = KB.local.filter(x => x.key !== ${j.key}); kbRenderQueue()">知道了</button></div>`);
   const drafts = KB.drafts.map(d => {
-    const bad = d.errors.length, pdf = d.format === 'pdf' && !d.reviewed;
-    return `<div class="kb-qi">${bad ? kindTag('check', '要您確認') : pdf ? kindTag('check', '要核對') : kindTag('done', '可以使用')}
+    const bad = d.errors.length, pdf = d.format === 'pdf' && !d.reviewed, look = bad || pdf || d.older;
+    return `<div class="kb-qi">${bad || d.older ? kindTag('check', '要您確認') : pdf ? kindTag('check', '要核對') : kindTag('done', '可以使用')}
       <div><b>${escHtml(d.meta.code)} ${escHtml(d.meta.title)}</b>
-        <p>${bad ? escHtml(d.errors[0]) : `${escHtml(d.meta.doc_version)}・切成 ${d.chunk_count} 段・${d.is_new ? '新增的資料' : '會取代目前的版本'}`}</p></div>
-      <div class="wb-btns">${bad || pdf ? '' : `<button class="wb-btn" onclick="kbOpenDraft(${d.id}).then(kbPublish)">開始使用</button>`}
-        <button class="wb-btn ${bad || pdf ? '' : 'line'}" onclick="kbOpenDraft(${d.id})">看內容</button></div></div>`;
+        <p>${bad ? escHtml(d.errors[0]) : `${escHtml(d.meta.doc_version)}・切成 ${d.chunk_count} 段・${d.is_new ? '新增的資料' : d.older ? '<b>比目前使用中的版本舊，請確認沒有拿錯檔案</b>' : '會取代目前的版本'}`}</p></div>
+      <div class="wb-btns">${look ? '' : `<button class="wb-btn" onclick="kbOpenDraft(${d.id}).then(kbPublish)">開始使用</button>`}
+        <button class="wb-btn ${look ? '' : 'line'}" onclick="kbOpenDraft(${d.id})">看內容</button></div></div>`;
   });
   document.getElementById('kb-queue').innerHTML = local.concat(drafts).join('');
 }
@@ -2433,7 +2433,7 @@ async function kbPublish() {
     document.getElementById('kb-draft-msg').innerHTML = '<div class="kb-msg err">請先和 PDF 原檔核對，並勾選上面那一格</div>';
     return;
   }
-  if (!confirm(`開始使用 ${d.meta.code} ${d.meta.title}（${d.meta.doc_version}）？\n病人的下一個提問就會用這一版。\n\nIRB 核准後增加或更換單張，請先確認是否要送修正案。`)) return;
+  if (!confirm(`開始使用 ${d.meta.code} ${d.meta.title}（${d.meta.doc_version}）？\n病人的下一個提問就會用這一版。\n\n${d.preview.older ? '注意：這一版比目前使用中的舊。\n' : ''}IRB 核准後增加或更換單張，請先確認是否要送修正案。`)) return;
   const msg = document.getElementById('kb-draft-msg');
   msg.innerHTML = '<div class="kb-msg">正在放進 AI 的資料庫…</div>';
   try {

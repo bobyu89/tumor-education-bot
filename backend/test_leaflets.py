@@ -258,6 +258,12 @@ with TestClient(main.app) as client:
     check("新增資料提醒先確認院內核可與 IRB", any("IRB" in w for w in a["preview"]["warnings"]))
     for x in (a, b):
         client.delete(f"/admin/leaflets/drafts/{x['id']}", headers=A)
+    o = up("ONC-21.md", "## 概述\n舊的內容。".encode(), doc_version="2020.01 一版")
+    n = up("ONC-21.md", "## 概述\n新的內容。".encode(), doc_version="2030.01 一版")
+    check("比目前舊的版本會提醒，較新的不會", o["preview"]["older"] and any("舊" in w for w in o["preview"]["warnings"])
+          and not n["preview"]["older"])
+    for x in (o, n):
+        client.delete(f"/admin/leaflets/drafts/{x['id']}", headers=A)
     body17 = client.get(f"/admin/leaflets/{D}/ONC-17/text", headers=A).json()["text"]
     same = up("ONC-17.md", leaflets.current(D, "ONC-17")["body"].encode(), doc_version="2030.01 九版")
     check("內容和目前相同 → 不讓人白換一版", body17 and any("完全相同" in e for e in same["preview"]["errors"]))

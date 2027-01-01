@@ -426,6 +426,12 @@ def _count_tokens(text: str) -> int:
     return _counter(text)
 
 
+def _version_month(version: str) -> tuple[int, int] | None:
+    """版本開頭的年月；不是「YYYY.MM」開頭時回 None（不猜）。"""
+    m = re.match(r"(\d{4})[./-](\d{1,2})", version or "")
+    return (int(m[1]), int(m[2])) if m else None
+
+
 def preview(dept_id: str, meta: dict, body: str, extracted: str, fmt: str, reviewed: bool) -> dict:
     """章節、段落與阻擋上架的問題（errors）／提醒（warnings）。"""
     errors, warnings = [], []
@@ -440,6 +446,10 @@ def preview(dept_id: str, meta: dict, body: str, extracted: str, fmt: str, revie
     if not cur:
         warnings.append(f"{meta['code']} 是新增的資料，目前沒有這個編號。啟用後病人的回答就會引用它，"
                         "請先確認已經院內核可；IRB 核准的單張清單若有增加，要先確認是否送修正案")
+    old, new = _version_month(cur["fm"].get("doc_version", "")) if cur else None, _version_month(meta["doc_version"])
+    older = bool(old and new and new < old and cur["fm"].get("rag_index"))
+    if older:
+        warnings.append(f"這份（{meta['doc_version']}）比目前使用中的（{cur['fm']['doc_version']}）舊，請確認沒有拿錯檔案")
     versus = text_changes(cur["body"], body) if cur else None
     if versus and cur["fm"].get("rag_index") and not (versus["added"] or versus["removed"]):
         errors.append("內容和目前使用中的完全相同，不需要更換")
@@ -470,7 +480,7 @@ def preview(dept_id: str, meta: dict, body: str, extracted: str, fmt: str, revie
     return {"sections": sections, "chunk_count": len(chunks),
             "chunks": [{"section": c.section, "text": c.text} for c in chunks],
             "errors": errors, "warnings": warnings, "changes": changes, "versus": versus,
-            "excluded": [s["name"] for s in sections if s["excluded"]], "is_new": cur is None}
+            "excluded": [s["name"] for s in sections if s["excluded"]], "is_new": cur is None, "older": older}
 
 
 # ── 草稿 ──────────────────────────────────────────────────────────
@@ -554,7 +564,7 @@ def list_drafts(dept_id: str) -> list[dict]:
         v = _draft_view(dict(r))
         p = v.pop("preview")
         v.pop("body")
-        out.append({**v, "chunk_count": p["chunk_count"], "errors": p["errors"], "is_new": p["is_new"]})
+        out.append({**v, "chunk_count": p["chunk_count"], "errors": p["errors"], "is_new": p["is_new"], "older": p["older"]})
     return out
 
 
