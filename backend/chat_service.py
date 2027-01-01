@@ -42,7 +42,7 @@ from prompt import build_prompt, build_system_blocks
 from rag import retriever
 from redflag import screen as redflag_screen
 from safety_text import (deflect_reply, emergency_reply, escalation_reply, help_text, painkiller_note,
-                         staff_reply_ack)
+                         participation_ended, staff_reply_ack)
 from websocket_manager import manager
 
 Channel = str   # "web" | "line"
@@ -305,6 +305,14 @@ async def _rag_answer(pid: str, query_text: str, flag, msg_id: int, channel: Cha
                    cache_read_tokens=result.cache_read_tokens, cache_write_tokens=result.cache_write_tokens,
                    answer_quality=label, rag_doc_versions=versions)
     return _response(pid, lead + reply, sources=sources, keywords=flag.matched_keywords)
+
+
+def ended_response(text: str, channel: Channel) -> ChatResponse:
+    """已結束參加的人傳來的話：不存檔、不通知、不送 AI，只回固定文字；像急症時先給就醫指引。"""
+    flag = redflag_screen(text, use_vector=False)
+    urgent = flag.severity == "high"
+    emergency = _emergency_reply(channel, flag.category, recorded=False) if urgent else ""
+    return _response("", participation_ended(_contact(), emergency), is_emergency=urgent)
 
 
 async def _record_medium_alert(pid: str, flag, msg_id: int, channel: Channel, text: str):

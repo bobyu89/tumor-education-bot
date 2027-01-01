@@ -30,6 +30,8 @@ DB_PATH = Path(__file__).resolve().parent.parent / "data" / "tumor_bot.sqlite3"
 
 # 正在處理的病患訊息 (patient_code, message_id)，由 chat_service 設定：同一位病患連續傳兩則時，回覆才會對到正確的那一則
 CURRENT_TURN: ContextVar[tuple[str, int] | None] = ContextVar("current_turn", default=None)
+# 目前使用的模型、提示詞、規則與單張版本組合（config_versions.id），由 config_version.record() 設定；存機器人回覆時一併記下
+CONFIG_ID: int | None = None
 
 
 def _now() -> str:
@@ -447,26 +449,30 @@ def add_message(
             """INSERT INTO messages
                (patient_code, role, content, ts, redflag_level, redflag_terms,
                 rag_sources, model_id, provider, prompt_tokens, completion_tokens, answer_quality,
-                rag_doc_versions, cache_read_tokens, cache_write_tokens, refusal_category, reply_to, channel)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                rag_doc_versions, cache_read_tokens, cache_write_tokens, refusal_category, reply_to, channel, config_id)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (
                 patient_code, role, content, _now(), redflag_level,
                 json.dumps(redflag_terms or [], ensure_ascii=False),
                 json.dumps(rag_sources or [], ensure_ascii=False),
                 model_id, provider, prompt_tokens, completion_tokens, answer_quality,
                 json.dumps(rag_doc_versions, ensure_ascii=False) if rag_doc_versions else None,
-                cache_read_tokens, cache_write_tokens, refusal_category, reply_to, channel,
+                cache_read_tokens, cache_write_tokens, refusal_category, reply_to, channel, CONFIG_ID if role == "bot" else None,
             ),
         )
         return cur.lastrowid
 
 
 def get_history(patient_code: str, limit: int = 12) -> list[dict]:
-    """回傳最近 N 則（時間正序），供組裝對話歷史。"""
+    """回傳最近 N 則（時間正序），供組裝對話歷史。
+    只取目前這個 LINE 綁定之後、以及上一次「綁錯人」解除之後的訊息：別人說過的話不可以拿來回答這位病人。"""
     with get_conn() as conn:
         rows = conn.execute(
-            "SELECT role, content FROM messages WHERE patient_code=? ORDER BY id DESC LIMIT ?",
-            (patient_code, limit),
+            """SELECT role, content FROM messages WHERE patient_code=? AND ts >= COALESCE((
+                 SELECT MAX(CASE WHEN revoked_at IS NULL THEN bound_at ELSE revoked_at END) FROM line_bindings
+                 WHERE patient_code=? AND (revoked_at IS NULL OR revoked_reason='wrong_person')), '')
+               ORDER BY id DESC LIMIT ?""",
+            (patient_code, patient_code, limit),
         ).fetchall()
     return [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
 

@@ -37,6 +37,12 @@ def check(name, cond):
     else: _fail += 1; print(f"  ✗ {name}  ← 失敗")
 
 
+def _raises(fn, error=LookupError) -> bool:
+    try: fn()
+    except error: return True
+    return False
+
+
 with TestClient(main.app) as client:
     P = testutil.login_headers(client, "P001", "patient123")
     R = testutil.login_headers(client, "R001", "research123")
@@ -177,6 +183,117 @@ with TestClient(main.app) as client:       # startup：init_db + 植入 R001 等
     for _ in range(_st.LOGIN_MAX_FAILURES - 1):
         client.post("/login", json={"account": "R001", "password": "wrong"})
     check("成功登入後失敗次數重新計算", client.post("/login", json={"account": "R001", "password": "research123"}).status_code == 200)
+db.DB_PATH.unlink(missing_ok=True)
+
+print("\n=== 研究人員帳號 ===")
+db.DB_PATH = Path(tempfile.gettempdir()) / "tumor_bot_sec_users.sqlite3"
+db.DB_PATH.unlink(missing_ok=True)
+with TestClient(main.app) as client:
+    A = testutil.login_headers(client, "A001", "admin123")
+    R = testutil.login_headers(client, "R001", "research123")
+    P = testutil.login_headers(client, "P001", "patient123")
+    for method, path in [("GET", "/admin/users"), ("POST", "/admin/users"), ("POST", "/admin/users/A001/reset"),
+                         ("POST", "/admin/users/A001/disable"), ("POST", "/admin/users/A001/enable"), ("POST", "/admin/users/A001/role")]:
+        check(f"{method} {path}：研究人員與病人 → 403", all(client.request(method, path, headers=h).status_code == 403 for h in (R, P)))
+
+    new = lambda account, role="researcher": client.post("/admin/users", json={"account": account, "role": role}, headers=A)
+    r = new("R002")
+    first = r.json()["password"]
+    check("新增研究人員 → 一次性密碼", r.status_code == 201 and len(first) == 14)
+    check("重複（不分大小寫）、病人代號、姓名 → 409", [new(a).status_code for a in ("r002", "P777", "王小明")] == [409] * 3)
+    check("身分不能填 patient → 422", new("R003", "patient").status_code == 422)
+    with db.get_conn() as conn:
+        dump = "".join(str(tuple(x)) for t in ("users", "events") for x in conn.execute(f"SELECT * FROM {t}"))
+    check("一次性密碼不留在資料庫與操作紀錄", first not in dump)
+
+    d = client.post("/login", json={"account": "R002", "password": first}).json()
+    T = {"X-Auth-Token": d["token"]}
+    check("第一次登入要先換密碼", d["must_change"] is True and client.get("/home", headers=T).status_code == 403
+          and "新密碼" in client.get("/home", headers=T).json()["detail"])
+    check("換密碼前也拿不到即時連線票券", client.post("/ws/ticket", headers=T).status_code == 403)
+    change = lambda old, new_, h: client.post("/password", json={"old_password": old, "new_password": new_}, headers=h)
+    check("太短、和原本相同、包含帳號 → 400", [change(first, x, T).status_code for x in ("short", first, "my-r002-password")] == [400] * 3)
+    check("目前的密碼錯誤 → 400，不是 401", change("wrong", "long-enough-pass", T).status_code == 400)
+    r = change(first, "long-enough-pass", T)
+    T2 = {"X-Auth-Token": r.json()["token"]}
+    check("換好後可以使用，舊登入失效", client.get("/home", headers=T2).status_code == 200 and client.get("/home", headers=T).status_code == 401)
+    check("一次性密碼不能再用", client.post("/login", json={"account": "R002", "password": first}).status_code == 401)
+    check("沒登入不能換密碼", client.post("/password", json={"old_password": "a", "new_password": "b" * 12}).status_code == 401)
+
+    # 停用：登入、開著的即時連線、票券同時失效
+    ticket, unused = (client.post("/ws/ticket", headers=T2).json()["ticket"] for _ in range(2))
+    with client.websocket_connect(f"/ws/nurse?ticket={ticket}") as ws:
+        check("停用 → 200", client.post("/admin/users/R002/disable", headers=A).status_code == 200)
+        try: ws.receive_text(); closed = False
+        except WebSocketDisconnect: closed = True
+    check("停用後開著的即時連線立刻關閉", closed)
+    try:
+        with client.websocket_connect(f"/ws/nurse?ticket={unused}") as ws: ws.receive_text()
+        refused = False
+    except WebSocketDisconnect: refused = True
+    check("停用前拿到的票券也不能用", refused)
+    check("停用後原本的登入 → 401", client.get("/home", headers=T2).status_code == 401)
+    r = client.post("/login", json={"account": "R002", "password": "long-enough-pass"})
+    check("停用後密碼正確 → 403 並說明", r.status_code == 403 and "停用" in r.json()["detail"])
+    check("停用後密碼錯誤 → 401，不透露已停用", client.post("/login", json={"account": "R002", "password": "x"}).status_code == 401)
+    client.post("/admin/users/R002/enable", headers=A)
+    check("恢復後可用原密碼登入", client.post("/login", json={"account": "R002", "password": "long-enough-pass"}).status_code == 200)
+
+    # 重設密碼會解除鎖定
+    for _ in range(_st.LOGIN_MAX_FAILURES):
+        client.post("/login", json={"account": "R002", "password": "x"})
+    check("清單看得到被鎖住的帳號", next(u for u in client.get("/admin/users", headers=A).json() if u["account"] == "R002")["locked"])
+    again = client.post("/admin/users/R002/reset", headers=A).json()["password"]
+    r = client.post("/login", json={"account": "R002", "password": again})
+    check("重設後立刻可以登入，且要換密碼", r.status_code == 200 and r.json()["must_change"] is True)
+
+    # 最後一位管理者
+    r = client.post("/admin/users/A001/disable", headers=A)
+    check("最後一位管理者不能停用", r.status_code == 409 and "最後一位管理者" in r.json()["detail"])
+    check("最後一位管理者不能改成研究人員", client.post("/admin/users/A001/role", json={"role": "researcher"}, headers=A).status_code == 409)
+    client.post("/admin/users/R002/role", json={"role": "admin"}, headers=A)
+    check("已有兩位管理者 → 可以改身分，原登入失效", client.post("/admin/users/A001/role", json={"role": "researcher"}, headers=A).status_code == 200
+          and client.get("/home", headers=A).status_code == 401)
+    check("改身分後沒有管理者權限", client.get("/admin/users", headers=testutil.login_headers(client, "A001", "admin123")).status_code == 403)
+    try: auth.set_disabled("R002", True, "test"); kept = False
+    except auth.AccountError: kept = True
+    check("換人後，新的最後一位管理者也受保護", kept)
+    check("病人帳號不能從這裡操作 → LookupError", all(_raises(f) for f in (lambda: auth.reset_password("P001", "t"), lambda: auth.set_disabled("P001", True, "t"))))
+
+    # 舊 token（沒有 ver 欄位）視為版本 0
+    old = auth._sign({"account": "R001", "role": "researcher", "exp": int(_time.time()) + 60})
+    check("改版前發出的登入仍可用", client.get("/home", headers={"X-Auth-Token": old}).status_code == 200)
+    auth.change_password({"account": "R001", "role": "researcher"}, "research123", "another-long-pass")
+    check("換過密碼後，改版前的登入失效", client.get("/home", headers={"X-Auth-Token": old}).status_code == 401)
+
+    auth.create_user("A009", "admin-password-9", "admin")
+    log = client.get("/logs/staff", headers=testutil.login_headers(client, "A009", "admin-password-9")).json()["items"]
+    seen = {(i["event_type"], i["target"]) for i in log}
+    check("操作紀錄看得出對哪個帳號做了什麼", {("password_reset", "R002"), ("user_disabled", "R002"), ("user_enabled", "R002")} <= seen
+          and all(i["action"] != i["event_type"] for i in log))
+
+print("\n=== 管理者忘記密碼：scripts/reset_admin.py ===")
+ROOT = Path(__file__).resolve().parent.parent
+def _reset(*args):
+    code = ("import sys, runpy; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import db; db.DB_PATH = Path(sys.argv[2]); "
+            "script = sys.argv[3]; sys.argv = [script, *sys.argv[4:]]; runpy.run_path(script, run_name='__main__')")
+    return subprocess.run([sys.executable, "-X", "utf8", "-c", code, str(ROOT / "backend"), str(db.DB_PATH), str(ROOT / "scripts" / "reset_admin.py"), *args],
+                          capture_output=True, text=True, encoding="utf-8")
+r = _reset()
+check("有兩位管理者、沒指定 → 列出帳號，不動作", r.returncode == 1 and "A009" in r.stdout and "R002" in r.stdout)
+check("不是管理者的帳號 → 拒絕", _reset("R001").returncode == 1)
+auth.set_disabled("A009", True, "test")
+r = _reset("A009")
+with db.get_conn() as conn:
+    row = conn.execute("SELECT * FROM users WHERE account='A009'").fetchone()
+check("重設：給一次性密碼、恢復帳號、要求換密碼", r.returncode == 0 and row["disabled_at"] is None and row["must_change"] == 1
+      and auth.verify_password(r.stdout.split("一次性密碼：")[1].split()[0], row["password_hash"]))
+
+print("\n=== 首次啟動用 .env 建立的管理者 ===")
+db.DB_PATH.unlink(missing_ok=True); db.init_db()
+_st.DEMO_SEED, _st.ADMIN_ACCOUNT, _st.ADMIN_PASSWORD = False, "admin", "from-env-file-1"
+main._bootstrap_accounts()
+check("第一次登入要換掉 .env 裡的密碼", auth.authenticate("admin", "from-env-file-1")["must_change"] is True)
 db.DB_PATH.unlink(missing_ok=True)
 
 print(f"\n{'='*40}\n通過 {_pass} / {_pass + _fail}")

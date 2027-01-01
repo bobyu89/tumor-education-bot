@@ -34,6 +34,11 @@ _PATIENT_EVENTS = {
     "view_activity_log": "查看活動 LOG",
     "view_replies": "查看病人訊息",
     "reply_reviewed": "核對系統回覆",
+    "patient_updated": "修改病人資料",
+    "participation_ended": "結束參加",
+    "participation_reopened": "復原參加",
+    "goodbye_sent": "傳送結束參加的感謝訊息",
+    "goodbye_not_sent": "結束參加的感謝訊息沒有傳到 LINE",
 }
 
 _STAFF_EVENTS = {
@@ -58,6 +63,20 @@ _STAFF_EVENTS = {
     "staff_contact_added": "新增警示通知對象",
     "staff_contact_removed": "移除警示通知對象",
     "staff_message_sent": "傳訊息給病患",
+    "login_disabled": "帳號已停用，登入被拒絕",
+    "password_changed": "更改自己的密碼",
+    "password_reset": "重設密碼",
+    "user_disabled": "停用帳號",
+    "user_enabled": "恢復帳號",
+    "user_role_changed": "更改帳號身分",
+    "patient_updated": "修改病人資料",
+    "participation_ended": "登錄結束參加",
+    "participation_reopened": "復原參加",
+    "goodbye_sent": "傳送結束參加的感謝訊息",
+    "goodbye_not_sent": "結束參加的感謝訊息沒有傳到 LINE",
+    "preflight_tick": "收案前檢查：更改勾選",
+    "preflight_live_test": "收案前檢查：實際問 AI 一題",
+    "baseline_set": "記住收案版本",
     "alert_notified": "傳送警示通知測試（成功）",
     "alert_notify_failed": "傳送警示通知測試（失敗）",
 }
@@ -148,7 +167,8 @@ def staff_audit(account: str | None = None, limit: int = 500) -> list[dict]:
         for r in conn.execute(sql, params):
             payload = json.loads(r["payload"] or "{}")
             label = _STAFF_EVENTS.get(r["event_type"], r["event_type"])
-            target = "・".join(str(x) for x in (r["patient_code"] or payload.get("table"), _VIEWS.get(payload.get("view")),
+            other = payload.get("account")            # 對哪個帳號做的（登入類事件的 account 就是本人，不重複顯示）
+            target = "・".join(str(x) for x in (r["patient_code"] or payload.get("table"), not r["patient_code"] and other != r["actor"] and other, _VIEWS.get(payload.get("view")),
                                                payload.get("q") and f"搜尋「{payload['q']}」",
                                                not r["patient_code"] and payload.get("alert_id") and f"編號 {payload['alert_id']}") if x)
             out.append({"ts": r["ts"], "actor": r["actor"], "action": label,

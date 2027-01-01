@@ -23,6 +23,7 @@ import binding
 import line_bot
 import main
 import rag
+import staff_notify
 from config import settings
 
 rag.retriever.query = lambda *a, **k: []     # 不呼叫外部 LLM
@@ -32,6 +33,9 @@ async def _fake_post(path, payload):          # 攔截送往 LINE 的請求
     SENT.append((path, payload))
     return True
 line_bot._post = _fake_post
+async def _fake_push(user_id, message, retry_key):       # 結束參加的感謝訊息走通知用的重試機制
+    await line_bot._post("push", {"to": user_id, "messages": [message]})
+staff_notify._send_line = _fake_push
 
 _pass = _fail = 0
 def check(name, cond):
@@ -210,6 +214,111 @@ with TestClient(main.app) as client:
     with db.get_conn() as conn:
         n_fail = conn.execute("SELECT COUNT(*) c FROM events WHERE event_type='line_event_failed'").fetchone()["c"]
     check("失敗留有紀錄可稽核", n_fail == 2)
+
+    print("\n=== 病人管理：測試帳號、更正資料 ===")
+    import study
+    from datetime import date, timedelta
+    patient = lambda c: next(p for p in client.get("/admin/patients", headers=A).json() if p["pseudonym"] == c)
+    bind = lambda c, line: binding.redeem(line, client.post(f"/admin/patients/{c}/binding-code", headers=A).json()["code"])
+    today = binding._today()
+    client.post("/admin/patients", json={"pseudonym": "P010", "age": 60}, headers=A)
+    client.post("/admin/patients", json={"pseudonym": "P011", "is_test": True}, headers=A)
+    check("新病人：參加中、記下加入日期（台灣時間）", patient("P010")["status"] == "active" and patient("P010")["enrolled_on"] == today.isoformat())
+    check("測試帳號標示出來", patient("P011")["is_test"] and not patient("P010")["is_test"])
+    for m, path in [("PATCH", "/admin/patients/P010"), ("GET", "/admin/patients/P010/end"), ("POST", "/admin/patients/P010/end"), ("DELETE", "/admin/patients/P010/end")]:
+        check(f"{m} {path} 研究人員 → 403", client.request(m, path, headers=R).status_code == 403)
+    patch = lambda body, c="P010": client.patch(f"/admin/patients/{c}", json=body, headers=A).status_code
+    check("更正年齡與說明方式", patch({"age": 72, "education_level": "simple"}) == 200 and patient("P010")["age"] == 72
+          and patient("P010")["education_level"] == "simple" and patient("P010")["enrolled_on"] == today.isoformat())
+    check("清空年齡", patch({"age": None}) == 200 and patient("P010")["age"] is None)
+    check("年齡超過範圍、說明方式不在選項 → 422", [patch({"age": 300}), patch({"education_level": "x"}), patch({"education_level": None})] == [422] * 3)
+    check("加入日期在未來 → 409", patch({"enrolled_on": (today + timedelta(days=2)).isoformat()}) == 409)
+    check("不存在的病人 → 404", patch({"age": 1}, "P999") == 404)
+
+    print("\n=== 換手機、綁錯人 ===")
+    bind("P010", "U_phone1")
+    client.post("/admin/patients/P010/binding-code", headers=A)
+    old_code = client.post("/admin/patients/P010/binding-code", headers=A).json()["code"]
+    check("原因不在選項內 → 422", client.delete("/admin/patients/P010/binding?reason=ended", headers=A).status_code == 422)
+    check("換手機 → 解除", client.delete("/admin/patients/P010/binding?reason=new_phone", headers=A).status_code == 200)
+    check("解除後，之前沒用過的通行碼不能再用", not binding.redeem("U_finder", old_code)["ok"])
+    bind("P010", "U_wrong")
+    hook([text_event("U_wrong", "綁錯的人說的話", "w1")])
+    client.delete("/admin/patients/P010/binding?reason=wrong_person", headers=A)
+    check("重複解除 → 404", client.delete("/admin/patients/P010/binding?reason=wrong_person", headers=A).status_code == 404)
+    bind("P010", "U_right")
+    hook([text_event("U_right", "化療後可以吃什麼", "w2")])
+    hist = json.dumps(db.get_history("P010"), ensure_ascii=False)
+    check("給 AI 看的對話從這次綁定開始，不含綁錯的人", "綁錯的人" not in hist and "可以吃什麼" in hist)
+    check("研究人員仍看得到全部", any("綁錯的人" in m["content"] for m in db.get_patient_messages("P010")))
+    with db.get_conn() as conn:
+        reasons = [r["revoked_reason"] for r in conn.execute("SELECT revoked_reason FROM line_bindings WHERE patient_code='P010' ORDER BY id")]
+    check("每次解除都記下原因", reasons == ["new_phone", "wrong_person", None])
+
+    said = {m["content"]: study.filter_data()("P010", m["ts"]) for m in db.get_patient_messages("P010") if m["role"] == "patient"}
+    check("綁錯人期間的訊息不納入分析，之後的照常納入", said == {"綁錯的人說的話": False, "化療後可以吃什麼": True})
+
+    print("\n=== 結束參加 ===")
+    end = lambda c="P010", **k: client.post(f"/admin/patients/{c}/end", headers=A,
+                                            json={"status": "completed", "ended_on": today.isoformat(), "exclude_data": False} | k)
+    hook([text_event("U_right", "我突然胸痛喘不過氣", "x1")])
+    left = client.get("/admin/patients/P010/end", headers=A).json()["alerts"]
+    check("先列出沒處理的警示，緊急的在前", left and left[0]["level"] == "high")
+    r = end()
+    check("還有緊急警示 → 409，狀態不變", r.status_code == 409 and "緊急" in r.json()["detail"] and patient("P010")["status"] == "active")
+    check("沒選是否納入分析 → 422", client.post("/admin/patients/P010/end", headers=A,
+          json={"status": "completed", "ended_on": today.isoformat(), "confirm_urgent": True}).status_code == 422)
+    check("日期在未來、早於加入 → 409", [end(confirm_urgent=True, ended_on=(today + timedelta(days=d)).isoformat()).status_code for d in (2, -2)] == [409, 409])
+    check("狀態不在選項內 → 422", end(status="active").status_code == 422)
+    unused = client.post("/admin/patients/P010/binding-code", headers=A).json()["code"]
+    SENT.clear()
+    r = end(confirm_urgent=True, exclude_data=True)
+    check("確認後可以結束，並傳感謝訊息到 LINE", r.json() == {"ended": "P010", "goodbye": "sent"}
+          and SENT[-1][1]["to"] == "U_right" and "119" in last_text())
+    p = patient("P010")
+    check("狀態、日期、不納入分析、解除綁定", (p["status"], p["ended_on"], bool(p["exclude_data"]), p["bound_at"]) == ("completed", today.isoformat(), True, None))
+    check("不納入分析的病人、測試帳號都被排除", [study.filter_data()(c, None) for c in ("P010", "P011", "P002")] == [False, False, True])
+    check("沒處理的警示仍留著", len(binding.open_alerts("P010")) == len(left))
+    check("結束後通行碼不能用，也不能再發", not binding.redeem("U_x", unused)["ok"]
+          and client.post("/admin/patients/P010/binding-code", headers=A).status_code == 409)
+    check("重複結束 → 409", end().status_code == 409)
+
+    def n_rows():
+        with db.get_conn() as conn:
+            return [conn.execute(f"SELECT COUNT(*) c FROM {t}").fetchone()["c"] for t in ("messages", "alerts")]
+    before = n_rows(); SENT.clear()
+    _pm, line_bot.process_message = line_bot.process_message, None      # 若被呼叫就會出錯
+    hook([text_event("U_right", "化療後可以吃什麼", "z1")])
+    check("結束後傳訊息 → 只回「您已結束參加」", "您已結束參加" in last_text())
+    hook([text_event("U_right", "我突然胸痛喘不過氣", "z2")])
+    check("結束後說到急症 → 仍請他撥 119", "119" in last_text() and "已結束參加" in last_text())
+    line_bot.process_message = _pm
+    check("結束後的訊息不記錄、不建立警示", n_rows() == before)
+    client.post("/admin/patients", json={"pseudonym": "P012"}, headers=A)
+    check("同一支手機可以用新的通行碼綁定另一位", bind("P012", "U_right")["ok"] and not binding.ended_patient("U_right"))
+
+    r = client.delete("/admin/patients/P010/end", headers=A)
+    p = patient("P010")
+    check("復原參加：狀態、日期、納入分析都恢復，LINE 要重新綁", r.status_code == 200
+          and (p["status"], p["ended_on"], bool(p["exclude_data"]), p["bound_at"]) == ("active", None, False, None))
+    check("參加中的病人沒有東西可復原 → 409", client.delete("/admin/patients/P010/end", headers=A).status_code == 409)
+    check("復原後可以再發通行碼並綁定", bind("P010", "U_phone3")["ok"])
+
+    async def _down(path, payload): raise RuntimeError("LINE 停機")
+    line_bot._post = _down
+    r = end("P012", status="withdrawn")
+    line_bot._post = _fake_post
+    check("感謝訊息傳不出去：照樣結束，並說沒送到", r.json()["goodbye"] == "failed" and patient("P012")["status"] == "withdrawn")
+    check("沒有綁定 LINE 的病人：不傳訊息", end("P011").json()["goodbye"] == "none")
+
+    PW = testutil.login_headers(client, "P001", "patient123")
+    end("P001", status="withdrawn", confirm_urgent=True)
+    before = n_rows()
+    check("網頁登入的病人結束後：固定文字、不記錄", "您已結束參加" in client.post("/chat", json={"message": "可以吃什麼"}, headers=PW).json()["response"]
+          and n_rows() == before)
+    check("結束後不能再交測驗 → 403", client.post("/quiz/ONC-17", json={"answers": {}, "phase": "pre"}, headers=PW).status_code == 403)
+    log = [i["summary"] for i in client.get("/logs/patient/P010", headers=A).json()["items"]]
+    check("病人紀錄有結束與復原", "結束參加" in log and "復原參加" in log)
 
     print("\n=== LOG 有記到綁定 ===")
     log = client.get("/logs/patient/P002", headers=A).json()["items"]

@@ -23,7 +23,7 @@ import httpx
 import binding
 import db
 import staff_notify
-from chat_service import _emergency_reply, process_message
+from chat_service import _emergency_reply, ended_response, process_message
 from config import settings
 from db import _now, get_conn
 from redflag import screen as redflag_screen
@@ -126,6 +126,10 @@ async def _handle_event(event: dict) -> None:
 
 
 async def _handle_unbound(user_id: str, reply_token: str, text: str) -> None:
+    if binding.ended_patient(user_id) and not binding.looks_like_code(text) and not staff_notify.is_staff_line(user_id):
+        r = ended_response(text, "line")         # 已結束參加：不記錄、不送 AI，急症仍給就醫指引
+        await send(user_id, reply_token, r.response, urgent=r.is_emergency)
+        return
     # 尚未綁定、不知道是誰，但急症仍要先給緊急指引
     flag = redflag_screen(text, use_vector=False)
     if flag.severity == "high":

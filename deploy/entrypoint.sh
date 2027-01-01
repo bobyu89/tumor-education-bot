@@ -16,6 +16,11 @@ if [ "${LLM_PROVIDER:-google}" = "google" ]; then
        "不可用於真實病患；正式收案請設 LLM_PROVIDER=anthropic" >&2
 fi
 
+if [ "${LLM_PROVIDER:-google}" = "mock" ]; then
+  echo "[entrypoint] 警告：LLM_PROVIDER=mock（演示模式），回答不是由 AI 產生。正式收案請設 LLM_PROVIDER=anthropic；" \
+       "登入後到「帳號與通知」看「收案前檢查」" >&2
+fi
+
 # ── 每次啟動都同步向量索引（單張新增、改版、停用後重新部署即生效）──
 # 首次啟動會下載兩個嵌入模型（檢索 + 紅旗，共約 0.9GB）並建立全部段落；之後只處理有變動的單張，沒變動時幾秒內完成。
 # 換了檢索模型（EMBED_MODEL）時會自動整個重建。
