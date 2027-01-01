@@ -64,9 +64,9 @@ PY
   || { rm -f "$OUT.part"; fail "備份沒有完成"; }
 
 [ -s "$OUT.part" ] || { rm -f "$OUT.part"; fail "備份檔是空的"; }
-# 確認解得開、內容完整
+# 確認解得開、內容完整。不用 grep -q：它找到就提早結束，pipefail 會把 tar 的中斷當成失敗（有上架單張時必定發生）
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass "file:$PASS_FILE" -in "$OUT.part" \
-  | tar -tzf - | grep -q 'tumor_bot.sqlite3' || { rm -f "$OUT.part"; fail "備份檔解密驗證失敗"; }
+  | tar -tzf - | grep 'tumor_bot.sqlite3' >/dev/null || { rm -f "$OUT.part"; fail "備份檔解密驗證失敗"; }
 mv "$OUT.part" "$OUT"
 in_app 'date -u +%Y-%m-%dT%H:%M:%S+00:00 > /app/data/last_backup' || fail "備份檔已存好（$OUT），但沒辦法記下備份時間"
 

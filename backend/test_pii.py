@@ -89,7 +89,7 @@ print("\n=== 提醒文字 ===")
 import line_bot  # noqa: E402
 html = (Path(__file__).parent.parent / "frontend" / "index.html").read_text(encoding="utf-8")
 check("網頁聊天室有提醒", "請勿輸入姓名、身分證字號、病歷號碼、電話或地址" in html)
-check("LINE 綁定完成訊息有提醒", "請不要在對話中輸入姓名" in line_bot.BOUND)
+check("LINE 綁定完成訊息有提醒", "請不要在對話中輸入姓名" in line_bot.PRIVACY_NOTE)
 
 print(f"\n{'=' * 40}\n通過 {_pass} / {_pass + _fail}")
 raise SystemExit(0 if _fail == 0 else 1)

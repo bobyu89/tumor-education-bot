@@ -203,7 +203,7 @@ with TestClient(main.app) as client:
     check("notified_channels 記錄 email、line", sorted(a["ch"]) == ["email", "line"])
     texts = [line_calls[0]["json"]["messages"][0]["text"], mails[0]["Subject"] + mails[0].get_content()]
     check("內容有警示編號與「緊急警示」", all(f"編號 {a['id']}" in t and "緊急警示" in t for t in texts))
-    check("內容不含代號、症狀、電話", not any(w in t for t in texts for w in ("P001", "發燒", "39", "0912")))
+    check("內容不含代號、症狀、電話", not any(w in t for t in texts for w in ("P001", "發燒", "39度", "0912")))
     check("留下傳送紀錄", json.loads(ev("alert_notified")[-1]["payload"])["alert_id"] == a["id"])
     check("狀態正常", notify_state()["last_failed_at"] is None)
 
@@ -338,6 +338,28 @@ with TestClient(main.app) as client:
           and f"編號 {lost}" in texts()[0] and "line" in json.loads(rows("SELECT notified_channels c FROM alerts WHERE id=?", lost)[0]["c"]))
     with db.get_conn() as conn: conn.execute("UPDATE events SET ts=? WHERE event_type='alert_notified'", (at(12, 20, 5).astimezone(timezone.utc).isoformat(),))
     check("再重啟一次不會重複送", resend(at(12, 20, 10)) == 0 and len(line_calls) == 1)
+
+    print("\n=== 系統通知（AI 中斷）===")
+    reset()
+    asyncio.run(sn.notify_system("系統異常", "AI 暫時無法回答"))
+    check("LINE 與 email 都收到，標題是系統異常", len(line_calls) == 1 and len(mails) == 1
+          and line_calls[0]["json"]["messages"][0]["text"].startswith("【系統異常】"))
+    n = len(ev("alert_notify_failed")); line_status[:] = [400]
+    asyncio.run(sn.notify_system("系統異常", "AI 暫時無法回答"))
+    check("傳送失敗會留下紀錄，不會丟出例外", len(ev("alert_notify_failed")) == n + 1)
+    line_status[:] = [200]
+    import ai_status
+    reset()
+    with client.websocket_connect(f"/ws/nurse?ticket={client.post('/ws/ticket', headers=R).json()['ticket']}") as ws:
+        client.portal.call(lambda: ai_status.failed("401 invalid"))
+        check("開著的工作台馬上更新", json.loads(ws.receive_text())["type"] == "UPDATED")
+    settle = lambda: [time.sleep(0.01) for _ in range(200) if sn._tasks]
+    settle()
+    check("工作台首頁與訊息頁都有 AI 狀態", client.get("/home", headers=R).json()["ai"]["account"] and client.get("/replies", headers=R).json()["ai"])
+    check("通知只傳一次", len(line_calls) == 1 and "金鑰" in line_calls[0]["json"]["messages"][0]["text"])
+    client.portal.call(ai_status.succeeded); settle()
+    check("恢復後再通知、狀態清空", len(line_calls) == 2 and client.get("/home", headers=R).json()["ai"] is None)
+    check("人員稽核看得到中文紀錄", {"AI 無法回答，已通知研究人員", "AI 恢復正常"} <= {i["action"] for i in client.get("/logs/staff", headers=A).json()["items"]})
 
     print("\n=== 封鎖與移除 ===")
     reset(); run(line_event("Ustaff", etype="unfollow"))

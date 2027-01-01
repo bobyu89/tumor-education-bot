@@ -14,11 +14,13 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field as dc_field
+from datetime import datetime, timedelta, timezone
 
 import db
 import departments
 
 ESAS_SEVERE = 7   # ESAS-r ≥ 7 視為嚴重
+EXPIRES = timedelta(hours=2)      # 問到一半，病患隔了這麼久才再說話 → 當成新的話題，不再當作評估的答案
 
 
 # ── 症狀協定 ──────────────────────────────────────────────────────
@@ -71,6 +73,17 @@ _ABORT = ["先不用", "不用了", "算了", "沒事了", "不想說", "跳過"
 # LINE Quick Reply 上限 13 個按鈕；最後一顆一律是「先不用了」（命中 _ABORT，可隨時中止評估）。
 STOP_CHOICE = "先不用了"
 SEVERITY_CHOICES = [str(i) for i in range(11)] + [STOP_CHOICE]
+CONFIRM_CHOICES = ["是", "不是", STOP_CHOICE]
+CONFIRM_ASK = "您的意思是 7 分以上、比較嚴重嗎？"
+# 問到一半的固定文字（scripts/export_review.py 會列出來給審查者簽名）
+ASK_NUMBER = "方便用 0 到 10 的數字告訴我嗎？（0＝完全不會，10＝最嚴重）"
+ASK_AGAIN = "好的，那您會給幾分呢？（0＝完全不會，10＝最嚴重）"
+STOPPED = "好的，那我們先不談這個。您有其他想了解的嗎？"
+ADVICE_LEAD = "以下提供一些照護建議：\n\n"
+
+
+def score_lead(name: str, score) -> str:
+    return f"了解了，您的「{name}」嚴重度是 {score}/10。"
 
 
 def field_choices(proto: "Protocol") -> list[str]:
@@ -88,6 +101,8 @@ class AssessmentResult:
     escalate: bool = False
     escalate_level: str = "medium"
     educate: bool = False
+    passed: bool = False                   # 這句話不是在回答評估：評估已結束，請照一般訊息處理
+    question: str = ""                     # 病患開始評估前說的原話，衛教時要回答的是這個
     symptom: str | None = None
     doc_code: str | None = None
     score: int | None = None
@@ -169,26 +184,51 @@ def _extract_count(text: str, units: str) -> int | None:
     return _extract_number(text)
 
 
-def parse_severity(text: str) -> int | None:
-    """0–10。優先數字；否則用程度詞對應。"""
+# 拿來比較的以前時間
+_EARLIER = ("以前|之前|昨天|前天|前幾天|前陣子|平常|平時|上次|上禮拜|上週|上星期"
+            "|本來|原本|原來|一開始|剛開始|過去|化療前|早上|晚上|白天|剛剛|剛才")
+# 程度詞 → 分數，由上往下先中先贏：否定與輕微的說法一定要排在「很」前面，否則「不會很嚴重」會變成 7 分。
+# None＝有程度詞但看不出是好是壞（「不太好」「沒有比較好」「不是普通的痛」），要再問一次，不可以猜。
+# 演示引擎直接讀這張表（build_pages.py 匯出），pattern 只用 Python 與 JavaScript 都支援的寫法。
+DEGREE: list[tuple[int | None, str]] = [
+    (None, r"(沒有?過?|不會)(這麼|那麼)(好|舒服|輕鬆)"),      # 「從來沒有這麼舒服」
+    # 「比昨天沒有那麼痛」「吃藥以來沒有這麼痛了」是變好；「好久沒有這麼痛了」不是
+    (2, rf"比起?({_EARLIER})+(都|也|還|又)*(沒有?|不會)(這麼|那麼)"
+        r"|^(?!.*(久|從來|輩子|這麼大)).*(沒有?|不會)(這麼|那麼)(?!.*(?<!難)過).*了(啊|喔|啦|耶)*$"),
+    # 「從來沒有這麼痛（過）」「早上沒有這麼痛」「這輩子沒這麼痛」是現在比較嚴重；「難過」的過不算
+    (9, r"沒有?(這麼|那麼|過這麼)(?!難過).*過|從來?(都|也|就)*沒有?過?那麼"
+        r"|(從來?|以來|久|到現在)(都|也|就|還)*(沒有?|不會|不曾)(覺得|感覺|過)*這麼"
+        rf"|({_EARLIER}|輩子|這麼大)(都|也|就|還)*(沒有?|不會|不曾)(覺得|感覺|過)*(這麼|那麼)"),
+    (None, r"(不是|不太|不算|沒有?)(很|太|比較|那麼|這麼|變|多)*(好|舒服|改善)|不是普通|不是輕微|不輕微|是不是|會不會|有沒有"),
+    (0, r"^(現在|今天|目前|都|已經|完全|一點也?都?)*(不會|沒有|不痛|不會痛|沒有?不舒服|不會不舒服|沒感覺|沒有感覺)(了|啊|喔|啦|耶)*$"
+        r"|(很|蠻|滿|挺)(好|不錯|舒服)(的|了|啊|喔|啦)*$|^(已經|都)好了|還好沒事"),
+    (2, r"輕微|不嚴重|(好多了|好很多)(?!.*(很|非常|受不))|(很|好)少|不明顯|(不會|不是|沒有?|不算|不)(到|有|會|覺得)*(很|太|那麼|這麼|非常|特別|多)(?!好|舒服|能|行|想吃|吃)"),
+    (9, r"受不了|非常|超級|最嚴重|太痛|崩潰|撐不住"),
+    (7, r"很|蠻|挺|滿|厲害|難受|嚴重"),
+    (5, r"中等|中間|一半"),
+    (4, r"有點|一點|普通|還好|普普"),
+]
+_CLAUSE = re.compile(r"[，,。；;！!？?、\s]+|但是?|可是|不過|只是|雖然")
+
+
+def _severity_number(text: str) -> int | None:
     n = _extract_number(text)
     if n is None:                          # 句子裡的「七分」「我給七分」
         m = re.search(rf"({_CN_NUM})\s*分(?!鐘)", text)
         n = _cn_to_int(m.group(1)) if m else None
-    if n is not None:
-        return max(0, min(10, n))
-    # 程度詞 → 分數
-    if any(w in text for w in ["受不了", "非常", "超級", "最嚴重", "太痛", "崩潰", "撐不住"]):
-        return 9
-    if any(w in text for w in ["很", "蠻", "挺", "滿", "厲害", "難受"]):
-        return 7
-    if any(w in text for w in ["有點", "一點", "普通", "還好", "普普"]):
-        return 4
-    if any(w in text for w in ["輕微", "不太", "不會很", "還好啦", "沒很"]):
-        return 2
-    if any(w in text for w in ["不會", "沒有", "還好沒事", "不痛"]):
-        return 0
-    return None
+    return None if n is None else max(0, min(10, n))
+
+
+def _severity_words(text: str) -> int | None:
+    """逐句看程度詞，取最嚴重的一句：「不會很痛，只是很累」仍要當成嚴重再確認。"""
+    found = [next((score for score, p in DEGREE if re.search(p, c)), None) for c in _CLAUSE.split(text) if c]
+    return max((s for s in found if s is not None), default=None)
+
+
+def parse_severity(text: str) -> int | None:
+    """0–10。優先數字；否則用程度詞對應。"""
+    n = _severity_number(text)
+    return _severity_words(text) if n is None else n
 
 
 # ── 狀態機 ────────────────────────────────────────────────────────
@@ -197,13 +237,47 @@ def first_question(proto: Protocol) -> str:
             f"如果 0 分是完全不會、10 分是最嚴重，您會給幾分呢？")
 
 
-def start(patient_code: str, proto: Protocol) -> AssessmentResult:
-    db.set_assessment_state(patient_code, proto.key, "ask_severity", {})
+def severe_score(state: dict) -> int | None:
+    """問到一半，但已經知道有 7 分以上：在問次數或天數，或只差確認「很痛」是不是 7 分以上。這種不可以就這樣算了。"""
+    score = state["data"].get({"ask_field": "score", "confirm_severe": "said"}.get(state["step"], ""))
+    return score if score is not None and score >= ESAS_SEVERE else None
+
+
+def is_expired(state: dict) -> bool:
+    return datetime.now(timezone.utc) - datetime.fromisoformat(state["updated_at"]) > EXPIRES
+
+
+def finish(patient_code: str, state: dict, dept: str | None = None) -> AssessmentResult | None:
+    """不再等病患回答，用已經知道的嚴重度完成評估。"""
+    proto = get_protocol(state["symptom"], dept)
+    return _complete(patient_code, proto, {**state["data"], "score": severe_score(state)}) if proto else None
+
+
+def current(patient_code: str) -> dict | None:
+    """進行中的評估；太久沒有回答的先結束。已經知道很嚴重的留著，讓這一句把它問完（沒有再說話的由 chat_service.finish_silent 處理）。"""
+    state = db.get_assessment_state(patient_code)
+    if state and is_expired(state) and severe_score(state) is None:
+        end(patient_code, state, "expired")
+        return None
+    return state
+
+
+def end(patient_code: str, state: dict, by: str) -> None:
+    """沒有問完就結束。by：patient | expired | unclear（聽不懂）| redflag（已判為緊急）"""
+    db.clear_assessment_state(patient_code)
+    db.log_event("assessment_abort", patient_code, {"symptom": state["symptom"], "by": by})
+
+
+def start(patient_code: str, proto: Protocol, text: str = "") -> AssessmentResult:
+    """text：病患的原話，問完後衛教要回答的是它，不是症狀名稱。"""
+    db.set_assessment_state(patient_code, proto.key, "ask_severity", {"question": text})
     db.log_event("assessment_start", patient_code, {"symptom": proto.key})
     return AssessmentResult(reply=first_question(proto), symptom=proto.key, choices=SEVERITY_CHOICES)
 
 
-def advance(patient_code: str, state: dict, message: str, dept: str | None = None) -> AssessmentResult:
+def advance(patient_code: str, state: dict, message: str, dept: str | None = None,
+            off_topic: bool = False) -> AssessmentResult:
+    """off_topic：這句話是固定用語（謝謝、找研究人員…）。聽不懂時直接結束評估，不再追問一次。"""
     proto = get_protocol(state["symptom"], dept)
     if proto is None:                       # 資料異常，放棄
         db.clear_assessment_state(patient_code)
@@ -211,22 +285,45 @@ def advance(patient_code: str, state: dict, message: str, dept: str | None = Non
 
     # 中止意圖
     if any(w in message for w in _ABORT):
-        db.clear_assessment_state(patient_code)
-        db.log_event("assessment_abort", patient_code, {"symptom": proto.key})
-        return AssessmentResult(reply="好的，那我們先不談這個。您有其他想了解的嗎？",
+        # 不想再回答，但前面已經說了 7 分以上：照樣通知。只差確認時說「沒事了」，是在否認，就不算
+        if severe_score(state) is not None and not (state["step"] == "confirm_severe" and "沒事" in message):
+            return finish(patient_code, state, dept)
+        end(patient_code, state, "patient")
+        return AssessmentResult(reply=STOPPED,
                                 done=True, symptom=proto.key)
 
     data = state["data"]
 
-    if state["step"] == "ask_severity":
-        score = parse_severity(message)
+    if state["step"] in ("ask_severity", "confirm_severe"):
+        score = _severity_number(message)
+        words = score is None
+        if words:
+            score = _severity_words(message)
+        bare_no = re.fullmatch(r"\s*(不是|不對|不會|沒有|不|沒)(的|啦|喔|啊|吧)*[，。！!\s]*", message)
+        if state["step"] == "confirm_severe" and words and (bare_no or score is None or score >= ESAS_SEVERE):
+            if bare_no or message.strip().startswith(("不是", "不對")):
+                db.set_assessment_state(patient_code, proto.key, "ask_severity", data)
+                return AssessmentResult(reply=ASK_AGAIN,
+                                        symptom=proto.key, choices=SEVERITY_CHOICES)
+            score = data["said"]              # 「是」，或沒有正面回答：照原本說的算，寧可多通知一次
+        elif words and score is not None and score >= ESAS_SEVERE and "said" not in data:
+            # 只憑「很」「受不了」就判嚴重容易誤會，先確認一次；自己給數字的不用確認
+            data["said"] = score
+            db.set_assessment_state(patient_code, proto.key, "confirm_severe", data)
+            return AssessmentResult(reply=CONFIRM_ASK, symptom=proto.key, choices=CONFIRM_CHOICES)
         if score is None:
+            if off_topic or data.get("retried"):
+                end(patient_code, state, "unclear")
+                return AssessmentResult(reply="", done=True, passed=True, symptom=proto.key)
+            data["retried"] = True
+            data["question"] = "。".join(filter(None, (data.get("question"), message)))   # 追問中又問的問題也要回答
+            db.set_assessment_state(patient_code, proto.key, "ask_severity", data)
             return AssessmentResult(
-                reply="方便用 0 到 10 的數字告訴我嗎？（0＝完全不會，10＝最嚴重）",
+                reply=ASK_NUMBER,
                 symptom=proto.key, choices=SEVERITY_CHOICES)
         data["score"] = score
-        # 有特有欄位 → 續問；否則完成
-        if proto.field_key:
+        # 有特有欄位 → 續問；否則完成。病患已經在說別的事（找研究人員、謝謝）就不續問
+        if proto.field_key and not off_topic:
             db.set_assessment_state(patient_code, proto.key, "ask_field", data)
             return AssessmentResult(reply=proto.field_question, symptom=proto.key,
                                     choices=field_choices(proto))
@@ -237,6 +334,8 @@ def advance(patient_code: str, state: dict, message: str, dept: str | None = Non
         cnt = _extract_count(message, units)
         if cnt is not None:
             data[proto.field_key] = cnt
+        elif not off_topic:
+            data["question"] = "。".join(filter(None, (data.get("question"), message)))
         # 欄位可有可無，抓不到就略過，不卡病患
         return _complete(patient_code, proto, data)
 
@@ -257,7 +356,7 @@ def is_high_count(state: dict, message: str, dept: str | None = None) -> bool:
 
 def _complete(patient_code: str, proto: Protocol, data: dict) -> AssessmentResult:
     score = data.get("score")
-    extra = {k: v for k, v in data.items() if k != "score"}
+    extra = {proto.field_key: data[proto.field_key]} if proto.field_key in data else {}
 
     # 落庫
     db.add_symptom_score(patient_code, proto.key, score, extra, source="patient_initiated")
@@ -284,7 +383,7 @@ def _complete(patient_code: str, proto: Protocol, data: dict) -> AssessmentResul
 
     # 未達門檻 → 交回 main.py 走 RAG 衛教
     return AssessmentResult(reply="", done=True, educate=True, symptom=proto.key,
-                            doc_code=proto.doc_code, score=score, extra=extra)
+                            doc_code=proto.doc_code, score=score, extra=extra, question=data.get("question", ""))
 
 
 def _fmt_field(proto: Protocol, extra: dict) -> str:

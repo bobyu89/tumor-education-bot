@@ -16,12 +16,15 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 import zipfile
 from datetime import datetime, timezone
 
 import assessment
+import fixed_reply
 import pii
 import service_hours
+import staff_chat
 import study
 import workbench
 from config import settings
@@ -85,11 +88,18 @@ CONTACT_WAY = {"reached": "call_reached", "no_answer": "call_no_answer",
 
 
 def _contacts(conn) -> dict[str, list[dict]]:
-    """{病患代號: [聯絡紀錄（訊息與電話），依時間]}。"""
-    rows = [{**dict(r), "message": True, "way": r["via"] if r["via"] == "line" or not r["error"] else "line_failed"} for r in conn.execute(
-        "SELECT patient_code, alert_id, account, ts, via, error FROM staff_messages")]
-    rows += [{**dict(r), "message": False, "way": CONTACT_WAY.get(r["result"], r["result"])} for r in conn.execute(
+    """{病患代號: [聯絡紀錄（訊息與電話），依時間]}。reached_at：病患最早什麼時候看得到，None＝沒有送到。
+    為綁錯的人所做的聯絡不算（那些警示不在分析裡）。"""
+    wrong = {i for pid, p in study.wrong_periods(conn).items() for i in study.wrong_alerts(conn, pid, p)}
+    rows = [{**dict(r), "message": True, "way": r["via"] if r["via"] == "line" or not r["error"] else "line_failed",
+             "reached_at": r["ts"] if r["via"] == "line" else r["read_at"]} for r in conn.execute(
+        "SELECT s.patient_code, s.alert_id, s.account, s.ts, s.via, s.error, s.read_at, a.level "
+        "FROM staff_messages s LEFT JOIN alerts a ON a.id = s.alert_id")]
+    rows += [{**dict(r), "message": False, "way": CONTACT_WAY.get(r["result"], r["result"]), "reached_at": r["ts"], "level": None} for r in conn.execute(
         "SELECT patient_code, alert_id, account, ts, result FROM contact_log")]
+    periods = study.wrong_periods(conn)      # 那段時間用 LINE 傳出去的，是別人看到的
+    rows = [r for r in rows if r["alert_id"] not in wrong
+            and not (r["way"] == "line" and study.within(periods.get(r["patient_code"], []), r["ts"]))]
     out: dict[str, list] = {}
     for r in sorted(rows, key=lambda r: r["ts"]):
         out.setdefault(r["patient_code"], []).append(r)
@@ -97,13 +107,14 @@ def _contacts(conn) -> dict[str, list[dict]]:
 
 
 def _after_alert(contacts: dict, a: dict) -> list[dict]:
-    """這筆警示之後的聯絡。同一位病患同時有好幾筆警示時，聯絡一次就算；結案後為別的事聯絡的不算。"""
-    return [c for c in contacts.get(a["patient_code"], []) if c["ts"] >= a["ts"]
-            and (c["alert_id"] == a["id"] or c["ts"] <= (a["ack_at"] or c["ts"]))]
+    """這筆警示之後的聯絡。同一位病患同時有好幾筆警示時，聯絡一次就算；結案後為別的事聯絡、
+    以及回答別的問題（沒答到、更正）的不算，和工作台的「逾時」同一個規則（staff_chat.annotate）。"""
+    return [c for c in contacts.get(a["patient_code"], []) if c["ts"] >= a["ts"] and (
+        c["alert_id"] == a["id"] or c["ts"] <= (a["ack_at"] or c["ts"]) and c["level"] not in staff_chat.ONE_WAY)]
 
 
 def first_contact_summary() -> dict:
-    """緊急警示在時限內（只算服務時段）有人傳訊息或打電話的有幾筆；LINE 沒送到的不算。還在時限內、尚未聯絡的列在 waiting，不算進分母。"""
+    """緊急警示在時限內（只算服務時段）有人傳訊息或打電話的有幾筆；病患看不到的不算（LINE 沒送到、網頁沒打開）。還在時限內、尚未聯絡的列在 waiting，不算進分母。"""
     keep, off, now = study.filter_data(), service_hours.holidays(), datetime.now(timezone.utc)
     limit, out = settings.ALERT_SLA_HIGH_MIN, {"limit_min": settings.ALERT_SLA_HIGH_MIN, "in_time": 0, "total": 0, "waiting": 0}
     with get_conn() as conn:
@@ -112,8 +123,8 @@ def first_contact_summary() -> dict:
     for a in alerts:
         if not keep(a["patient_code"], a["ts"]):
             continue
-        first = next((c for c in _after_alert(contacts, a) if c["way"] != "line_failed"), None)
-        used = service_hours.minutes_between(_dt(a["ts"]), _dt(first["ts"]) if first else now, off)
+        first = min((c["reached_at"] for c in _after_alert(contacts, a) if c["reached_at"]), default=None)
+        used = service_hours.minutes_between(_dt(a["ts"]), _dt(first) if first else now, off)
         if not first and not a["ack_at"] and used <= limit:
             out["waiting"] += 1
             continue
@@ -163,10 +174,10 @@ EXPORTS: dict[str, tuple[str, list[tuple[str, str]]]] = {
         ("id", "訊息編號"), ("reply_to", "這則系統回覆在回答哪一則病患訊息；病患的訊息為空白"), _CODE,
         ("role", "patient 病患、bot 系統"), ("channel", "病患從哪裡傳來：line、web；空白＝舊資料未記錄，或系統的回覆"),
         ("redflag_level", "病患訊息的篩檢結果：high 緊急、medium 不舒服、none 沒有"),
-        ("answer_quality", "系統回覆的類型：grounded 有寫依據、uncited 沒寫依據、citation_mismatch 依據對不上、deflected_* 沒答到、"
+        ("answer_quality", "系統回覆的類型：grounded 有寫依據、uncited 沒寫依據、citation_mismatch 依據對不上、deflected_no_source 找不到相關單張、deflected_unanswerable 單張沒有答案、llm_refusal AI 拒絕回答（以上都算沒答到）、"
                            "deflected_off_source AI 自行請病患問醫護、redflag_shortcut 規則判為緊急、llm_emergency AI 判為緊急、"
                            "safety_escalation AI 提到 119 但沒判為緊急、assessment 詢問症狀、assessment_escalated 症狀達門檻、"
-                           "staff_reply_ack 病患在回覆研究人員、llm_error 系統錯誤、llm_refusal AI 拒答"),
+                           "staff_reply_ack 病患在回覆研究人員、fixed_reply 問候、使用說明、想找研究人員或想退出的固定回覆（不經 AI）、llm_error 系統錯誤、llm_refusal AI 拒答"),
         ("model_id", "AI 模型"), ("provider", "AI 服務商"), ("config_id", "當時的系統版本，對應 config_versions 的 id"),
         ("delivery_error", "回覆沒有送到 LINE 的原因；空白＝沒有錯誤"), ("rag_doc_versions", "依據的單張與版本（JSON）"),
         ("prompt_tokens", "AI 讀入的字元單位數"), ("completion_tokens", "AI 產生的字元單位數"),
@@ -175,8 +186,8 @@ EXPORTS: dict[str, tuple[str, list[tuple[str, str]]]] = {
         ("ts", "時間"), ("content", f"內容；病患的訊息{_MASKED}")]),
     "alerts": ("系統提醒研究人員的事，一列一筆", [
         ("id", "警示編號，和通知上的編號相同"), _MSG, _CODE,
-        ("level", "high 緊急、medium 不舒服、info 沒答到、review 研究人員標記要更正"), ("category", "緊急的類別，例如 fever 發燒、self_harm 自傷"),
-        ("source", "由誰判斷：rule 固定規則、ai AI 判斷、assessment 症狀評估、unanswered 沒答到、staff 研究人員標記"),
+        ("level", "high 緊急、medium 不舒服、info 沒答到，或病患想找研究人員、想退出、review 研究人員標記要更正"), ("category", "緊急的類別，例如 fever 發燒、self_harm 自傷"),
+        ("source", "由誰判斷：rule 固定規則、ai AI 判斷、assessment 症狀評估、unanswered 沒答到、patient_request 病患想找研究人員或想退出、staff 研究人員標記"),
         ("trigger", f"觸發的內容；{_MASKED}"), ("ts", "發生時間"),
         ("in_service_hours", "發生時是否在服務時段（週一至週五 08:00–17:00，假日除外）：1 是、0 否"),
         ("notified_channels", "通知送達的管道：websocket 開著的網頁、line、email；空白＝都沒有送達"),
@@ -185,7 +196,7 @@ EXPORTS: dict[str, tuple[str, list[tuple[str, str]]]] = {
         ("first_contact_way", "line 訊息已交給 LINE、web 病患登入網頁才看得到、line_failed LINE 沒有送到、call_reached 電話接通、"
                               "call_no_answer 電話沒接、call_emergency_contact_* 打給緊急聯絡人"),
         ("first_contact_by", _STAFF), ("first_contact_service_min", "從警示到第一次聯絡，經過幾分鐘（只算服務時段）"),
-        ("first_reply_at", "研究人員傳訊息後，病患第一次回話的時間（結案前）"),
+        ("first_reply_at", "病患看得到研究人員的訊息以後，第一次回話的時間（結案前）"),
         ("second_notice_at", "沒有人處理，再通知一次的時間"), ("call_reminded_at", "提醒改打電話的時間"),
         ("closed_at", "結案時間；空白＝還沒結案"), ("closed_by", _STAFF), ("outcome", "處理結果"), ("reopen_count", "結案後又重新打開幾次")]),
     "staff_messages": ("研究人員傳給病患的訊息", [
@@ -196,7 +207,7 @@ EXPORTS: dict[str, tuple[str, list[tuple[str, str]]]] = {
         ("id", "編號"), ("alert_id", "為了哪一筆警示，對應 alerts 的 id"), _CODE, ("staff", _STAFF),
         ("result", "reached 接通、no_answer 沒接、emergency_reached 緊急聯絡人接通、emergency_no_answer 緊急聯絡人沒接"), ("ts", "時間")]),
     "reviews": ("研究人員核對系統回覆的結果；同一則有好幾筆時，以最後一筆為準", [
-        ("id", "編號"), _MSG, _CODE, ("verdict", "ok 正確、issue 有錯"), ("spot_check", "是否為每週抽查抽中的：1 是、0 否"),
+        ("id", "編號"), _MSG, _CODE, ("verdict", "ok 正確、issue 有錯；病患沒有收到回覆時不是核對對錯：no_contact_needed 判斷不用聯絡、contact 要聯絡"), ("spot_check", "是否為每週抽查抽中的：1 是、0 否"),
         ("staff", _STAFF), ("note", f"哪裡有錯；{_MASKED}"), ("ts", "核對時間")]),
     "symptom_scores": ("症狀評估的分數", [
         _CODE, ("esas_symptom", "症狀代碼，例如 diarrhea 腹瀉"), ("score", "嚴重度 0–10"), ("extra", "次數或天數（JSON）"), ("ts", "時間"), ("source", "patient_initiated 病患主動提到")]),
@@ -212,12 +223,16 @@ _SQL = {
                     "FROM patients ORDER BY pseudonym",
     "messages": "SELECT m.*, m.ts AS keep_ts, s.week AS spot_week FROM messages m LEFT JOIN spot_checks s "
                 "ON s.message_id = CASE m.role WHEN 'patient' THEN m.id ELSE m.reply_to END ORDER BY m.id",
-    "alerts": "SELECT a.*, a.ts AS keep_ts, a.source_message_id AS message_id, a.ack_at AS closed_at, m.redflag_level, "
+    "alerts": "SELECT a.*, COALESCE(m.ts, a.ts) AS keep_ts, a.source_message_id AS message_id, a.ack_at AS closed_at, m.redflag_level, "
               "(SELECT answer_quality FROM messages b WHERE b.reply_to = a.source_message_id ORDER BY b.id LIMIT 1) AS quality "
               "FROM alerts a LEFT JOIN messages m ON m.id = a.source_message_id ORDER BY a.id",
-    "staff_messages": "SELECT s.*, COALESCE(a.ts, s.ts) AS keep_ts FROM staff_messages s LEFT JOIN alerts a ON a.id = s.alert_id ORDER BY s.id",
-    "calls": "SELECT c.*, COALESCE(a.ts, c.ts) AS keep_ts FROM contact_log c LEFT JOIN alerts a ON a.id = c.alert_id ORDER BY c.id",
-    "reviews": "SELECT r.*, COALESCE(m.ts, r.ts) AS keep_ts, EXISTS (SELECT 1 FROM spot_checks s WHERE s.message_id = r.message_id) AS spot_check "
+    "staff_messages": "SELECT s.*, COALESCE(m.ts, a.ts, s.ts) AS keep_ts FROM staff_messages s LEFT JOIN alerts a ON a.id = s.alert_id "
+                      "LEFT JOIN messages m ON m.id = a.source_message_id ORDER BY s.id",
+    "calls": "SELECT c.*, COALESCE(m.ts, a.ts, c.ts) AS keep_ts FROM contact_log c LEFT JOIN alerts a ON a.id = c.alert_id "
+             "LEFT JOIN messages m ON m.id = a.source_message_id ORDER BY c.id",
+    "reviews": "SELECT r.id, r.message_id, r.patient_code, r.note, r.account, r.ts, COALESCE(m.ts, r.ts) AS keep_ts, "
+               "CASE WHEN EXISTS (SELECT 1 FROM messages b WHERE b.reply_to = r.message_id AND b.role='bot' AND b.delivery_error IS NULL AND b.ts <= r.ts) "
+               "THEN r.verdict WHEN r.verdict='ok' THEN 'no_contact_needed' ELSE 'contact' END AS verdict, EXISTS (SELECT 1 FROM spot_checks s WHERE s.message_id = r.message_id) AS spot_check "
                "FROM reply_reviews r LEFT JOIN messages m ON m.id = r.message_id ORDER BY r.id",
     "symptom_scores": "SELECT *, ts AS keep_ts FROM symptom_scores ORDER BY id",
     "config_versions": "SELECT *, ts AS keep_ts FROM config_versions ORDER BY id",
@@ -263,9 +278,11 @@ def _fill(table: str, rows: list[dict], conn, keep) -> None:
             reopened[n] = reopened.get(n, 0) + 1
         for r in rows:
             after = _after_alert(contacts, r)
-            first, sent = next(iter(after), None), next((c for c in after if c["message"]), None)
-            reply = sent and conn.execute("SELECT MIN(ts) AS ts FROM messages WHERE patient_code=? AND role='patient' AND ts>? AND ts<=?",
-                                          (r["patient_code"], sent["ts"], r["ack_at"] or "9")).fetchone()["ts"]
+            first = next(iter(after), None)
+            sent = min((c["reached_at"] for c in after if c["message"] and c["reached_at"]), default=None)      # 病患看得到訊息以後才算回話
+            reply = sent and next((m["ts"] for m in conn.execute(
+                "SELECT ts FROM messages WHERE patient_code=? AND role='patient' AND ts>? AND ts<=? ORDER BY ts",
+                (r["patient_code"], sent, r["ack_at"] or "9")) if keep(r["patient_code"], m["ts"])), None)
             channels = json.loads(r["notified_channels"] or "[]")
             r.update(source=_source(r), in_service_hours=int(service_hours.in_service(_dt(r["ts"]), off)),
                      notified_channels=";".join(channels), first_reply_at=reply or None, closed_by=r["ack_by"],
@@ -280,8 +297,13 @@ def _fill(table: str, rows: list[dict], conn, keep) -> None:
 
 
 def _source(a: dict) -> str:
-    return {"info": "unanswered", "review": "staff"}.get(a["level"]) or {
-        "llm_emergency": "ai", "assessment_escalated": "assessment"}.get(a["quality"], "rule")
+    """由警示自己的內容判斷：同一則訊息可能同時有規則與 AI 各開一筆，不能只看回覆的類型。"""
+    trigger = a["trigger"] or ""
+    if a["level"] == "info":
+        return "patient_request" if trigger in fixed_reply.TRIGGERS.values() else "unanswered"
+    if a["level"] == "review":
+        return "staff"
+    return "ai" if trigger.startswith("模型判斷急症：") else "assessment" if re.search(r" \d+/10$", trigger) else "rule"
 
 
 def _table(table: str, conn) -> tuple[list[str], list[list], int]:

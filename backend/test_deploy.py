@@ -96,6 +96,11 @@ check("還沒有資料庫：結束代碼 3、不留檔案、不記成功時間",
 con = sqlite3.connect(DATA / "tumor_bot.sqlite3")
 con.execute("CREATE TABLE t (x)"); con.execute("INSERT INTO t VALUES ('資料')"); con.commit(); con.close()
 r, log = run(BACKUP)
+(DATA / "leaflets" / "hemato-oncology").mkdir(parents=True)
+for i in range(40):        # 上架過的單張排在資料庫後面，讀取檔案清單時不可以提早中斷
+    (DATA / "leaflets" / "hemato-oncology" / f"ONC-{i}.md").write_text("單張" * 2000, encoding="utf-8")
+LAST.unlink(missing_ok=True); [p.unlink() for p in (T / "backups").glob("*")]
+r, log = run(BACKUP)
 check("備份成功，只留一個加密檔", r.returncode == 0 and len(files()) == 1 and files()[0].endswith(".tar.gz.enc"), r.stdout + r.stderr)
 at = datetime.fromisoformat(LAST.read_text().strip())
 check("last_backup 是含時區的 ISO 時間", abs((datetime.now(timezone.utc) - at).total_seconds()) < 60)

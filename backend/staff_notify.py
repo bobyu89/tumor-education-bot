@@ -285,21 +285,35 @@ async def notify_text(alert_id: int, patient_code: str, title: str, body: str) -
         db.log_event("alert_notify_failed", patient_code, {"alert_id": alert_id, "errors": ["系統錯誤"]})
 
 
+async def notify_system(subject: str, text: str) -> None:
+    """與任何一筆警示無關的系統通知（例如 AI 中斷）。不可含病患代號或內容。"""
+    try:
+        if _active():
+            body = f"【{subject}】\n{text}" + (f"\n{settings.SITE_URL}" if settings.SITE_URL else "")
+            _log_results(await _deliver_all(body), None)
+    except Exception:
+        logging.exception("[notify] 系統通知失敗：%s", subject)
+        db.log_event("alert_notify_failed", None, {"alert_id": None, "errors": ["系統錯誤"]})
+
+
 # ── 定時檢查（staff_chat.remind_loop 呼叫）────────────────────────
-# 警示之後，還沒有人傳過訊息或打過電話給這位病患
-_UNTOUCHED = """level='high' AND ack_at IS NULL
-  AND NOT EXISTS (SELECT 1 FROM staff_messages s WHERE s.patient_code=alerts.patient_code AND s.ts>alerts.ts)
-  AND NOT EXISTS (SELECT 1 FROM contact_log c WHERE c.patient_code=alerts.patient_code AND c.ts>alerts.ts)"""
+def _untouched(where: str = "1", args: tuple = ()) -> list[dict]:
+    """還沒有人處理的緊急警示：沒有人為它傳過訊息，也沒有打電話或用別筆警示聯絡過這位病患（staff_chat.annotate）。"""
+    import staff_chat                                  # 延遲載入：staff_chat → 本模組
+    with db.get_conn() as conn:
+        items = [dict(r) for r in conn.execute(
+            "SELECT id, patient_code, level, category, ts, ack_at, source_message_id, second_notice_at FROM alerts "
+            f"WHERE level='high' AND ack_at IS NULL AND {where} ORDER BY id", args)]
+    staff_chat.annotate(items)
+    return [a for a in items if not a["touched"]]
 
 
 async def resend_missed(now: datetime | None = None) -> int:
     """伺服器重啟時正在排隊的通知會遺失：24 小時內的緊急警示若查不到任何傳送結果，補送一次。"""
     since = ((now or datetime.now(timezone.utc)).astimezone(timezone.utc) - timedelta(hours=24)).isoformat()
-    with db.get_conn() as conn:
-        lost = conn.execute(f"""SELECT id, patient_code FROM alerts WHERE {_UNTOUCHED} AND ts>=? AND id NOT IN (
+    lost = _untouched("""ts>=? AND id NOT IN (
               SELECT json_extract(payload, '$.alert_id') FROM events WHERE ts>=? AND event_type IN
-              ('alert_notified','alert_notify_failed','alert_notify_skipped') AND json_extract(payload, '$.alert_id') IS NOT NULL)
-            ORDER BY id""", (since, since)).fetchall()
+              ('alert_notified','alert_notify_failed','alert_notify_skipped') AND json_extract(payload, '$.alert_id') IS NOT NULL)""", (since, since))
     for a in lost:
         await notify_high(a["id"], a["patient_code"])
     return len(lost)
@@ -311,10 +325,9 @@ async def second_notice(now: datetime | None = None) -> int:
     off = service_hours.holidays()
     if not service_hours.in_service(now, off):
         return 0
+    due = [a for a in _untouched("second_notice_at IS NULL")
+           if service_hours.minutes_between(datetime.fromisoformat(a["ts"]), now, off) >= settings.ALERT_SECOND_NOTICE_MIN]
     with db.get_conn() as conn:
-        due = [a for a in conn.execute(f"SELECT id, patient_code, ts FROM alerts WHERE {_UNTOUCHED} "
-                                       "AND second_notice_at IS NULL ORDER BY id").fetchall()
-               if service_hours.minutes_between(datetime.fromisoformat(a["ts"]), now, off) >= settings.ALERT_SECOND_NOTICE_MIN]
         conn.executemany("UPDATE alerts SET second_notice_at=? WHERE id=?", [(now.astimezone(timezone.utc).isoformat(), a["id"]) for a in due])
     first = {a["patient_code"]: a["id"] for a in reversed(due)}
     for pid, alert_id in first.items():
@@ -349,7 +362,7 @@ def _log_results(results: list[dict], alert_id: int | None, patient_code: str | 
     if ok:
         db.log_event("alert_notified", patient_code, {"alert_id": alert_id, "contact_ids": ok}, actor=actor)
     if bad:      # 後寫：部分失敗時，畫面以失敗為準提醒管理者檢查
-        logging.error("[notify] 警示 %s 有 %d 位對象傳送失敗", alert_id, len(bad))
+        logging.error("[notify] %s 有 %d 位對象傳送失敗", f"警示 {alert_id}" if alert_id else "系統通知", len(bad))
         db.log_event("alert_notify_failed", patient_code, {"alert_id": alert_id, "errors": bad}, actor=actor)
 
 

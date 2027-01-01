@@ -181,10 +181,11 @@ def export_redflag() -> dict:
 
 
 def export_assessment_cues() -> dict:
-    """症狀評估的「資訊型提問」判斷線索，單一來源：backend/assessment.py。"""
+    """症狀評估的「資訊型提問」線索與「程度詞 → 分數」對照，單一來源：backend/assessment.py。"""
     _backend()
     import assessment
-    return {"info": assessment.INFO_CUES, "present": assessment.PRESENT_CUES}
+    return {"info": assessment.INFO_CUES, "present": assessment.PRESENT_CUES,
+            "degree": assessment.DEGREE, "clause": assessment._CLAUSE.pattern}
 
 
 def export_protocols() -> list[dict]:

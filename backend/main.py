@@ -18,6 +18,7 @@ import logging
 import secrets
 
 import activity
+import ai_status
 import auth
 import binding
 import config_version
@@ -326,7 +327,7 @@ async def staff_home(user: dict = Depends(staff_user)):
     """工作台首頁：現在要處理什麼、最近的訊息、近 7 天的圖。"""
     if workbench.should_audit(user["account"], "home"):
         _audit(user, "view_replies", None, view="home")
-    return await asyncio.to_thread(workbench.home) | {"notify": staff_notify.status(),
+    return await asyncio.to_thread(workbench.home) | {"notify": staff_notify.status(), "ai": ai_status.status(),
                                                       "config_changes": config_version.status()["changes"]}
 
 
@@ -340,7 +341,7 @@ async def list_replies(view: str = Query(default="todo", pattern=f"^({'|'.join(w
         check_patient_code(patient)
     if workbench.should_audit(user["account"], view, patient, q, before):
         _audit(user, "view_replies", patient, view=view, q=q, before=before)
-    return {**workbench.listing(view, patient, q, before, limit), "notify": staff_notify.status()}
+    return {**workbench.listing(view, patient, q, before, limit), "notify": staff_notify.status(), "ai": ai_status.status()}
 
 
 @app.get("/replies/{message_id}")
@@ -476,10 +477,13 @@ async def admin_end_participation(patient_code: str, req: ParticipationEnd, user
     goodbye：sent 已傳｜failed 沒送到｜none 沒有綁定 LINE。"""
     check_patient_code(patient_code)
     contact = departments.get(_dept_of(patient_code)).emergency_contact or settings.EMERGENCY_CONTACT
+    blocked = binding.is_blocked(binding.line_for_patient(patient_code) or "")      # 解除綁定以後就查不到了
     line_user = _patient_call(binding.end_participation, patient_code, req.status, req.ended_on, req.exclude_data,
                               user["account"], req.confirm_urgent)
     sent = "none"
-    if line_user:
+    if line_user and blocked:
+        sent = "failed"            # LINE 對封鎖的帳號仍回成功，傳了病人也收不到
+    elif line_user:
         try:       # 不等太久：重試也送不到時，畫面會請研究人員改用電話告知
             error = await asyncio.wait_for(staff_notify.deliver_line(line_user, {"type": "text", "text": goodbye(contact)}), 15)
         except asyncio.TimeoutError:
@@ -499,7 +503,7 @@ async def admin_undo_end(patient_code: str, user: dict = Depends(admin_user)):
 
 
 # ── 管理者：研究人員帳號 ──────────────────────────────────────────
-async def _staff_call(fn, *args, close: str | None = None):
+async def _account_call(fn, *args, close: str | None = None):
     """close：帳號狀態改變後，立刻關掉這個人開著的即時連線（登入本身由 token_version 擋下）。"""
     try:
         out = fn(*args)
@@ -520,27 +524,27 @@ async def admin_list_users(user: dict = Depends(admin_user)):
 @app.post("/admin/users", status_code=201)
 async def admin_create_user(req: StaffCreate, user: dict = Depends(admin_user)):
     """回傳的一次性密碼只出現這一次；本人第一次登入就要換掉。"""
-    return await _staff_call(auth.create_staff, req.account, req.role, user["account"])
+    return await _account_call(auth.create_staff, req.account, req.role, user["account"])
 
 
 @app.post("/admin/users/{account}/reset")
 async def admin_reset_user(account: str, user: dict = Depends(admin_user)):
-    return await _staff_call(auth.reset_password, account, user["account"], close=account)
+    return await _account_call(auth.reset_password, account, user["account"], close=account)
 
 
 @app.post("/admin/users/{account}/disable")
 async def admin_disable_user(account: str, user: dict = Depends(admin_user)):
-    return await _staff_call(auth.set_disabled, account, True, user["account"], close=account)
+    return await _account_call(auth.set_disabled, account, True, user["account"], close=account)
 
 
 @app.post("/admin/users/{account}/enable")
 async def admin_enable_user(account: str, user: dict = Depends(admin_user)):
-    return await _staff_call(auth.set_disabled, account, False, user["account"])
+    return await _account_call(auth.set_disabled, account, False, user["account"])
 
 
 @app.post("/admin/users/{account}/role")
 async def admin_change_role(account: str, req: RoleChange, user: dict = Depends(admin_user)):
-    return await _staff_call(auth.set_role, account, req.role, user["account"], close=account)
+    return await _account_call(auth.set_role, account, req.role, user["account"], close=account)
 
 
 # ── 管理者：收案前檢查與版本紀錄 ──────────────────────────────────
@@ -760,7 +764,7 @@ async def nurse_websocket(websocket: WebSocket, ticket: str = Query(default=""))
     if staff is None:
         await websocket.close(code=1008)
         return
-    await manager.connect(websocket, staff["account"])
+    await manager.connect(websocket, staff)
     try:
         while True:
             await websocket.receive_text()

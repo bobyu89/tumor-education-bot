@@ -239,6 +239,15 @@ with TestClient(main.app) as c:
     check("已處理後離開清單", not wb.get(good)["todo"] and wb.get(good)["kind"] == "review")
     check("不會送出緊急通知", not rows("SELECT 1 FROM events WHERE event_type LIKE 'alert_notif%' AND payload LIKE ?", f'%"alert_id": {aid}%'))
 
+    both = turn("P004", "我頭暈，白血球低下可以運動嗎", "可以做溫和的活動", "grounded")
+    care = db.add_alert("P004", "頭暈", "medium", both)
+    r = c.post(f"/replies/{both}/review", headers=staff, json={"verdict": "issue", "note": "沒提到要先休息"}).json()
+    check("同一則也有不舒服：更正另開一筆，不會併進關心的訊息", sorted(x["level"] for x in r["alerts"] if not x["ack_at"]) == ["medium", "review"])
+    c.post(f"/alerts/{care}/message", headers=staff, json={"text": "現在好一點了嗎"})
+    check("關心的訊息傳了，更正還在", wb.get(both)["todo"] and not wb._waiting(wb.get(both)))
+    for x in r["alerts"]:
+        c.post(f"/alerts/{x['id']}/ack", headers=staff)
+
     print("[5] 篩選與分頁")
     check("搜尋提問與回答", [i["id"] for i in get(view="all", q="木瓜")["items"]] == [bad])
     check("搜尋字元照字面比對", not get(view="all", q="%")["items"])
@@ -283,6 +292,26 @@ with TestClient(main.app) as c:
     check("核對留有稽核紀錄", rows("SELECT 1 FROM events WHERE event_type='reply_reviewed' AND actor='R001'"))
     check("回傳內容不含真名", "測試病患" not in c.get("/replies?view=all", headers=staff).text)
 
+    print("[6b] LINE 沒送到、固定回覆")
+    lost = turn("P003", "可以游泳嗎", "先不要（ONC-25）", "grounded", 30)
+    with db.get_conn() as conn:
+        conn.execute("UPDATE messages SET delivery_error='LINE 沒有回應' WHERE reply_to=?", (lost,))
+    i = next(x for x in get(view="check")["items"] if x["id"] == lost)
+    check("回答正常但沒送到 → 列入要檢查，寫出原因", i["kind"] == "undelivered" and i["delivery_error"] == "LINE 沒有回應")
+    i = c.post(f"/replies/{lost}/review", json={"verdict": "issue"}, headers=staff).json()
+    check("要聯絡病人 → 開一筆待處理，原因寫明", i["kind"] == "review" and i["alerts"][0]["trigger"] == "LINE 沒有送到病人，要聯絡病患")
+    check("對話紀錄標示沒送到", any(m.get("delivery_error") for m in c.get("/history/P003", headers=staff).json()["messages"]))
+    lost = turn("P003", "我喘不過氣", "請撥打 119", "redflag_shortcut")
+    a = db.add_alert("P003", "喘不過氣", "high", lost)
+    with db.get_conn() as conn:
+        conn.execute("UPDATE messages SET delivery_error='LINE 沒有回應' WHERE reply_to=?", (lost,))
+    before = wb.get(lost)
+    c.post(f"/alerts/{a}/ack", json=GOT, headers=staff)
+    check("緊急回覆沒送到：那一筆結案後，不會再以「沒送到」出現一次", before["kind"] == "high" and not wb.get(lost)["todo"])
+    hi = turn("P003", "謝謝", "不客氣", "fixed_reply")
+    i = wb.get(hi)
+    check("固定回覆不用處理", i["kind"] == "fixed" and not i["todo"])
+
     print("[7] 單張全文")
     t = c.get("/admin/leaflets/hemato-oncology/ONC-17/text", headers=admin)
     check("管理者看得到 AI 讀到的內容", t.status_code == 200 and "漱口" in t.json()["text"])
@@ -299,11 +328,15 @@ with TestClient(main.app) as c:
     too_old = turn("P002", "八天前", "漱口（ONC-17）", "grounded", minutes=8 * 24 * 60)
     checked = turn("P002", "已經核對過", "漱口（ONC-17）", "grounded")
     wb.review(checked, "ok", "", "R001")
+    lost = turn("P002", "沒送到的回答", "漱口（ONC-17）", "grounded")
+    with db.get_conn() as conn:
+        conn.execute("UPDATE messages SET delivery_error='LINE 停機' WHERE reply_to=?", (lost,))
+    todo["todo"] += 1; todo["check"] += 1
     other = turn("P002", "不是有依據的", "可以", "uncited")
     spot = c.get("/home", headers=staff).json()["spot"]
     drawn = {r["message_id"] for r in rows("SELECT message_id FROM spot_checks")}
     check("打開首頁就抽 10 則", spot["total"] == len(drawn) == 10 and spot["done"] == 0 and spot["on"])
-    check("不抽測試帳號、太舊、核對過、沒寫依據的", not drawn & {test_account, too_old, checked, other})
+    check("不抽測試帳號、太舊、核對過、沒寫依據、沒送到的", not drawn & {test_account, too_old, checked, lost, other})
     check("整週同一批，不重抽", c.get("/home", headers=staff).json()["spot"]["total"] == 10
           and {r["message_id"] for r in rows("SELECT message_id FROM spot_checks")} == drawn)
     d = get(view="spot")
@@ -323,7 +356,7 @@ with TestClient(main.app) as c:
     with db.get_conn() as conn:
         conn.execute("UPDATE spot_checks SET week = date(week, '-7 days')")
     again = {i["id"] for i in get(view="spot")["items"]}
-    check("換週後抽新的，以前抽過的不再抽", not again & drawn and set(pool) - drawn <= again and not again & {test_account, too_old, checked, other})
+    check("換週後抽新的，以前抽過的不再抽", not again & drawn and set(pool) - drawn <= again and not again & {test_account, too_old, checked, lost, other})
     check("不夠 10 則就全部", get(view="spot")["spot"]["total"] == len(again) < 10)
     with db.get_conn() as conn:
         conn.execute("DELETE FROM spot_checks WHERE week = (SELECT MAX(week) FROM spot_checks)")
@@ -376,6 +409,7 @@ with TestClient(main.app) as c:
     by = {i["id"]: i for i in get(view="check")["items"]}
     check("標示逾時", by[late]["check_overdue"] and not by[fresh]["check_overdue"])
     fri = datetime(2027, 1, 8, 16, 50, tzinfo=wb.TW)
+    restore()                                          # 這一段要用真正的服務時段
     real = wb.datetime
     class Clock(real):
         at = fri
@@ -388,7 +422,16 @@ with TestClient(main.app) as c:
         holiday = wb._over_a_workday(fri.isoformat(), {"2027-01-11"})
     finally:
         wb.datetime = real
+        testutil.service_all_day()
     check("週末與假日不算時間", (weekend, monday, holiday) == (False, True, False))
+
+    print("[10b] 已結束參加的病人")
+    db.add_alert("P003", "沒有答案", "info", turn("P003", "可以吃生魚片嗎", "（固定轉介）", "deflected_no_source"))
+    check("參加中", not [i for i in get(patient="P003", view="all")["items"] if i["ended"]])
+    with db.get_conn() as conn:
+        conn.execute("UPDATE patients SET status='completed' WHERE pseudonym='P003'")
+    db.add_alert("P003", "研究人員登錄", "medium", None)
+    check("結束後每一筆都標出來，沒有原始訊息的也是", all(i["ended"] for i in get(patient="P003")["items"]) and any(i["id"] is None for i in get(patient="P003")["items"]))
 
 print("[11] 舊資料庫升級")
 db.DB_PATH = Path(tempfile.gettempdir()) / "tumor_bot_workbench_old.sqlite3"

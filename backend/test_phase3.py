@@ -160,6 +160,42 @@ check("綁錯人期間與不同意使用的資料不匯出，並回報筆數", "
 check("統計也排除同樣的資料", stats.cohort_overview()["excluded"]["messages"] == 2)
 check("不同意使用的人不在研究對象名單", "P004" not in {r["patient_code"] for r in table("participants")})
 
+# 綁錯人期間的訊息，晚一點才建立的警示與聯絡也不納入
+late = db.add_alert("P003", "腹瀉 8/10", "medium", wrong); put("UPDATE alerts SET ts='2027-01-02T01:00:00+00:00' WHERE id=?", late)
+put("INSERT INTO staff_messages(patient_code,alert_id,account,content,ts,via) VALUES ('P003',?,'R001','x','2027-01-02T02:00:00+00:00','line')", late)
+put("INSERT INTO contact_log(alert_id,patient_code,account,ts,result) VALUES (?,'P003','R001','2027-01-02T02:00:00+00:00','reached')", late)
+check("綁錯的人引起的警示、訊息、電話都不匯出", not any(r["patient_code"] == "P003" for t in ("alerts", "staff_messages", "calls") for r in table(t)))
+
+# 網頁訊息病患沒打開：不算在時限內聯絡到
+before = stats.first_contact_summary()
+w1, _ = alert("2027-01-05T01:00:00+00:00"); msg(w1, "2027-01-05T01:10:00+00:00", via="web")
+mid = stats.first_contact_summary()
+put("UPDATE staff_messages SET read_at='2027-01-05T01:20:00+00:00' WHERE alert_id=?", w1)
+after = stats.first_contact_summary()
+check("網頁訊息打開看過才算聯絡到", mid["in_time"] == before["in_time"] and mid["total"] == before["total"] + 1 and after["in_time"] == before["in_time"] + 1)
+
+# 沒送到的訊息之後，病患問別的問題不算回話；沒收到回覆時按「不用處理」不算核對正確
+lost, lost_m = alert("2027-01-06T01:00:00+00:00"); msg(lost, "2027-01-06T01:10:00+00:00", via="web", err="LINE 回應 500")
+q = db.add_message("P002", "patient", "嘴巴破要怎麼漱口"); put("UPDATE messages SET ts='2027-01-06T01:20:00+00:00' WHERE id=?", q)
+first_reply = lambda: next(r["first_reply_at"] for r in table("alerts") if int(r["id"]) == lost)
+unseen = first_reply(); put("UPDATE staff_messages SET read_at='2027-01-06T01:15:00+00:00' WHERE alert_id=?", lost)
+check("病患看得到訊息以後說的話才算回話", unseen == "" and first_reply() == "2027-01-06T09:20:00+08:00")
+nr = put("INSERT INTO reply_reviews(message_id,patient_code,verdict,account,ts) VALUES (?,'P002','ok','R001','2027-01-07T00:00:00+00:00')", q)
+verdict = lambda: next(r["verdict"] for r in table("reviews") if int(r["id"]) == nr)
+v1 = verdict()
+b = db.add_message("P002", "bot", "漱口（ONC-17）", answer_quality="grounded"); put("UPDATE messages SET reply_to=?, ts='2027-01-06T01:20:05+00:00' WHERE id=?", q, b)
+check("病患沒收到回覆時按「不用處理」，不會匯出成「正確」", (v1, verdict()) == ("no_contact_needed", "ok"))
+put("DELETE FROM reply_reviews WHERE id=?", nr); put("DELETE FROM messages WHERE id IN (?,?,?)", q, b, lost_m)
+put("DELETE FROM staff_messages WHERE alert_id=?", lost); put("DELETE FROM alerts WHERE id=?", lost)
+
+import fixed_reply, workbench
+def src(level, trigger):
+    i = db.add_alert("P002", trigger, level, None)
+    return next(r["source"] for r in table("alerts") if int(r["id"]) == i)
+check("警示來源分得出來", [src("info", fixed_reply.WITHDRAW_TRIGGER), src("info", "衛教單張沒有答案"), src("review", "x"), src("high", "模型判斷急症：頭暈"),
+      src("medium", "腹瀉 8/10"), src("high", "發燒")] == ["patient_request", "unanswered", "staff", "ai", "assessment", "rule"])
+put("DELETE FROM alerts WHERE ts >= '2027-01-02' AND id > ?", w1); put("DELETE FROM staff_messages WHERE alert_id=?", w1); put("DELETE FROM alerts WHERE id=?", w1)
+
 rid = put("INSERT INTO reply_reviews(message_id,patient_code,verdict,note,account,ts) VALUES (?,'P002','issue','請打 0912345678','R001','2027-01-05T00:00:00+00:00')", m1)
 put("INSERT INTO spot_checks(message_id,week,ts) VALUES (?,'2027-01-04','2027-01-05T00:00:00+00:00')", m1)
 rv = {int(r["id"]): r for r in table("reviews")}[rid]
@@ -182,6 +218,9 @@ with TestClient(main.app) as client:
         head = files.read(f"{t}.csv").decode("utf-8-sig").splitlines()[0].split(",")
         if head != [w["欄位"] for w in words if w["檔案"] == f"{t}.csv"]:
             check(f"資料字典與 {t} 的欄位一致", False)
+    said = next(w["說明"] for w in words if w["欄位"] == "answer_quality" and w["檔案"] == "messages.csv")
+    missing = [q for q in workbench.OUTCOME if q not in said]
+    check(f"資料字典寫出每一種回覆類型 {missing or ''}", not missing)
     check("資料字典每個欄位都有說明，且與 CSV 欄位一致", all(w["說明"] for w in words))
     check("匯出說明寫出沒有納入幾筆", "沒有納入 2 筆" in files.read("匯出說明.txt").decode("utf-8-sig"))
     check("病患與未登入不能下載", client.get("/export/all.zip", headers=pt).status_code == 403 and client.get("/export/all.zip").status_code == 401)

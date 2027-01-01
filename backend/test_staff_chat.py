@@ -57,6 +57,13 @@ async def fake_line(user_id, message, retry_key):
 sn._send_line = fake_line
 
 
+async def no_line(url, payload):      # 回覆與「輸入中」動畫：不連外
+    return True
+
+
+line_bot._call = no_line
+
+
 def rows(sql, *a):
     with db.get_conn() as conn:
         return [dict(r) for r in conn.execute(sql, a).fetchall()]
@@ -165,6 +172,9 @@ with TestClient(main.app) as client:
 
     print("\n=== 回覆內容又是急症 ===")
     send(a["id"], "現在如何？")
+    llm.clear(); chat("化療後可以吃什麼")
+    check("沒綁 LINE、也還沒打開網頁看到：這句不是回覆，照常回答", llm == ["化療後可以吃什麼"] and item(a["id"])["contact"]["state"] == "call")
+    client.get("/staff-messages", headers=P)
     n = len(rows("SELECT * FROM alerts"))
     r = chat("我現在胸痛喘不過氣")
     check("照樣給緊急指引、建立新警示", r["is_emergency"] and len(rows("SELECT * FROM alerts")) == n + 1)
@@ -183,7 +193,7 @@ with TestClient(main.app) as client:
     r = send(a2["id"], "請問就醫了嗎？").json()
     uid, msg = line_calls[-1]
     check("傳到這位病患的 LINE", uid == "Upat" and r["via"] == "line")
-    body = msg["contents"]["body"]["contents"][0]["text"]
+    body = "\n".join(t["text"] for t in msg["contents"]["body"]["contents"])
     check("內容標明研究人員、附 119、有按鈕", "【研究人員訊息】" in body and "119" in body and len(msg["quickReply"]["items"]) == 4)
     check("手機通知預覽不露出內容", msg["altText"] == line_bot.STAFF_ALT and "就醫" not in msg["altText"])
     check("等待回覆 60 分鐘", item(a2["id"])["contact"] == {"state": "waiting", "wait_min": 60})
@@ -205,6 +215,30 @@ with TestClient(main.app) as client:
     check("後台顯示應改打電話與原因", it["contact"]["state"] == "call" and "額度" in it["thread"][0]["error"])
     line_fail[0] = None; ack_all()
 
+    print("\n=== 病患封鎖 LINE ===")
+    chat("我發燒39度", P2); a2 = alert_of("P002")
+    line_calls.clear(); binding.set_blocked("Upat", True)
+    r = send(a2["id"]).json()
+    check("不當成已送達，說明原因", r["via"] == "web" and "封鎖" in r["error"] and not line_calls)
+    check("狀態改為請打電話", item(a2["id"])["contact"]["state"] == "call")
+    binding.set_blocked("Upat", False); ack_all()
+
+    print("\n=== 等回覆時收到照片 ===")
+    async def _photo():
+        await line_bot._handle_event({"type": "message", "source": {"type": "user", "userId": "Upat"}, "replyToken": "t",
+                                      "message": {"type": "image", "id": "1"}})
+        await asyncio.gather(*sn._tasks)          # 等背景通知送完
+    photo = lambda: asyncio.run(_photo())
+    chat("我發燒39度", P2); a2 = alert_of("P002"); send(a2["id"]); photo()
+    it = item(a2["id"])
+    check("後台看得到傳了照片，請打電話問清楚", it["thread"][-1]["unreadable"] == "image" and it["contact"]["state"] == "call")
+    check("沒有當成病患的文字回覆", sc.awaiting("P002") is not None and "看不到照片" in replies[-1])
+    client.post(f"/alerts/{a2['id']}/call", json={"result": "reached"}, headers=R)
+    check("電話接通後不再催", item(a2["id"])["contact"]["state"] == "reached")
+    ack_all(); photo()
+    check("沒有在等回覆 → 不影響任何警示", [m["ts"] for m in item(a2["id"])["thread"] if m.get("unreadable")] == [it["thread"][-1]["ts"]])
+    run_sql("DELETE FROM contact_log")
+
     print("\n=== 1 小時沒回覆 → 提醒打電話 ===")
     client.post("/admin/notify/contacts", json={"label": "護理師", "channel": "line"}, headers=A)
     run_sql("UPDATE staff_contacts SET address='Ustaff', bound_at='x'")
@@ -219,6 +253,9 @@ with TestClient(main.app) as client:
     check("提醒內容：編號、改打電話；不含代號、症狀、訊息", f"編號 {a2['id']}" in t and "電話" in t
           and not any(w in t for w in ("P002", "發燒", "39", "就醫了嗎")))
     check("不重複提醒", asyncio.run(sc.remind_due()) == 0 and len(line_calls) == 1)
+    line_calls.clear(); photo(); settle()
+    check("沒人在線時收到照片 → 通知研究人員打電話，不含代號", [u for u, _ in line_calls] == ["Ustaff"] and "電話" in line_calls[0][1]["text"]
+          and "P002" not in line_calls[0][1]["text"])
     line_calls.clear(); chat("我正要去醫院", P2)
     check("沒人在線時，病患回覆以 LINE 通知研究人員，不含內容", len(line_calls) == 1 and "已回覆" in line_calls[0][1]["text"]
           and not any(w in line_calls[0][1]["text"] for w in ("P002", "醫院")))
@@ -254,7 +291,15 @@ with TestClient(main.app) as client:
     ack_all()
     db.set_assessment_state("P003", "diarrhea", "ask_severity", {})
     aid = db.add_alert("P003", "x", "medium", None); send(aid)
-    check("真人接手 → 結束進行中的症狀追問", db.get_assessment_state("P003") is None)
+    check("還沒看到研究人員的訊息 → 症狀追問照常進行", db.get_assessment_state("P003") is not None)
+    client.get("/staff-messages", headers=P3); chat("好一點了", P3)
+    check("回覆研究人員 → 結束進行中的症狀追問", db.get_assessment_state("P003") is None)
+    ack_all()
+    db.set_assessment_state("P003", "diarrhea", "ask_field", {"score": 8})
+    aid = db.add_alert("P003", "體溫37.6度", "medium", None); send(aid)
+    client.get("/staff-messages", headers=P3); chat("一天5次", P3)
+    check("正在問次數時被研究人員的訊息打斷：說過的 8 分仍建立警示並留下分數", alert_of("P003")["trigger"].endswith("8/10")
+          and rows("SELECT score FROM symptom_scores WHERE patient_code='P003'") == [{"score": 8}])
     ack_all()
     aid = db.add_alert("P003", "知識庫外提問：停車", "info", None); send(aid, "停車場在地下一樓")
     m = client.get("/staff-messages", headers=P3).json()[-1]
@@ -373,13 +418,107 @@ with TestClient(main.app) as client:
     check("誤判可以直接結案，不用啟動流程", ack(o, outcome="false_alarm").status_code == 200)
     ack_all()
 
+    print("\n=== 沒送到的訊息、電話聯絡上以後 ===")
+    run_sql("DELETE FROM contact_log"); run_sql("DELETE FROM messages WHERE patient_code='P002'")
+    x = db.add_alert("P002", "發燒", "high", None)
+    line_fail[0] = "LINE 拒絕傳送"; send(x); line_fail[0] = None
+    chat("謝謝", P2)
+    check("沒送到之後病患說別的話：仍要打電話", phone(x)[:2] == ("call", "not_delivered") and not item(x)["contacted"])
+    send(x)
+    check("再傳一次有送到：等回覆", phone(x)[0] == "waiting")
+    call(x, "reached"); llm.clear(); chat("化療後可以吃什麼", P2)
+    check("電話已經聯絡上：病患接著問的問題照常回答", llm == ["化療後可以吃什麼"])
+    h = db.add_alert("P002", "不想活", "high", None, category="self_harm")
+    send(h); chat("我在家", P2); call(h, "no_answer")
+    check("自傷：病患回覆過、電話沒接 → 還是要打電話", phone(h)[:2] == ("call", "no_answer"))
+    call(h, "reached"); call(h, "no_answer")
+    check("自傷：最後一次沒通就還沒完成", phone(h)[0] == "call")
+    ack_all()
+    i, u = db.add_alert("P002", "沒有答案", "info", None), db.add_alert("P002", "發燒", "high", None)
+    send(i, "請回診時詢問您的醫師")
+    check("只回答了別的問題，不算聯絡過緊急警示", not item(u)["contacted"] and not item(u)["touched"])
+    ack_all()
+
+    print("\n=== 沒接到電話以後，病患問別的問題 ===")
+    run_sql("DELETE FROM contact_log"); run_sql("DELETE FROM messages WHERE patient_code='P002'")
+    x = db.add_alert("P002", "發燒", "high", None)
+    line_fail[0] = "LINE 拒絕傳送"; send(x); line_fail[0] = None
+    call(x, "no_answer"); chat("化療後可以吃生魚片嗎", P2)
+    check("不算回覆，仍要打電話", phone(x) == ("call", "no_answer", 1))
+    send(x); chat("還沒就醫", P2); call(x, "no_answer"); chat("化療後可以吃生魚片嗎", P2)
+    check("回覆過、之後沒接電話，再問別的問題：還是要再打", phone(x) == ("call", "no_answer", 1))
+    send(x); call(x, "reached"); call(x, "no_answer"); llm.clear(); chat("還沒就醫", P2)
+    check("接通按錯、改記沒接：病患的回覆照樣交給研究人員，不算電話已聯絡上", llm == [] and phone(x)[0] == "replied")
+    ack_all()
+    y, z = db.add_alert("P002", "發燒", "high", None), db.add_alert("P002", "體溫37.6度", "medium", None)
+    send(y); send(z)
+    check("兩筆都在等回覆：當作回覆緊急的那筆", sc.awaiting("P002")["alert_id"] == y)
+    ack_all()
+    w = db.add_alert("P003", "發燒", "high", None); send(w); call(w, "reached")
+    client.get("/staff-messages", headers=P3)
+    run_sql("UPDATE staff_messages SET ts=? WHERE alert_id=?", ago(70), w)
+    check("電話已接通，病患後來才打開網頁：不會又變成要打電話", phone(w)[0] == "reached" and asyncio.run(sc.remind_due()) == 0 and sc.awaiting("P003") is None)
+    ack_all()
+    h, u = db.add_alert("P002", "不想活", "high", None, category="self_harm"), db.add_alert("P002", "發燒", "high", None)
+    other = lambda: item(u)["others"][0]["reached"]
+    before = other(); call(h, "reached")
+    check("另一筆自傷是否已經通過電話", (before, other()) == (False, True))
+    ack_all()
+
+    print("\n=== 結束參加以後，還沒結案的緊急警示 ===")
+    e1 = db.add_alert("P004", "發燒", "high", None); send(e1)
+    e2 = db.add_alert("P004", "體溫37.6度", "medium", None)
+    run_sql("UPDATE patients SET status='completed' WHERE pseudonym='P004'")
+    check("請打電話，不能再傳訊息", phone(e1)[:2] == ("call", "ended") and send(e1).status_code == 409 and item(e2)["contact"]["state"] == "none")
+    run_sql("UPDATE patients SET status='active' WHERE pseudonym='P004'"); ack_all()
+
+    print("\n=== 綁錯人 ===")
+    bind = lambda pid, uid: binding.redeem(uid, client.post(f"/admin/patients/{pid}/binding-code", headers=A).json()["code"])["ok"]
+    say = lambda uid, text, n: (asyncio.run(line_bot._handle_event({"type": "message", "source": {"type": "user", "userId": uid}, "replyToken": "t",
+        "webhookEventId": f"wrong{n}", "message": {"type": "text", "id": f"w{n}", "text": text}})), settle())
+    check("綁錯人", bind("P003", "Uother"))
+    say("Uother", "我發燒39度", 1)
+    w = alert_of("P003")["id"]
+    client.delete("/admin/patients/P003/binding?reason=wrong_person", headers=A)
+    check("標出不是這位病人，並請改打電話給當時綁定的人", item(w)["wrong_person"] and phone(w)[:2] == ("call", "wrong_person"))
+    line_calls.clear()
+    r = send(w)
+    check("不能傳訊息給這位病人 → 409", r.status_code == 409 and "綁錯人" in r.json()["detail"] and not line_calls)
+    check("綁定本人", bind("P003", "Umine"))
+    say("Umine", "我胸痛喘不過氣", 2)
+    mine = alert_of("P003")["id"]
+    call(w, "reached")
+    m = item(mine)
+    check("打給綁錯的人，不算聯絡過這位病人", not m["wrong_person"] and not m["contacted"] and m["others"] == [] and item(w)["contacted"])
+    check("兩邊不能一起結案 → 400", ack(mine, outcome="got_care", also=[w]).status_code == 400 and ack(w, outcome="got_care", also=[mine]).status_code == 400)
+    check("各自可以結案", ack(w, outcome="got_care").status_code == 200 and item(mine)["ack_at"] is None)
+    send(mine); say("Umine", "已經在醫院了", 3)
+    check("本人的警示照常聯絡與回覆", item(mine)["contact"]["state"] == "replied")
+    ack_all()
+
+    print("\n=== 說很嚴重以後就沒有再回答 ===")
+    import assessment
+    def quiet(step, data, hours, pid="P004"):
+        db.set_assessment_state(pid, "diarrhea", step, data)
+        run_sql("UPDATE assessment_state SET updated_at=? WHERE patient_code=?", ago(hours * 60), pid)
+        n = len(rows("SELECT id FROM alerts")); asyncio.run(chat_service.finish_silent()); settle()
+        return len(rows("SELECT id FROM alerts")) - n
+    check("滿 2 小時：用已知的嚴重度建立警示", quiet("ask_field", {"score": 8}, 2.1) == 1 and alert_of("P004")["trigger"].endswith("8/10")
+          and db.get_assessment_state("P004") is None)
+    check("說「很痛」卻沒有確認是不是 7 分以上：也建立", quiet("confirm_severe", {"said": 7}, 2.1) == 1)
+    check("還沒滿 2 小時、或不嚴重：不建立", [quiet("ask_field", {"score": 8}, 1.5), quiet("ask_field", {"score": 3}, 3), quiet("ask_severity", {}, 3)] == [0, 0, 0])
+    db.set_assessment_state("P004", "diarrhea", "ask_field", {"score": 8})
+    r = assessment.advance("P004", db.get_assessment_state("P004"), "不用了")
+    check("說了 8 分後不想再回答次數：照樣通知", r.done and r.escalate and r.score == 8)
+    ack_all()
+
     print("\n=== 訊息範本 ===")
     t = client.get("/staff-templates", headers=R).json()
-    check("每種情境都有範本", set(t) == {"high", "self_harm", "medium", "info", "review", "no_answer", "after_reply"} and all(t.values()))
+    check("每種情境都有範本", set(t) == {"high", "self_harm", "medium", "self_harm_after", "info", "contact", "withdraw", "review", "no_answer", "after_reply"} and all(t.values()))
     check("病患不能讀", client.get("/staff-templates", headers=P).status_code == 403)
     texts = [x[1] for v in t.values() for x in v]
     check("範本不含停藥、調藥的指示，自傷範本有 1925", not any(w in s for s in texts for w in ("停藥", "劑量", "吃藥", "止痛"))
-          and all("1925" in x[1] for x in t["self_harm"]))
+          and all("1925" in x[1] for x in t["self_harm"] + t["self_harm_after"]))
     ack_all()
 
     print("\n=== 稽核與匯出 ===")

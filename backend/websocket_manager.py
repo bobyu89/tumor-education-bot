@@ -4,14 +4,17 @@ WebSocket 連線管理：支援多位護理師同時監控
 from fastapi import WebSocket
 import json
 
+import auth
+
 
 class NurseAlertManager:
     def __init__(self):
         self.active_connections: list[WebSocket] = []
 
-    async def connect(self, websocket: WebSocket, account: str | None = None):
+    async def connect(self, websocket: WebSocket, user: dict | None = None):
+        """user：驗證過的登入內容，每次推播前再確認一次仍有效。"""
         await websocket.accept()
-        websocket.state.account = account
+        websocket.state.user, websocket.state.account = user, (user or {}).get("account")
         self.active_connections.append(websocket)
 
     def disconnect(self, websocket: WebSocket):
@@ -40,6 +43,10 @@ class NurseAlertManager:
         message = json.dumps(alert_data, ensure_ascii=False)
         dead, delivered = [], 0
         for conn in list(self.active_connections):
+            user = getattr(conn.state, "user", None)
+            if user and not auth.live_user(user):        # 在伺服器以外重設了密碼（scripts/reset_admin.py）：舊畫面不可以再收到，也不算有人在線
+                await self.close_account(user["account"])
+                continue
             try:
                 await conn.send_text(message)
                 delivered += 1

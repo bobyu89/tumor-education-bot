@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -82,7 +81,7 @@ def patient_texts(dept: str) -> list[list[str]]:
     contact, rows = d.emergency_contact or settings.EMERGENCY_CONTACT, []
     for ch, name in (("line", "LINE"), ("web", "網頁")):
         rows += [[name, f"緊急：{label}", safety_text.emergency_reply(ch, key, contact, d.safety_text)] for key, label in CATEGORY.items()]
-        rows += [[name, "緊急：AI 判斷的其他狀況", safety_text.emergency_reply(ch, "other", contact, d.safety_text)],
+        rows += [[name, "緊急：不確定是哪一類（語意比對或 AI 判斷）", safety_text.emergency_reply(ch, "other", contact, d.safety_text)],
                  [name, "症狀達到門檻（緊急）", safety_text.escalation_reply(ch, "腹瀉", 5, "、次數 8 次", "high", contact)],
                  [name, "症狀達到門檻（不舒服）", safety_text.escalation_reply(ch, "疲憊", 8, "", "medium", contact)],
                  [name, "衛教資料沒有答案", safety_text.deflect_reply(ch, contact)],
@@ -92,29 +91,35 @@ def patient_texts(dept: str) -> list[list[str]]:
                  [name, "病人回覆研究人員以後", safety_text.staff_reply_ack(ch, contact)]]
     rows.append(["LINE", "還沒綁定的人說了緊急的話", safety_text.emergency_reply("line", "fever", contact, d.safety_text, recorded=False)])
     rows += [["LINE", label, getattr(line_bot, key)] for key, label in (
-        ("WELCOME", "加入好友"), ("ASK_CODE", "還沒綁定"), ("BOUND", "綁定完成"), ("INVALID", "通行碼錯誤"),
-        ("RATE_LIMITED", "通行碼錯太多次"), ("TEXT_ONLY", "傳照片或貼圖"), ("FAILED", "系統出錯"))]
-    source = (ROOT / "backend" / "chat_service.py").read_text(encoding="utf-8")
-    errors = re.findall(r'reply = "⚠️ ([^"]+)"', source)
-    if not errors:
-        raise SystemExit("讀不到 AI 沒有回應時的文字（backend/chat_service.py），審查表沒有產生")
-    rows += [["兩者", "AI 沒有回應", t] for t in errors]
+        ("WELCOME", "加入好友"), ("WELCOME_BACK", "解除封鎖後回來"), ("ASK_CODE", "還沒綁定"), ("INVALID", "通行碼錯誤"),
+        ("RATE_LIMITED", "通行碼錯太多次"), ("ALREADY_BOUND", "已經綁定又傳通行碼"), ("FAILED", "系統出錯"))]
+    rows.append(["LINE", "綁定完成", f"綁定完成！\n{safety_text.intro('line', contact)}\n{line_bot.PRIVACY_NOTE}"])
+    rows += [["LINE", f"傳了{label}", safety_text.unreadable_reply(kind, contact)] for kind, label in safety_text.UNREADABLE.items()]
+    for ch, name in (("line", "LINE"), ("web", "網頁")):
+        rows += [[name, f"固定回覆：{label}", safety_text.fixed_reply(kind, ch, contact)] for kind, label in (
+            ("thanks", "說謝謝"), ("hello", "打招呼"), ("ack", "說好、知道了"), ("emoji", "只傳表情符號"), ("help", "問怎麼使用"),
+            ("contact", "想找研究人員"), ("withdraw", "想退出研究"))]
+        rows.append([name, "AI 沒有回應", safety_text.ai_unavailable(ch, contact)])
+    rows += [["LINE", "結束參加時傳的感謝訊息", safety_text.goodbye(contact)], ["兩者", "結束參加以後又傳訊息", safety_text.participation_ended(contact)]]
     rows.append(["兩者", "詢問症狀的第一句（以腹瀉為例）", assessment.first_question(assessment.get_protocol("diarrhea", dept) or assessment.protocols(dept)[0])]
                 if assessment.protocols(dept) else ["兩者", "詢問症狀", "（本科沒有設定）"])
+    if assessment.protocols(dept):
+        rows += [["兩者", label, text] for label, text in (
+            ("詢問症狀：只說「很痛」時再確認", assessment.CONFIRM_ASK), ("詢問症狀：聽不懂時重問", assessment.ASK_NUMBER),
+            ("詢問症狀：說不是 7 分以上", assessment.ASK_AGAIN), ("詢問症狀：不想回答", assessment.STOPPED),
+            ("問完以後，AI 照護建議的開頭", assessment.score_lead("腹瀉", 3) + assessment.ADVICE_LEAD.strip()))]
     rows += [["兩者", f"詢問症狀：{a.name}", a.field_question] for a in assessment.protocols(dept) if a.field_question]
-    rows += [["兩者", f"可以按的回覆（{LEVEL[k]}）", "\n".join(v)] for k, v in safety_text.STAFF_QUICK_REPLIES.items()]
+    rows += [["兩者", f"可以按的回覆（{STAFF_GROUPS[k]}）", "\n".join(v)] for k, v in safety_text.STAFF_QUICK_REPLIES.items()]
     return rows
 
 
+STAFF_GROUPS = {"high": "緊急", "self_harm": "傷害自己的想法", "self_harm_after": "傷害自己的想法，電話已接通", "medium": "不舒服", "info": "AI 沒有答案", "contact": "病人想找研究人員",
+                "withdraw": "病人想退出研究", "review": "更正 AI 的回答", "no_answer": "病人沒收到回覆", "after_reply": "聯絡過之後"}
+
+
 def staff_templates() -> list[list[str]]:
-    """畫面上預先打好的訊息（frontend/index.html 的 STAFF_TEMPLATE）與通知文字。讀不到就停下來，不可以少一段還讓人簽名。"""
-    html = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
-    block = re.search(r"const STAFF_TEMPLATE = \{(.*?)\n\};", html, re.S)
-    found = dict(re.findall(r"^\s*(\w+): '((?:[^'\\]|\\.)*)'", block.group(1), re.M)) if block else {}
-    names = {"high": "緊急時問候病人", "medium": "不舒服時問候病人", "review": "更正 AI 的回答"}
-    if not all(found.get(k) for k in names):
-        raise SystemExit("讀不到研究人員的訊息範本（frontend/index.html 的 STAFF_TEMPLATE），審查表沒有產生")
-    rows = [[v, found[k].replace("\\n", "\n").strip()] for k, v in names.items()]
+    """研究人員的常用文字（safety_text.STAFF_TEMPLATES）與通知文字。多了新的情境而這裡沒有名稱時，直接出錯，不可以少一段還讓人簽名。"""
+    rows = [[f"{STAFF_GROUPS[k]}：{name}", text.strip()] for k, items in safety_text.STAFF_TEMPLATES.items() for name, text in items]
     return [*rows, ["通知研究人員（只有編號與時間）", staff_notify.compose(123, "2027-01-04T01:30:00+00:00")]]
 
 

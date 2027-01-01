@@ -237,6 +237,17 @@ with TestClient(main.app) as client:
     check("停用後密碼正確 → 403 並說明", r.status_code == 403 and "停用" in r.json()["detail"])
     check("停用後密碼錯誤 → 401，不透露已停用", client.post("/login", json={"account": "R002", "password": "x"}).status_code == 401)
     client.post("/admin/users/R002/enable", headers=A)
+    # 在主機上用指令重設密碼（scripts/reset_admin.py 是另一個程式，不會通知這裡關閉連線）
+    from websocket_manager import manager
+    h = {"X-Auth-Token": client.post("/login", json={"account": "R002", "password": "long-enough-pass"}).json()["token"]}
+    with client.websocket_connect(f"/ws/nurse?ticket={client.post('/ws/ticket', headers=h).json()['ticket']}") as ws:
+        send = lambda: client.portal.call(manager.broadcast_alert, {"type": "UPDATED"})
+        before = send(); ws.receive_text()
+        with db.get_conn() as conn: conn.execute("UPDATE users SET token_version = token_version + 1 WHERE account='R002'")
+        after = send()
+        try: ws.receive_text(); closed = False
+        except WebSocketDisconnect: closed = True
+    check("登入失效後，下一次推播就關閉連線，也不算送達", before - after == 1 and closed)
     check("恢復後可用原密碼登入", client.post("/login", json={"account": "R002", "password": "long-enough-pass"}).status_code == 200)
 
     # 重設密碼會解除鎖定

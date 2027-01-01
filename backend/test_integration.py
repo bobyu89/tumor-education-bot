@@ -66,6 +66,46 @@ with TestClient(main.app) as client:   # with 觸發 startup（init_db + seed）
     finally:
         rag.retriever.query = _orig
 
+    print("\n=== 固定回覆（不經 AI）===")
+    import fixed_reply
+    from safety_text import SERVICE_HOURS
+    import service_hours
+    kinds = {"thanks": ["謝謝", "好的，謝謝您！", "謝謝護理師的說明"], "hello": ["你好", "早安☀️", "有人在嗎"],
+             "ack": ["好", "知道了", "OK"], "emoji": ["👍", "(love)", "？"], "help": ["使用說明", "選單", "你是真人嗎"],
+             "contact": ["找研究人員", "我要找護理師", "可以跟真人講話嗎", "真人"],
+             "withdraw": ["退出研究", "我想退出", "我不想參加了", "可以退出研究嗎"]}
+    bad = [(t, k, fixed_reply.match(t)) for k, ts in kinds.items() for t in ts if fixed_reply.match(t) != k]
+    check(f"整則就是這些話 → 固定回覆 {bad or ''}", not bad)
+    keep = ["很痛", "好痛", "好累", "想吐", "沒力氣", "頭暈", "謝謝，可是我還是很痛", "你好，我拉肚子", "我不好", "救命", "help", "🤮", "🆘",
+            "我要找護理師因為我肚子痛", "不做化療可以嗎", "早上吐了", "3", "是", "不是", "可以吃木瓜嗎", "護理師"]
+    check(f"有症狀、求救或其他內容 → 不攔 {[t for t in keep if fixed_reply.match(t)] or ''}", not any(map(fixed_reply.match, keep)))
+    q = {"content": "要我再說明一次嗎？", "model_id": "x"}
+    check("上一則是問句時，「好」是在回答", fixed_reply.match("好", q) is None and fixed_reply.match("👍", q) is None)
+    check("「怎麼用」：剛開始是問系統，AI 回答之後是問剛才那件事", fixed_reply.match("怎麼用") == "help" and fixed_reply.match("怎麼用", q) is None)
+
+    def rows(sql, *a):
+        with db.get_conn() as conn:
+            return [dict(r) for r in conn.execute(sql, a)]
+    say = lambda t: client.post("/chat", json={"message": t}, headers=P).json()
+    r = say("使用說明")
+    check("使用說明：是 AI、可能出錯、不是 24 小時，附範例問題", all(w in r["response"] for w in ("AI", "出錯", "不是 24 小時", "119"))
+          and len(r["quick_replies"]) == 3)
+    last = rows("SELECT answer_quality, model_id FROM messages WHERE role='bot' ORDER BY id DESC LIMIT 1")[0]
+    check("標為 fixed_reply、沒有用到 AI", last == {"answer_quality": "fixed_reply", "model_id": None})
+    r = say("找研究人員"); say("找研究人員")
+    a = rows("SELECT * FROM alerts WHERE trigger='想聯絡研究人員'")
+    check("進待處理一筆；24 小時內重複說不再多開", len(a) == 1 and a[0]["level"] == "info")
+    check("說明服務時段、不會馬上回覆，緊急找 119", SERVICE_HOURS in r["response"] and "不會馬上" in r["response"] and "119" in r["response"])
+    check("服務時段文字與程式設定一致", f"{service_hours.START:%H:%M}–{service_hours.END:%H:%M}" in SERVICE_HOURS)
+    with db.get_conn() as conn:
+        conn.execute("UPDATE alerts SET ts='2020-01-01T00:00:00+00:00' WHERE id=?", (a[0]["id"],))
+    say("找研究人員")
+    check("超過 24 小時還沒處理 → 再開一筆", len(rows("SELECT 1 FROM alerts WHERE trigger='想聯絡研究人員'")) == 2)
+    r = say("我要退出研究")
+    check("退出研究 → 開一筆，說明不影響醫療照護", len(rows("SELECT 1 FROM alerts WHERE trigger='想退出研究'")) == 1 and "不會影響" in r["response"])
+    o = client.get("/home", headers=R).json()["outcome"]
+    check("首頁統計：固定回覆自成一類，不算沒答到或要檢查", o["fixed"] == 5 and o["check"] == 0)
+
 print(f"\n{'='*40}\n通過 {_pass} / {_pass + _fail}")
 db.DB_PATH.unlink(missing_ok=True)
 sys.exit(0 if _fail == 0 else 1)
