@@ -27,6 +27,7 @@ import workbench as wb
 from config import settings
 
 settings.LLM_PROVIDER = "mock"
+restore = testutil.service_all_day()
 staff_chat.CHECK_EVERY_SEC = 3600
 _pass = _fail = 0
 
@@ -142,13 +143,16 @@ with TestClient(main.app) as c:
         conn.execute("INSERT INTO alerts(patient_code, trigger, level, source_message_id, ts) VALUES ('P005','舊警示','high',NULL,?)", (db._now(),))
     check("沒有對應訊息的警示也列出來", any(i["id"] is None and i["patient_code"] == "P005" for i in get()["items"]))
     oid = next(i for i in get()["items"] if i["id"] is None)["alerts"][0]["id"]
-    c.post(f"/alerts/{oid}/ack", headers=staff); c.post(f"/alerts/{hid}/ack", headers=staff)
+    GOT = {"outcome": "got_care"}
+    c.post(f"/alerts/{oid}/ack", headers=staff, json=GOT); c.post(f"/alerts/{hid}/ack", headers=staff, json=GOT)
+    check("處理結果存在警示上", rows("SELECT outcome FROM alerts WHERE id=?", hid)[0]["outcome"] == "got_care")
     check("已處理後離開清單", not get(view="urgent")["items"] and get()["counts"]["urgent"] == 0)
     with db.get_conn() as conn:
         conn.execute("UPDATE alerts SET call_reminded_at='x' WHERE id=?", (hid,))
     check("按錯可以復原：回到緊急，打電話提醒重新計算", c.post(f"/alerts/{hid}/reopen", headers=staff).status_code == 200
           and get(view="urgent")["items"][0]["kind"] == "high"
-          and rows("SELECT ack_by, ack_at, call_reminded_at FROM alerts WHERE id=?", hid) == [dict(ack_by=None, ack_at=None, call_reminded_at=None)])
+          and rows("SELECT ack_by, ack_at, outcome, call_reminded_at FROM alerts WHERE id=?", hid)
+          == [dict(ack_by=None, ack_at=None, outcome=None, call_reminded_at=None)])
     check("復原留下紀錄，寫明原本是誰結案", "R001" in rows("SELECT payload FROM events WHERE event_type='reopen_alert'")[0]["payload"])
     check("沒結案的不能再復原；不存在 404；病患不能用", c.post(f"/alerts/{hid}/reopen", headers=staff).status_code == 409
           and c.post("/alerts/99999/reopen", headers=staff).status_code == 404
@@ -186,7 +190,34 @@ with TestClient(main.app) as c:
     check("不舒服：超過時限沒回覆，回到原本順序", where() < n_all - 1)
     c.post(f"/alerts/{mid}/ack", headers=staff)
     for i in get(view="urgent")["items"]:
-        c.post(f"/alerts/{i['alerts'][0]['id']}/ack", headers=staff)
+        c.post(f"/alerts/{i['alerts'][0]['id']}/ack", headers=staff, json=GOT)
+
+    print("[3b] 服務時段與自傷排序")
+    asyncio.run(chat_service.process_message("P003", "我發燒 39 度", channel="line"))
+    asyncio.run(chat_service.process_message("P004", "我不想活了", channel="line"))
+    check("自傷排在其他緊急前面", get()["items"][0]["patient_code"] == "P004" and get()["items"][1]["patient_code"] == "P003")
+    for i in get(view="urgent")["items"]:
+        c.post(f"/alerts/{i['alerts'][0]['id']}/ack", headers=staff, json={"outcome": "got_care", "process_started": True})
+    restore()
+    TW = timezone(timedelta(hours=8))
+    at = lambda d, h, m=0: datetime(2027, 1, d, h, m, tzinfo=TW)          # 2027-01-08 是星期五
+    def seen(level, made, now):
+        a = {"id": 0, "patient_code": "P009", "level": level, "category": None, "ack_at": None, "source_message_id": None,
+             "ts": made.astimezone(timezone.utc).isoformat()}
+        return wb.decorate([a], now)[0]
+    over = lambda *a: seen(*a)["overdue"]
+    check("週五 16:50 的緊急：週末不算，週一 08:50 才滿 1 小時", not over("high", at(8, 16, 50), at(10, 12))
+          and not over("high", at(8, 16, 50), at(11, 8, 49)) and over("high", at(8, 16, 50), at(11, 8, 51)))
+    check("不舒服 4 小時", not over("medium", at(8, 9), at(8, 12, 59)) and over("medium", at(8, 9), at(8, 13, 1)))
+    check("沒答到與要更正 1 個工作日", all(not over(l, at(7, 9), at(8, 8, 59)) and over(l, at(7, 9), at(8, 9, 1)) for l in ("info", "review")))
+    check("下班後發生的，寫出哪天上午處理；服務時段內的不寫", seen("high", at(8, 20), at(9, 9))["due_day"] == "2027-01-11"
+          and seen("high", at(8, 10), at(8, 10, 5))["due_day"] is None)
+    db.set_setting("holidays", ["2027-01-11"])
+    check("假日往後延", seen("high", at(8, 20), at(9, 9))["due_day"] == "2027-01-12" and not over("high", at(8, 20), at(11, 12)))
+    db.set_setting("holidays", [])
+    late = lambda *t: seen("high", at(8, 9), at(8, *t))["late_today"]
+    check("16:00 以後傳訊息，1 小時後已下班 → 建議直接打電話", not late(15, 59) and late(16, 0) and late(20, 0) and not late(7, 30))
+    testutil.service_all_day()
 
     print("[4] 核對與標記")
     before = stats.cohort_overview()["alerts"]

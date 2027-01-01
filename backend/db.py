@@ -510,8 +510,8 @@ def list_alerts(status: str = "open", limit: int = 200) -> list[dict]:
     where = {"open": "WHERE a.ack_at IS NULL", "acked": "WHERE a.ack_at IS NOT NULL", "all": ""}[status]
     with get_conn() as conn:
         rows = conn.execute(
-            f"""SELECT a.id, a.patient_code, a.trigger, a.level, a.ts, a.notified_channels,
-                       a.ack_by, a.ack_at, m.content AS message
+            f"""SELECT a.id, a.patient_code, a.trigger, a.level, a.category, a.outcome, a.ts, a.notified_channels,
+                       a.ack_by, a.ack_at, a.source_message_id, m.content AS message
                 FROM alerts a LEFT JOIN messages m ON m.id = a.source_message_id
                 {where} ORDER BY a.ts DESC LIMIT ?""", (limit,)
         ).fetchall()
@@ -524,26 +524,26 @@ def list_alerts(status: str = "open", limit: int = 200) -> list[dict]:
     return out
 
 
-def ack_alert(alert_id: int, account: str) -> str:
-    """確認警示。回傳 "ok" | "not_found" | "already"。只寫一次，不可覆蓋（保留第一位確認者）。"""
+def ack_alert(alert_id: int, account: str, outcome: str | None = None) -> str:
+    """確認警示。回傳 "ok" | "not_found" | "already"。只寫一次，不可覆蓋（保留第一位確認者與處理結果）。"""
     with get_conn() as conn:
         row = conn.execute("SELECT ack_at FROM alerts WHERE id=?", (alert_id,)).fetchone()
         if row is None:
             return "not_found"
         if row["ack_at"]:
             return "already"
-        conn.execute("UPDATE alerts SET ack_by=?, ack_at=? WHERE id=? AND ack_at IS NULL",
-                     (account, _now(), alert_id))
-    return "ok"
+        done = conn.execute("UPDATE alerts SET ack_by=?, ack_at=?, outcome=? WHERE id=? AND ack_at IS NULL",
+                            (account, _now(), outcome, alert_id)).rowcount
+    return "ok" if done else "already"
 
 
 def reopen_alert(alert_id: int) -> dict | None:
-    """把已結案的警示改回未結案，回傳改之前的內容（無此警示回 None）。沒回覆時的打電話提醒也重新計算。"""
+    """把已結案的警示改回未結案，回傳改之前的內容（無此警示回 None）。處理結果清空、提醒重新計算；電話紀錄保留。"""
     with get_conn() as conn:
-        row = conn.execute("SELECT patient_code, ack_by, ack_at FROM alerts WHERE id=?", (alert_id,)).fetchone()
+        row = conn.execute("SELECT patient_code, ack_by, ack_at, outcome FROM alerts WHERE id=?", (alert_id,)).fetchone()
         if row is None:
             return None
-        conn.execute("UPDATE alerts SET ack_by=NULL, ack_at=NULL, call_reminded_at=NULL "
+        conn.execute("UPDATE alerts SET ack_by=NULL, ack_at=NULL, outcome=NULL, call_reminded_at=NULL, second_notice_at=NULL "
                      "WHERE id=? AND ack_at IS NOT NULL", (alert_id,))
     return dict(row)
 

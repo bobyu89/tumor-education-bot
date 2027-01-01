@@ -4,7 +4,8 @@
 護理端網頁的即時警示只有「當下開著頁面的人」收得到；這個模組補上頁面沒開時的通知。
 
 - 只通知 HIGH。MEDIUM 與待處理提問仍在「未確認警示」清單，避免通知太多而被忽略。
-- 訊息只寫警示編號與時間，不含病患代號、症狀或對話內容 —— LINE 與信箱是院外服務，
+  服務時段內過了 45 分鐘沒有人聯絡，再通知一次；每個上班日早上另傳一則只有件數的狀態通知。
+- 訊息只寫警示編號與時間（或件數），不含病患代號、症狀或對話內容 —— LINE 與信箱是院外服務，
   手機鎖定畫面也可能被旁人看到。內容一律登入管理系統後查看。
 - 在背景傳送，不延後病患收到就醫指引的時間；失敗會重試，仍失敗則留紀錄並在護理端畫面顯示。
 - 「已傳送」只代表 LINE／郵件伺服器已接收，不代表有人看到；是否處理以網頁上的「已處理」為準。
@@ -30,7 +31,9 @@ import httpx
 
 import binding
 import db
+import service_hours
 from config import settings
+from websocket_manager import manager
 
 LINE_PUSH = "https://api.line.me/v2/bot/message/push"
 RETRY_DELAYS = (2, 10)                    # 第一次失敗後隔幾秒再試（共 3 次）
@@ -280,6 +283,63 @@ async def notify_text(alert_id: int, patient_code: str, title: str, body: str) -
     except Exception:
         logging.exception("[notify] 警示 %s 後續通知失敗", alert_id)
         db.log_event("alert_notify_failed", patient_code, {"alert_id": alert_id, "errors": ["系統錯誤"]})
+
+
+# ── 定時檢查（staff_chat.remind_loop 呼叫）────────────────────────
+# 警示之後，還沒有人傳過訊息或打過電話給這位病患
+_UNTOUCHED = """level='high' AND ack_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM staff_messages s WHERE s.patient_code=alerts.patient_code AND s.ts>alerts.ts)
+  AND NOT EXISTS (SELECT 1 FROM contact_log c WHERE c.patient_code=alerts.patient_code AND c.ts>alerts.ts)"""
+
+
+async def resend_missed(now: datetime | None = None) -> int:
+    """伺服器重啟時正在排隊的通知會遺失：24 小時內的緊急警示若查不到任何傳送結果，補送一次。"""
+    since = ((now or datetime.now(timezone.utc)).astimezone(timezone.utc) - timedelta(hours=24)).isoformat()
+    with db.get_conn() as conn:
+        lost = conn.execute(f"""SELECT id, patient_code FROM alerts WHERE {_UNTOUCHED} AND ts>=? AND id NOT IN (
+              SELECT json_extract(payload, '$.alert_id') FROM events WHERE ts>=? AND event_type IN
+              ('alert_notified','alert_notify_failed','alert_notify_skipped') AND json_extract(payload, '$.alert_id') IS NOT NULL)
+            ORDER BY id""", (since, since)).fetchall()
+    for a in lost:
+        await notify_high(a["id"], a["patient_code"])
+    return len(lost)
+
+
+async def second_notice(now: datetime | None = None) -> int:
+    """緊急警示在服務時段內過了 ALERT_SECOND_NOTICE_MIN 分鐘還沒有人聯絡 → 再通知一次（同一位病患只傳一則）。"""
+    now = now or datetime.now(timezone.utc)
+    off = service_hours.holidays()
+    if not service_hours.in_service(now, off):
+        return 0
+    with db.get_conn() as conn:
+        due = [a for a in conn.execute(f"SELECT id, patient_code, ts FROM alerts WHERE {_UNTOUCHED} "
+                                       "AND second_notice_at IS NULL ORDER BY id").fetchall()
+               if service_hours.minutes_between(datetime.fromisoformat(a["ts"]), now, off) >= settings.ALERT_SECOND_NOTICE_MIN]
+        conn.executemany("UPDATE alerts SET second_notice_at=? WHERE id=?", [(now.astimezone(timezone.utc).isoformat(), a["id"]) for a in due])
+    first = {a["patient_code"]: a["id"] for a in reversed(due)}
+    for pid, alert_id in first.items():
+        await manager.broadcast_alert({"type": "STILL_OPEN", "severity": "high", "patient_id": pid, "alert_id": alert_id})
+        db.log_event("second_notice", pid, {"alert_id": alert_id})
+        await notify_text(alert_id, pid, "再次提醒：緊急警示",
+                          f"服務時段內已超過 {settings.ALERT_SECOND_NOTICE_MIN} 分鐘，還沒有人聯絡。請登入管理系統處理。")
+    return len(first)
+
+
+async def morning_notice(now: datetime | None = None) -> bool:
+    """每個上班日 08:00 傳一則狀態通知，只有件數。沒有待處理也照傳：沒收到就代表系統可能停了。"""
+    now = now or datetime.now(timezone.utc)
+    today = now.astimezone(service_hours.TW).date().isoformat()
+    if not service_hours.in_service(now) or db.get_setting("morning_notice_date") == today:
+        return False
+    db.set_setting("morning_notice_date", today)       # 先記下再傳：重啟不會重複傳
+    import workbench                                   # 延遲載入：workbench → staff_chat → 本模組
+    n = workbench.listing("todo")["counts"]
+    db.log_event("morning_notice", None, {"todo": n["todo"], "urgent": n["urgent"]})
+    text = (f"【每日狀態】系統運作正常，待處理 {n['todo']} 件（緊急 {n['urgent']} 件）\n"
+            + ("請登入管理系統，從最急的開始處理。" if n["todo"] else "目前沒有待處理的事。")
+            + "上班日早上沒有收到這則通知時，請確認系統是否正常。")
+    _log_results(await _deliver_all(f"{text}\n{settings.SITE_URL}" if settings.SITE_URL else text), None)
+    return True
 
 
 def _log_results(results: list[dict], alert_id: int | None, patient_code: str | None = None,

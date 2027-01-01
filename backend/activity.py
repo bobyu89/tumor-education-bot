@@ -13,6 +13,7 @@ import json
 
 from assessment import PROTOCOLS
 from db import get_conn
+from staff_chat import CALL_RESULTS, OUTCOMES
 
 _SYMPTOM_NAMES = {p.key: p.name for p in PROTOCOLS}   # diarrhea → 腹瀉（畫面用；CSV 匯出保留英文代碼）
 
@@ -29,6 +30,10 @@ _PATIENT_EVENTS = {
     "line_unbound": "解除 LINE 綁定",
     "binding_failed": "LINE 通行碼輸入錯誤",
     "call_reminder": "病患未回覆訊息，提醒研究人員改打電話",
+    "second_notice": "緊急警示還沒有人聯絡，再通知研究人員一次",
+    "call_logged": "打電話",
+    "ack_alert": "警示已處理",
+    "alert_self_harm": "標為有傷害自己的想法",
     "view_history": "查看對話紀錄",
     "view_trends": "查看症狀趨勢",
     "view_activity_log": "查看活動 LOG",
@@ -51,6 +56,9 @@ _STAFF_EVENTS = {
     "reply_reviewed": "核對系統回覆",
     "ack_alert": "確認警示（已處理）",
     "reopen_alert": "復原警示（重新列入要處理）",
+    "call_logged": "記錄電話",
+    "alert_self_harm": "標為有傷害自己的想法",
+    "settings_updated": "更改設定",
     "export_csv": "匯出 CSV",
     "user_created": "建立帳號",
     "binding_code_issued": "發出 LINE 通行碼",
@@ -67,6 +75,16 @@ _VIEWS = {"home": "首頁", "todo": "全部要處理", "urgent": "緊急", "care
 
 # 由研究者/管理者觸發、在病患時間軸上標示為「存取」的事件
 _ACCESS_EVENTS = {"view_history", "view_trends", "view_activity_log", "view_replies"}
+
+_SETTINGS = {"holidays": "假日", "self_harm_contact": "自殺防治窗口"}
+
+
+def _result(payload: dict) -> str | None:
+    """事件裡的固定選項：電話結果、處理結果、改了哪項設定。"""
+    done = "已啟動院內自殺防治流程" if payload.get("process_started") else None
+    return "・".join(x for x in (CALL_RESULTS.get(payload.get("result")), OUTCOMES.get(payload.get("outcome")), done,
+                                _SETTINGS.get(payload.get("key"))) if x) or None
+
 
 _ALERT_NAMES = {"high": "紅旗（緊急）", "medium": "紅旗（注意）", "info": "待處理提問", "review": "待處理"}
 
@@ -117,14 +135,15 @@ def patient_activity(patient_code: str, limit: int = 500) -> list[dict]:
                           "summary": f"了解程度 {r['onc_code']}：{r['rating']}", "detail": {}})
         placeholders = ",".join("?" * len(_PATIENT_EVENTS))
         for r in conn.execute(
-            f"SELECT ts, event_type, actor FROM events WHERE patient_code=? "
+            f"SELECT ts, event_type, actor, payload FROM events WHERE patient_code=? "
             f"AND event_type IN ({placeholders})", (patient_code, *_PATIENT_EVENTS)
         ):
             access = r["event_type"] in _ACCESS_EVENTS
             items.append({
                 "ts": r["ts"], "kind": "access" if access else "event",
-                "who": _actor_label(r["actor"]) if r["actor"] else "系統" if r["event_type"] == "call_reminder" else "病患",
-                "summary": _PATIENT_EVENTS[r["event_type"]], "detail": {},
+                "who": _actor_label(r["actor"]) if r["actor"] else "系統" if r["event_type"] in ("call_reminder", "second_notice") else "病患",
+                "summary": "：".join(x for x in (_PATIENT_EVENTS[r["event_type"]], _result(json.loads(r["payload"] or "{}"))) if x),
+                "detail": {},
             })
 
     items.sort(key=lambda x: x["ts"], reverse=True)   # 新的在上
@@ -148,7 +167,7 @@ def staff_audit(account: str | None = None, limit: int = 500) -> list[dict]:
         for r in conn.execute(sql, params):
             payload = json.loads(r["payload"] or "{}")
             label = _STAFF_EVENTS.get(r["event_type"], r["event_type"])
-            target = "・".join(str(x) for x in (r["patient_code"] or payload.get("table"), _VIEWS.get(payload.get("view")),
+            target = "・".join(str(x) for x in (r["patient_code"] or payload.get("table"), _result(payload), _VIEWS.get(payload.get("view")),
                                                payload.get("q") and f"搜尋「{payload['q']}」",
                                                not r["patient_code"] and payload.get("alert_id") and f"編號 {payload['alert_id']}") if x)
             out.append({"ts": r["ts"], "actor": r["actor"], "action": label,

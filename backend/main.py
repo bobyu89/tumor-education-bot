@@ -25,14 +25,17 @@ import kb
 import leaflets
 import line_bot
 import quiz
+import safety_text
+import service_hours
 import staff_chat
 import staff_notify
 import stats
 import workbench
 from chat_service import process_message
 from config import settings
-from models import (ChatRequest, ChatResponse, LeafletAction, LeafletDraftUpdate, LeafletUpload, LoginRequest,
-                    PatientCreate, QuizSubmit, ReplyReview, StaffContactCreate, StaffMessage)
+from models import (AlertAck, CallLog, ChatRequest, ChatResponse, LeafletAction, LeafletDraftUpdate, LeafletUpload, LoginRequest,
+                    PatientCreate, QuizSubmit, ReplyReview, StaffContactCreate, StaffMessage,
+                    StaffSettings)
 from rag import retriever
 from security import (admin_user, check_patient_code, is_valid_patient_code,
                       patient_user, staff_from_ws_ticket, staff_user)
@@ -224,16 +227,40 @@ async def list_alerts(status: str = Query(default="open", pattern="^(open|acked|
 
 
 @app.post("/alerts/{alert_id}/ack")
-async def ack_alert(alert_id: int, user: dict = Depends(staff_user)):
-    """確認警示（表示已有人處理）。只能確認一次，保留第一位確認者。"""
-    result = db.ack_alert(alert_id, user["account"])
-    if result == "not_found":
-        raise HTTPException(status_code=404, detail="無此警示")
-    if result == "already":
-        raise HTTPException(status_code=409, detail="此警示已被確認")
-    _audit(user, "ack_alert", alert_id=alert_id)
+async def ack_alert(alert_id: int, req: AlertAck = AlertAck(), user: dict = Depends(staff_user)):
+    """確認警示（表示已有人處理）。只能確認一次，保留第一位確認者。緊急警示要附處理結果。"""
+    closed = _staff_call(staff_chat.close, alert_id, user["account"], req.outcome, req.process_started, req.also)
     await manager.broadcast_event("UPDATED")          # 其他人開著的畫面也要馬上知道已有人處理
-    return {"ok": True, "alert_id": alert_id, "ack_by": user["account"]}
+    return {"ok": True, "alert_id": alert_id, "ack_by": user["account"], "closed": closed}
+
+
+def _staff_call(fn, *args):
+    try:
+        return fn(*args)
+    except staff_chat.SendError as e:
+        raise HTTPException(status_code=e.status, detail=e.detail)
+
+
+@app.post("/alerts/{alert_id}/call", status_code=201)
+async def log_call(alert_id: int, req: CallLog, user: dict = Depends(staff_user)):
+    """記錄一通電話的結果（接通、沒接、緊急聯絡人）。沒接不會結案。"""
+    _staff_call(staff_chat.log_call, alert_id, req.result, user["account"])
+    await manager.broadcast_event("UPDATED")
+    return {"ok": True, "alert_id": alert_id}
+
+
+@app.post("/alerts/{alert_id}/self-harm")
+async def mark_self_harm(alert_id: int, user: dict = Depends(staff_user)):
+    """研究人員看過內容後，把緊急警示標成「有傷害自己的想法」。"""
+    _staff_call(staff_chat.mark_self_harm, alert_id, user["account"])
+    await manager.broadcast_event("UPDATED")
+    return {"ok": True, "alert_id": alert_id}
+
+
+@app.get("/staff-templates")
+async def staff_templates(user: dict = Depends(staff_user)):
+    """傳訊息用的固定範本（backend/safety_text.py）：{情境: [[按鈕文字, 內容], …]}。"""
+    return safety_text.STAFF_TEMPLATES
 
 
 @app.post("/alerts/{alert_id}/reopen")
@@ -245,7 +272,7 @@ async def reopen_alert(alert_id: int, user: dict = Depends(staff_user)):
     if not before["ack_at"]:
         raise HTTPException(status_code=409, detail="此警示本來就在要處理的清單")
     _audit(user, "reopen_alert", before["patient_code"], alert_id=alert_id,
-           ack_by=before["ack_by"], ack_at=before["ack_at"])
+           ack_by=before["ack_by"], ack_at=before["ack_at"], outcome=before["outcome"])
     await manager.broadcast_event("UPDATED")
     return {"ok": True, "alert_id": alert_id}
 
@@ -397,6 +424,30 @@ async def admin_remove_contact(contact_id: int, user: dict = Depends(admin_user)
 async def admin_test_notify(user: dict = Depends(admin_user)):
     """傳一則測試訊息給所有通知對象，回傳每一位的結果。"""
     return {"results": await staff_notify.send_test(user["account"])}
+
+
+# ── 管理者：假日與自殺防治窗口 ────────────────────────────────────
+@app.get("/admin/settings")
+async def admin_settings(user: dict = Depends(admin_user)):
+    return {"holidays": db.get_setting("holidays", []), "self_harm_contact": db.get_setting("self_harm_contact", "")}
+
+
+@app.post("/admin/settings")
+async def admin_save_settings(req: StaffSettings, user: dict = Depends(admin_user)):
+    changed = {}
+    if req.holidays is not None:
+        try:
+            changed["holidays"] = service_hours.parse_holidays(req.holidays)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+    if req.self_harm_contact is not None:
+        changed["self_harm_contact"] = " ".join(req.self_harm_contact.split())
+    for key, value in changed.items():
+        if value != db.get_setting(key):
+            db.set_setting(key, value, user["account"])
+            _audit(user, "settings_updated", key=key)
+    await manager.broadcast_event("UPDATED")
+    return await admin_settings(user)
 
 
 # ── 管理者：單張管理（上傳 → 預覽 → 上架／停用／退回）─────────────

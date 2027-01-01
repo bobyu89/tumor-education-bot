@@ -70,6 +70,24 @@ class StaffMessage(BaseModel):
     text: str = Field(max_length=2000)
 
 
+class CallLog(BaseModel):
+    """一通電話的結果。不存電話號碼，也不存談話內容。"""
+    result: Literal["reached", "no_answer", "emergency_reached", "emergency_no_answer"]
+
+
+class AlertAck(BaseModel):
+    """結案。緊急一定要選處理結果；自傷要確認已啟動院內自殺防治流程。"""
+    outcome: Optional[Literal["got_care", "improved", "team_contacted", "unreachable", "false_alarm"]] = None
+    process_started: bool = False
+    also: list[int] = Field(default=[], max_length=50)     # 同一位病患、用同一個結果一起結案的其他緊急警示
+
+
+class StaffSettings(BaseModel):
+    """管理者在「帳號與通知」改的設定；沒帶的欄位不變。"""
+    holidays: Optional[str] = Field(default=None, max_length=5000)            # 一行一個日期
+    self_harm_contact: Optional[str] = Field(default=None, max_length=100)    # 院內自殺防治窗口（單位、分機）
+
+
 class ReplyReview(BaseModel):
     """研究人員核對系統回覆的結果。"""
     verdict: Literal["ok", "issue"]

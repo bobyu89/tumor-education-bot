@@ -19,6 +19,24 @@ def holidays() -> set[str]:
     return set(db.get_setting("holidays", []))
 
 
+def parse_holidays(text: str) -> list[str]:
+    """管理者貼上的假日清單（一行一個日期）→ 排序後的 YYYY-MM-DD。看不懂的行丟 ValueError，寫明是哪一行。"""
+    days = set()
+    for n, line in enumerate(text.splitlines(), 1):
+        raw = line.strip()
+        if not raw:
+            continue
+        try:
+            y, m, d = raw.replace("/", "-").split("-")
+            day = date(int(y), int(m), int(d))
+        except ValueError:
+            raise ValueError(f"第 {n} 行看不懂：「{raw[:20]}」。請寫成 2027-01-01，一行一個日期")
+        if not 2020 <= day.year <= 2100:
+            raise ValueError(f"第 {n} 行的年份不對：「{raw[:20]}」。請用西元年，例如 2027-01-01")
+        days.add(day.isoformat())
+    return sorted(days)
+
+
 def _window(day: date) -> tuple[datetime, datetime]:
     return datetime.combine(day, START, TW), datetime.combine(day, END, TW)
 

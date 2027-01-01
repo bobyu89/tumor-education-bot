@@ -18,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 
 import assessment
 import db
+import service_hours
 import staff_chat
 from config import settings
 
@@ -69,25 +70,32 @@ def _args() -> list:
 
 
 def sla_minutes(level: str) -> int:
-    return {"high": settings.ALERT_SLA_HIGH_MIN, "medium": settings.ALERT_SLA_MEDIUM_MIN}.get(
-        level, settings.ALERT_SLA_INFO_MIN)
+    return {"high": settings.ALERT_SLA_HIGH_MIN, "medium": settings.ALERT_SLA_MEDIUM_MIN}.get(level, service_hours.DAY_MIN)
 
 
-def decorate(alerts: list[dict]) -> list[dict]:
-    """加上往返訊息、聯絡狀態與是否逾時（超過時限仍沒有人確認、也沒有人聯絡病患）。"""
-    now = datetime.now(timezone.utc)
-    staff_chat.annotate(alerts)
+def decorate(alerts: list[dict], now: datetime | None = None) -> list[dict]:
+    """加上往返訊息、聯絡狀態與是否逾時（超過時限仍沒有人確認、也沒有人聯絡病患）。時限只算服務時段內的時間。"""
+    now, off = now or datetime.now(timezone.utc), service_hours.holidays()
+    staff_chat.annotate(alerts, now)
+    # 現在傳訊息，等滿 1 小時就下班了，沒有人能接著打電話
+    late = not service_hours.in_service(now + timedelta(minutes=settings.STAFF_REPLY_WAIT_MIN), off)
     for a in alerts:
-        age = (now - datetime.fromisoformat(a["ts"])).total_seconds() / 60
-        a["age_min"], a["sla_min"] = int(age), sla_minutes(a["level"])
-        a["overdue"] = a["ack_at"] is None and not a["contacted"] and age > a["sla_min"]
+        at, todo = datetime.fromisoformat(a["ts"]), a["ack_at"] is None and not a["contacted"]
+        a["age_min"], a["sla_min"] = int((now - at).total_seconds() / 60), sla_minutes(a["level"])
+        a["overdue"] = todo and service_hours.minutes_between(at, now, off) > a["sla_min"]
+        # 服務時段外發生的：寫出哪一天上午要優先處理（YYYY-MM-DD）
+        a["due_day"] = service_hours.next_service(at, off).date().isoformat() \
+            if todo and not a["overdue"] and not service_hours.in_service(at, off) else None
+        a["late_today"] = late and a["level"] == "high" and a["ack_at"] is None
+        if a["category"] == "self_harm":
+            a["self_harm_contact"] = db.get_setting("self_harm_contact", "")
     return alerts
 
 
 def _alerts(conn, where: str, args: list) -> list[dict]:
     rows = conn.execute(
-        f"""SELECT a.id, a.patient_code, a.trigger, a.level, a.ts, a.notified_channels, a.ack_by, a.ack_at,
-                   a.source_message_id FROM alerts a WHERE {where} ORDER BY a.id""", args).fetchall()
+        f"""SELECT a.id, a.patient_code, a.trigger, a.level, a.category, a.outcome, a.ts, a.notified_channels,
+                   a.ack_by, a.ack_at, a.source_message_id FROM alerts a WHERE {where} ORDER BY a.id""", args).fetchall()
     return [{**dict(r), "notified_channels": json.loads(r["notified_channels"] or "[]")} for r in rows]
 
 
@@ -145,7 +153,7 @@ def _build(conn, rows: list) -> list[dict]:
 
 
 def _waiting(item: dict) -> bool:
-    """這一筆目前只能等病患回覆，可以先做別的。只在有期限內算數：緊急是打電話倒數中，不舒服是訊息已送到且未滿處理時限；
+    """這一筆目前只能等病患回覆，可以先做別的。只在有期限內算數：緊急是打電話倒數中，不舒服是未滿處理時限（沒送到的狀態是 call，不算等待）；
     時間到、沒送到、或回覆後又再追問的，都留在原本的急迫順序，不會一直沉在後面。"""
     def one(a: dict) -> bool:
         if a["contact"]["state"] != "waiting" or a["level"] not in ("high", "medium"):
@@ -153,10 +161,13 @@ def _waiting(item: dict) -> bool:
         if a["level"] == "high":
             return a["contact"]["wait_min"] is not None
         last = [m for m in a["thread"] if m["who"] == "staff"][-1]
-        age = datetime.now(timezone.utc) - datetime.fromisoformat(last["ts"])
-        return (last["via"] == "line" or bool(last["read_at"])) and age < timedelta(minutes=a["sla_min"])
+        return service_hours.minutes_between(datetime.fromisoformat(last["ts"]), datetime.now(timezone.utc)) < a["sla_min"]
     opened = [a for a in item["alerts"] if not a["ack_at"]]
     return bool(opened) and not item["needs_check"] and all(map(one, opened))
+
+
+def _self_harm(item: dict) -> bool:
+    return any(a["category"] == "self_harm" and not a["ack_at"] for a in item["alerts"])
 
 
 def listing(view: str = "todo", patient: str | None = None, q: str = "", before: int | None = None,
@@ -191,7 +202,7 @@ def listing(view: str = "todo", patient: str | None = None, q: str = "", before:
         items += extra
     decorate([a for i in items for a in i["alerts"]])
     if queue:
-        items.sort(key=lambda i: (_waiting(i), {"high": 0, "medium": 1}.get(i["kind"], 2), i["ts"]))
+        items.sort(key=lambda i: (_waiting(i), not _self_harm(i), {"high": 0, "medium": 1}.get(i["kind"], 2), i["ts"]))
     return {"view": view, "counts": counts, "items": items, "more": len(rows) > cap}
 
 

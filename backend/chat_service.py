@@ -41,7 +41,7 @@ from models import ChatResponse, PatientProfile
 from prompt import build_prompt, build_system_blocks
 from rag import retriever
 from redflag import screen as redflag_screen
-from safety_text import (deflect_reply, emergency_reply, escalation_reply, help_text, painkiller_note,
+from safety_text import (SELF_HARM_LINE, deflect_reply, emergency_reply, escalation_reply, help_text, painkiller_note,
                          staff_reply_ack)
 from websocket_manager import manager
 
@@ -78,7 +78,7 @@ async def _notify(payload: dict, pid: str, trigger: str, level: str, msg_id: int
     notified_channels 依「實際送達」據實記錄。回傳 alert id。"""
     delivered = await manager.broadcast_alert(payload)
     channels = ["websocket"] if delivered else []
-    alert_id = db.add_alert(pid, trigger, level, msg_id, notified_channels=channels)
+    alert_id = db.add_alert(pid, trigger, level, msg_id, notified_channels=channels, category=payload.get("category"))
     if level == "high":
         staff_notify.schedule(alert_id, pid)
     if not delivered and level == "high":
@@ -270,7 +270,8 @@ async def _rag_answer(pid: str, query_text: str, flag, msg_id: int, channel: Cha
     versions = {d["code"]: d.get("doc_version", "") for d in used if d.get("code")}
     if label == "llm_emergency":
         # 第二道防線：紅旗規則漏接、模型判斷是急症。處理方式與規則命中相同：固定文字＋HIGH 警示
-        reply = _emergency_reply(channel, "other", dept)
+        # AI 沒有說是哪一類，可能是自傷，所以多附 1925；研究人員可在後台標成自傷（staff_chat.mark_self_harm）
+        reply = f'{_emergency_reply(channel, "other", dept)}\n{SELF_HARM_LINE}'
         db.add_message(pid, "bot", reply, rag_sources=[],
                        model_id=result.model_id, provider=result.provider,
                        prompt_tokens=result.prompt_tokens, completion_tokens=result.completion_tokens,

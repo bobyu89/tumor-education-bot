@@ -63,11 +63,13 @@ class Settings(BaseSettings):
     # ── 科別 ── knowledge/<科別>/manifest.json；病患未指定科別時使用
     DEFAULT_DEPARTMENT: str = "hemato-oncology"
 
-    # ── 警示確認時限（分鐘）：超過即在護理端標示「逾時」。⚠️ 預設值待臨床團隊依值班 SOP 確認 ──
+    # ── 警示確認時限（服務時段內的分鐘數，見 service_hours.py）：超過即在護理端標示「逾時」──
+    # 沒答到與要更正的固定為 1 個工作日。⚠️ 預設值待臨床團隊依值班 SOP 確認
     # 見 docs/ops/警示處理SOP_草案.md。系統只負責標示逾時，不會自動打電話或升級。
     ALERT_SLA_HIGH_MIN: int = 60           # 同意書寫 1 小時
     ALERT_SLA_MEDIUM_MIN: int = 240
-    ALERT_SLA_INFO_MIN: int = 1440
+    # 緊急警示過幾分鐘（服務時段內）還沒有人傳訊息或打電話，就再通知研究人員一次
+    ALERT_SECOND_NOTICE_MIN: int = 45
 
     # 緊急警示傳訊息給病患後，幾分鐘沒回覆就提醒研究人員改打電話（backend/staff_chat.py；同意書寫 1 小時）
     STAFF_REPLY_WAIT_MIN: int = 60
