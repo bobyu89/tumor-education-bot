@@ -1,6 +1,7 @@
 # ── Web ──
 fastapi>=0.111
 uvicorn[standard]>=0.30
+httpx>=0.27                 # LINE Messaging API
 
 # ── LLM 供應商 ──
 google-genai>=0.3            # Gemma（現用）
