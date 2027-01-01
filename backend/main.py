@@ -187,6 +187,8 @@ async def get_history(patient_code: str, user: dict = Depends(staff_user)):
 
 @app.get("/stats/overview")
 async def stats_overview(user: dict = Depends(staff_user)):
+    if workbench.should_audit(user["account"], "stats"):
+        _audit(user, "view_stats")
     return stats.cohort_overview()
 
 
@@ -321,6 +323,8 @@ async def staff_log(account: str | None = None, user: dict = Depends(admin_user)
 # ── 管理者：病患與 LINE 通行碼 ────────────────────────────────────
 @app.get("/admin/patients")
 async def admin_list_patients(user: dict = Depends(admin_user)):
+    if workbench.should_audit(user["account"], "patients"):
+        _audit(user, "view_patient_list")
     return binding.list_patients()
 
 

@@ -22,7 +22,8 @@ import staff_chat
 from config import settings
 
 VIEWS = ("todo", "urgent", "care", "unanswered", "check", "all")
-PROBLEM = ("uncited", "citation_mismatch", "deflected_off_source", "llm_error")
+# safety_escalation：AI 請病人撥 119／1925，卻沒有標成緊急，所以沒有人收到通知，要有人看一眼
+PROBLEM = ("uncited", "citation_mismatch", "deflected_off_source", "llm_error", "safety_escalation")
 NO_ANSWER_AFTER = timedelta(minutes=2)       # 超過這個時間還沒有回覆，才算「沒有回覆」（AI 可能還在回答）
 AUDIT_EVERY = timedelta(minutes=10)          # 畫面每 20 秒自動更新，同一人看同一範圍不重複記稽核
 _last_audit: dict[tuple, datetime] = {}
@@ -232,7 +233,6 @@ def home() -> dict:
 
 OUTCOME = {"grounded": "answered",
            "redflag_shortcut": "urgent", "llm_emergency": "urgent", "assessment_escalated": "urgent",
-           "safety_escalation": "urgent",
            "deflected_no_source": "unanswered", "deflected_unanswerable": "unanswered", "llm_refusal": "unanswered",
            **dict.fromkeys(PROBLEM, "check"), "assessment": "asking"}
 

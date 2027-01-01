@@ -76,10 +76,10 @@ with TestClient(main.app) as c:
     check("沒標依據 → 需要核對", by[bad]["kind"] == "check" and by[bad]["todo"])
     check("新的在前", [i["id"] for i in d["items"]][:2] == [bad, good])
     check("todo 只列需要處理的", [i["id"] for i in get()["items"]] == [bad])
-    for q in ("citation_mismatch", "deflected_off_source", "llm_error"):
+    for q in ("citation_mismatch", "deflected_off_source", "llm_error", "safety_escalation"):
         m = turn("P002", q, "x", q)
         check(f"{q} → 需要核對", wb.get(m)["kind"] == "check")
-    for q in ("safety_escalation", "assessment", "staff_reply_ack"):
+    for q in ("assessment", "staff_reply_ack"):
         check(f"{q} → 不用處理", not wb.get(turn("P002", q, "x", q))["todo"])
     silent = db.add_message("P003", "patient", "有人在嗎", channel="web")
     check("剛送出還沒回覆 → 不算問題", wb.get(silent)["kind"] == "pending" and not wb.get(silent)["todo"])

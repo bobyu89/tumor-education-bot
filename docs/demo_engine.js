@@ -52,6 +52,7 @@
     var hits = [];
     rules.forEach(function (rule) {
       var cat = rule[0], pat = rule[1];
+      if (pat.indexOf('text:') === 0) return;
       for (var c = 0; c < clauses.length; c++) {
         var cl = clauses[c];
         var hit = findAll(cl, pat).filter(function (h) { return !suppressed(cl, h.pos, R); })[0];
@@ -59,6 +60,45 @@
       }
     });
     return hits;
+  }
+  // 跨逗號的整句規則與腹瀉次數：對應 redflag._match_text_rules、_stool_screen
+  function matchTextRules(sents, rules, R) {
+    var hits = [];
+    rules.forEach(function (rule) {
+      if (rule[1].indexOf('text:') !== 0) return;
+      sents.forEach(function (s) {
+        findAll(s, 're:' + rule[1].slice(5)).forEach(function (h) {
+          var start = s.lastIndexOf(',', h.pos - 1) + 1;
+          if (h.pos === 0) start = 0;
+          if (!suppressed(s.slice(start), h.pos - start, R)) hits.push([rule[0], h.label]);
+        });
+      });
+    });
+    return hits;
+  }
+  function stoolExcluded(prefix, gap, R) {
+    var K = R.stool, near = prefix + gap, t = function (k, x) { return new RegExp(K[k]).test(x); };
+    return R.hypothetical.some(function (h) { return near.indexOf(h) !== -1; }) || immediatelyNegated(prefix, R) ||
+      t('under', gap) || t('other', gap) || (t('span', near) && !t('daily', near)) || (t('past', near) && !t('now', near));
+  }
+  function stoolScreen(sents, R) {
+    var K = R.stool, prefixOf = function (s, pos) { return s.slice(pos ? s.lastIndexOf(',', pos - 1) + 1 : 0, pos); };
+    for (var i = 0; i < sents.length; i++) {
+      var s = sents[i], watery = new RegExp(K.watery).test(s);
+      var b = findAll(s, 're:' + K.before).filter(function (h) { return watery && !stoolExcluded(prefixOf(s, h.pos), '', R); })[0];
+      if (b) return new RegExp(K.count).exec(b.label)[0];
+      var subs = findAll(s, 're:' + K.subject), counts = findAll(s, 're:' + K.count);
+      for (var j = 0; j < subs.length; j++) {
+        var h = subs[j], end = h.pos + h.label.length;
+        if ((h.label.indexOf('廁所') !== -1 && !watery) || (h.label === '拉' && new RegExp(K.exercise).test(s))) continue;
+        for (var k = 0; k < counts.length; k++) {
+          var c = counts[k], gap = s.slice(end, c.pos);
+          if (c.pos < end || gap.length > K.gap) continue;
+          if (!stoolExcluded(prefixOf(s, h.pos), gap, R)) return h.label + (gap.length < 7 ? gap : '…') + c.label;
+        }
+      }
+    }
+    return null;
   }
   function parseTemperature(clause, data) {
     var R = data.redflag, X = rf(data), vals = [], m;
@@ -98,7 +138,10 @@
     var self = R.selfHarm.filter(function (k) { return norm.indexOf(k) !== -1; });
     if (self.length) return { severity: 'high', keywords: self, kind: 'self_harm', category: 'self_harm' };
     var temp = temperatureScreen(cl, data);
-    var high = matchRules(cl, R.high, R);
+    var sents = norm.split(new RegExp(R.sentenceSplit)).filter(Boolean);
+    var high = matchRules(cl, R.high, R).concat(matchTextRules(sents, R.high, R));
+    var stool = stoolScreen(sents, R);
+    if (stool) high.push(['dehydration', stool]);
     if (temp && temp[0] === 'high') high.unshift(['fever', temp[1]]);
     if (high.length) return { severity: 'high', keywords: uniq(high.map(function (h) { return h[1]; })), kind: 'physical', category: high[0][0] };
     var med = matchRules(cl, R.medium, R);
@@ -255,10 +298,15 @@
     var flag = screenRedFlag(text, data);
     trace.push({ step: '① 紅旗篩檢', result: flag.severity === 'none' ? '未命中' :
       (flag.severity.toUpperCase() + '（' + flag.keywords.join('、') + (flag.kind === 'self_harm' ? '；自傷類不套否定規則' : '') + '）') });
-    if (flag.severity === 'high') {
+    // 評估正在問次數，病患回「拉了8次」：交給評估判為緊急（同 chat_service）
+    var asked = s.assessment && s.assessment.step === 'ask_field' ? protocolByKey(data, s.assessment.symptom) : null;
+    var counted = asked && asked.field === 'count' && asked.highCount != null && (extractCount(text, '次回趟遍') || 0) >= asked.highCount &&
+      asked.key === 'diarrhea' && asked.escalates && asked.escalateCount != null && !has(text, ABORT) &&
+      flag.keywords.every(function (k) { return /[次回趟遍]$/.test(k); });
+    if (flag.severity === 'high' && !counted) {
       s.alerts.push({ ts: now(), level: 'high', trigger: flag.keywords.join('；'), type: 'EMERGENCY_ALERT', message: text });
       log(s, 'redflag_high', { terms: flag.keywords });
-      trace.push({ step: '短路', result: '立刻推播護理站 + 固定安全回覆，不進 RAG／LLM' });
+      trace.push({ step: '短路', result: '立刻通知研究人員 + 固定安全回覆，不進 RAG／LLM' });
       resp = { reply: highReply(data, flag.category), sources: [], emergency: true, level: 'high', keywords: flag.keywords, quality: 'redflag_shortcut', trace: trace };
       s.messages.push({ role: 'bot', text: resp.reply, ts: now(), resp: resp });
       return resp;
@@ -323,7 +371,7 @@
     var fieldTxt = extra[proto.field] != null ? ('，' + (proto.field === 'count' ? '次數約 ' : '天數約 ') + extra[proto.field] + (proto.field === 'count' ? ' 次' : ' 天')) : '';
     if (escalate) {
       s.alerts.push({ ts: now(), level: level, trigger: proto.key + ':' + score, type: 'SYMPTOM_ALERT', message: proto.name + ' 嚴重度 ' + score + '/10' + fieldTxt });
-      trace.push({ step: '② 症狀評估', result: '達門檻（≥' + ESAS_SEVERE + ' 分' + (proto.escalateCount ? '或 ≥' + proto.escalateCount + ' ' + (proto.field === 'count' ? '次' : '天') : '') + '）→ 升級' + (level === 'high' ? ' HIGH（CTCAE grade 3）' : '') + '、推播護理站' });
+      trace.push({ step: '② 症狀評估', result: '達門檻（≥' + ESAS_SEVERE + ' 分' + (proto.escalateCount ? '或 ≥' + proto.escalateCount + ' ' + (proto.field === 'count' ? '次' : '天') : '') + '）→ 升級' + (level === 'high' ? ' HIGH（CTCAE grade 3）' : '') + '、通知研究人員' });
       var reply = '您的「' + proto.name + '」聽起來比較嚴重（嚴重度 ' + score + '/10' + fieldTxt + '）。' + (level === 'high' ? data.safetyText.escalation_high_note : '') + data.safetyText.escalation_suffix_web;
       var resp = { reply: reply, sources: [], emergency: true, level: level, keywords: [proto.key], quality: 'assessment_escalated', trace: trace };
       s.messages.push({ role: 'bot', text: reply, ts: now(), resp: resp });

@@ -45,6 +45,8 @@ _STAFF_EVENTS = {
     "view_activity_log": "查看病患 LOG",
     "view_staff_audit": "查看人員稽核",
     "view_alerts": "查看警示清單",
+    "view_stats": "查看統計",
+    "view_patient_list": "查看病人名單",
     "view_replies": "查看病人訊息",
     "reply_reviewed": "核對系統回覆",
     "ack_alert": "確認警示（已處理）",

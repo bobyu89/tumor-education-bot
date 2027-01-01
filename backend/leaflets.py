@@ -63,6 +63,9 @@ def _original_path(version_id: int, fmt: str) -> Path:
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
 
+_LIST_MARK = re.compile(r"[（(]?([一二三四五六七八九十壹貳參肆伍陸柒捌玖拾\d]+|[A-Za-z])[、.．)）]|[①-⑳]")
+
+
 def docx_to_markdown(data: bytes) -> str:
     """Word → Markdown（只用標準函式庫）。標題樣式 → ## 章節，清單 → 「- 」，表格每列一行。
     全文只有一個最上層標題時當成單張標題（#）。"""
@@ -97,6 +100,7 @@ def docx_to_markdown(data: bytes) -> str:
                 out.append("\n")
         return "".join(out).strip()
 
+    numbered: set[int] = set()                      # Word 自動編號的標題（文字裡看不到「一、」）
     items: list[tuple[str, int | None, str]] = []   # (種類, 標題層級, 文字)
     body = doc.find(f"{_W}body")
     for el in list(body) if body is not None else []:
@@ -116,6 +120,8 @@ def docx_to_markdown(data: bytes) -> str:
                     level = int(ol.get(f"{_W}val", "9"))
                 is_list = ppr.find(f"{_W}numPr") is not None
             if level is not None and level < 9:
+                if is_list:
+                    numbered.add(len(items))
                 items.append(("h", level, text))
             else:
                 items.append(("li" if is_list else "p", None, text))
@@ -131,15 +137,19 @@ def docx_to_markdown(data: bytes) -> str:
     if levels:
         top = levels[0]
         tops = [i for i, (k, lv, _) in enumerate(items) if k == "h" and lv == top]
+        first, after = tops[0], items[tops[0] + 1: tops[0] + 2]
         if len(tops) == 1 and len(levels) > 1:
             title_level, section_level = top, levels[1]
+        elif len(tops) > 1 and after and after[0][:2] == ("h", top) and not _LIST_MARK.match(items[first][2]) and first not in numbered:
+            section_level = top                  # 單張名稱和章節用了同一種標題樣式：第一個當名稱，不是空的章節
+            items[first] = ("title", None, items[first][2])
         else:
             section_level = top
 
     lines: list[str] = []
     for kind, lv, text in items:
         text = text.replace("\n", "  \n")
-        if kind == "h" and lv == title_level:
+        if kind == "title" or (kind == "h" and lv == title_level):
             lines += [f"# {text}", ""]
         elif kind == "h" and lv == section_level:
             lines += [f"## {text}", ""]
@@ -492,8 +502,14 @@ def preview(dept_id: str, meta: dict, body: str, extracted: str, fmt: str, revie
     warnings += confirm
     lost = empty_sections(body)
     if lost:
-        errors.append(f"「{'」「'.join(lost)}」底下沒有內容，AI 會讀不到這幾行。請展開下面的「內容或編號不對，我要修改」：如果這幾行是條列，把前面的「## 」刪掉")
+        errors.append(f"「{'」「'.join(lost)}」底下沒有內容，AI 會讀不到這幾行。請展開下面的「內容或編號不對，我要修改」：如果這幾行是條列，把前面的「## 」刪掉；如果是單張名稱，改成「# 」")
     gone = dropped_headings(body, meta["title"])
+    lead = re.search(r"(?m)^# (.*)$", body)
+    if lead and "## " not in body[:lead.start()] and lead.group(1).strip() != meta["title"]:
+        # 第一個「# 」和單張名稱寫的不同：多半是名稱的另一種寫法，不擋，但要人看一眼
+        confirm.append(f"「{lead.group(1).strip()}」會當成單張名稱，AI 不會讀到這一行。如果它是其中一段的標題，請把前面的「# 」改成「## 」")
+        warnings.append(confirm[-1])
+        gone = [g for g in gone if g != lead.group(1).strip()]
     if gone:
         errors.append(f"「{'」「'.join(gone)}」前面只有一個「#」，AI 會讀不到這幾行。請展開下面的「內容或編號不對，我要修改」，把前面的「# 」改成「## 」")
     versus = text_changes(cur["body"], body) if cur else None

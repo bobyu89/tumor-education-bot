@@ -96,6 +96,19 @@ with TestClient(main.app) as client:
     a = last_alert("P001")
     check("升級為 high", a["level"] == "high" and "腹瀉" in a["trigger"])
     check("回覆建議盡快就醫", "盡快就醫" in r["response"])
+    check("網頁也寫出 119 與科室電話、提醒的是研究人員", "119" in r["response"] and "8792-7056" in r["response"]
+          and "提醒研究人員" in r["response"] and "護理站" not in r["response"])
+    for said in ("拉了8次，吃藥也沒用，算了", "沒有吐，可是拉了8次"):       # 中止用語、或正在問別的症狀：警示不可以消失
+        for first in ("我一直拉肚子", "一直想吐")[("吐" in said):][:1]:
+            client.post("/chat", json={"message": first}, headers=P2)
+            client.post("/chat", json={"message": "5分"}, headers=P2)
+            before = count_alerts("P001")
+            r = client.post("/chat", json={"message": said}, headers=P2).json()
+            check(f"評估中說「{said}」→ 仍建立緊急警示", r["is_emergency"] is True and count_alerts("P001") == before + 1
+                  and "次" in last_alert("P001", "high")["trigger"])
+            db.clear_assessment_state("P001")
+    r = client.post("/chat", json={"message": "我今天拉了8次肚子"}, headers=P2).json()
+    check("沒有先問，直接說次數也判緊急", r["is_emergency"] is True and last_alert("P001", "high")["trigger"].endswith("次"))
 
     print("\n=== 知識庫外提問 → info 進清單、不承諾回覆 ===")
     _orig = rag.retriever.query
@@ -150,7 +163,7 @@ _orig = rag.retriever.query
 rag.retriever.query = lambda *a, **k: []
 r = asyncio.run(process_message("P001", "可以幫我掛號嗎", channel="line"))
 rag.retriever.query = _orig
-check("轉介：不保證有人回覆", "不保證" in r.response and "會盡快回覆" not in r.response)
+check("轉介：說明不會即時回覆", "不會即時回覆" in r.response and "會盡快回覆" not in r.response)
 
 print("\n=== LLM system prompt 安全規則依管道 ===")
 check("LINE：不叫按呼叫鈴、給電話", "呼叫鈴" not in build_prompt(None, [], channel="line")

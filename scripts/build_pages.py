@@ -174,7 +174,7 @@ def export_redflag() -> dict:
         "selfHarm": rf.HIGH_SELF_HARM, "high": high, "medium": medium,
         "tempHigh": profile.temp_high, "tempMedium": profile.temp_medium,
         "negCues": rf._NEG_CUES, "fillers": rf._FILLERS, "hypothetical": rf._HYPOTHETICAL,
-        "ambient": rf._AMBIENT, "clauseSplit": rf._CLAUSE_SPLIT.pattern,
+        "ambient": rf._AMBIENT, "clauseSplit": rf._CLAUSE_SPLIT.pattern, "sentenceSplit": rf._SENTENCE_SPLIT.pattern, "stool": rf.STOOL,
         "tempRe": rf._TEMP_RE.pattern, "tempCtxRe": rf._TEMP_CTX_RE.pattern,
         "zhTempRe": rf._ZH_TEMP_RE.pattern, "zhNum": rf._ZH_NUM,
     }

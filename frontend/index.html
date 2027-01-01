@@ -870,7 +870,7 @@
 
   <div class="emergency-banner" id="emergency-banner">
     <span>⚠️</span>
-    <span id="emergency-text">偵測到需要注意的狀況，請按呼叫鈴讓護理師知道。</span>
+    <span id="emergency-text">偵測到需要注意的狀況。住院中請按呼叫鈴；不在醫院請撥打 119。</span>
   </div>
 
   <div class="typing-indicator" id="typing" style="padding: 0 16px 8px; gap:6px;">
@@ -1102,12 +1102,12 @@
             <table class="wb-table"><tr><th>標示</th><th>意思</th><th>您要做什麼</th><th>多久內</th></tr>
               <tr><td><span class="wb-tag s-urgent"><svg class="wb-i" aria-hidden="true"><use href="#i-urgent"/></svg>緊急</span></td><td>病人說的話符合急症，例如發燒、喘不過氣</td><td>確認病人是否已就醫</td><td>1 小時</td></tr>
               <tr><td><span class="wb-tag s-care"><svg class="wb-i" aria-hidden="true"><use href="#i-care"/></svg>不舒服</span></td><td>有症狀，但還不到急症</td><td>傳訊息關心</td><td>4 小時</td></tr>
-              <tr><td><span class="wb-tag s-unanswered"><svg class="wb-i" aria-hidden="true"><use href="#i-help"/></svg>沒答到</span></td><td>衛教資料裡沒有答案，AI 沒有回答</td><td>由您回答，或告訴病人該問誰</td><td>1 天</td></tr>
-              <tr><td><span class="wb-tag s-check"><svg class="wb-i" aria-hidden="true"><use href="#i-check"/></svg>要檢查</span></td><td>AI 回答了，但沒有寫依據或對不上；或病人沒收到回覆</td><td>看一下對不對，或決定要不要聯絡病人</td><td>1 天</td></tr></table>
+              <tr><td><span class="wb-tag s-unanswered"><svg class="wb-i" aria-hidden="true"><use href="#i-help"/></svg>沒答到</span></td><td>衛教資料裡沒有答案，AI 沒有回答</td><td>由您回答，或告訴病人該問誰</td><td>1 個工作日</td></tr>
+              <tr><td><span class="wb-tag s-check"><svg class="wb-i" aria-hidden="true"><use href="#i-check"/></svg>要檢查</span></td><td>AI 回答了，但沒有寫依據或對不上；或病人沒收到回覆</td><td>看一下對不對，或決定要不要聯絡病人</td><td>1 個工作日</td></tr></table>
             <p>每種都有自己的顏色、圖示和文字，看不清楚顏色也能分辨。</p></article>
 
           <article id="hp-urgent"><h3>收到緊急警示</h3>
-            <p>病人已經先收到固定的就醫文字：用 LINE 的請他撥打 119 或聯絡科室，用網頁的請他按呼叫鈴。您要確認病人真的有得到幫忙。</p>
+            <p>病人已經先收到固定的就醫文字：請他撥打 119 或聯絡科室（住院中按呼叫鈴）。您要確認病人真的有得到幫忙。</p>
             <ol class="steps"><li><span>畫面上方出現紅色橫條，按 <kbd>現在處理</kbd>。</span></li>
               <li><span>按 <kbd>傳訊息給病人</kbd>，內容已經幫您打好，可以直接送出。</span></li>
               <li><span>病人 60 分鐘沒回覆，或訊息沒送到，畫面會寫「請改打電話」。電話在您保管的病人代號對照表。</span></li>
@@ -1118,7 +1118,7 @@
             <ol class="steps"><li><span>在首頁按「沒答到」，選一則。</span></li>
               <li><span>按 <kbd>傳訊息給病人</kbd>，寫下回答，或告訴病人可以問誰。</span></li>
               <li><span>按 <kbd>傳送</kbd>。有綁定 LINE 的病人，這件事就完成了。</span></li>
-              <li><span>沒有綁定 LINE 的病人要登入網頁才看得到，所以這件事會留著。確定病人看到了，或打過電話，再按 <kbd>已處理好了</kbd>。</span></li></ol>
+              <li><span>沒有綁定 LINE 的病人可能看不到，所以這件事會留著。請打電話告訴病人，再按 <kbd>已處理好了</kbd>。</span></li></ol>
             <p>訊息只用來關心、協助就醫和說明衛教內容。不要下診斷、不要請病人調整用藥，也不要寫病人姓名。</p></article>
 
           <article id="hp-check"><h3>檢查 AI 的回答</h3>
@@ -1199,9 +1199,12 @@ async function apiFetch(path, opts = {}) {
   let res;
   // 沒有回應就放棄，否則畫面會一直停在「傳送中」。AI 回答與單張處理比較久，另外放寬
   const limit = /^\/(chat|admin\/leaflets|export)/.test(path) ? 180000 : 20000;
-  try { res = await fetch(`${API}${path}`, { signal: AbortSignal.timeout(limit), ...opts, headers }); }
-  catch (e) { throw new Error(e.name === 'TimeoutError' ? '伺服器太久沒有回應，不確定有沒有成功。請先重新整理，看一下結果再決定要不要重做'
-    : '連不上伺服器。請確認網路後再試一次'); }
+  // 不用 AbortSignal.timeout：iOS 15 以前沒有，所有功能（包括病人送訊息）都會失敗
+  const stop = new AbortController();
+  const slow = new Error('伺服器太久沒有回應，不確定有沒有成功。請先重新整理，看一下結果再決定要不要重做');
+  setTimeout(() => stop.abort(slow), limit);
+  try { res = await fetch(`${API}${path}`, { signal: stop.signal, ...opts, headers }); }
+  catch { throw stop.signal.aborted ? slow : new Error('連不上伺服器。請確認網路後再試一次'); }
   if (res.status === 401) {
     if (authToken) {                    // 自動更新可能同時有好幾個請求，只提醒一次
       authToken = '';
@@ -1415,12 +1418,12 @@ async function sendMessage() {
       const banner = document.getElementById('emergency-banner');
       // 不宣稱「護理師已收到通知」：系統只能保證送出提醒，無法保證有人當下看到（2026-11 同儕審查）
       document.getElementById('emergency-text').textContent =
-        `偵測到需要注意的狀況：${data.emergency_keywords.join('、')}。系統已記錄，請按呼叫鈴讓護理師知道，不要等待系統回覆。`;
+        `偵測到需要注意的狀況${data.emergency_keywords.length ? '：' + data.emergency_keywords.join('、') : ''}。住院中請按呼叫鈴；不在醫院請撥打 119。不要等待系統回覆。`;
       banner.classList.add('show');
     }
   } catch (e) {
     showTyping(false);
-    appendMessage('ai', '⚠️ 連線失敗，請稍後再試或通知護理師。');
+    appendMessage('ai', '⚠️ 連線失敗，訊息沒有送出。身體不舒服時不要等待：住院中請按呼叫鈴，不在醫院請撥打 119。');
   }
 }
 
@@ -1718,7 +1721,7 @@ const QUALITY_WHY = {
   llm_error: '當時無法取得 AI 回答，病人收到的是「請稍後再試」。',
   llm_emergency: '固定規則沒有抓到，由 AI 判斷可能是急症，病人已收到就醫指引。',
   redflag_shortcut: '符合緊急症狀，病人已收到固定的就醫指引，沒有使用 AI 回答。',
-  safety_escalation: '回答是請病人就醫的安全指引，不需要單張依據。',
+  safety_escalation: 'AI 請病人撥打 119 或 1925，但系統沒有判為緊急，也沒有通知研究人員。請看病人說了什麼，需要時聯絡病人。',
   assessment: '系統正在詢問症狀嚴重度。',
   assessment_escalated: '症狀評估達到門檻，病人已收到就醫或聯絡醫療團隊的建議。',
   staff_reply_ack: '病人在回覆研究人員，AI 沒有回答。',
@@ -2033,8 +2036,8 @@ async function sendStaffMessage() {
     const out = await res.json();
     if (res.ok) {
       if (staffDraft === d) staffDraft = null;
-      if (out.error) alert(`LINE 沒有傳成功：${out.error}。\n病人登入網頁時才看得到這則訊息，緊急時請直接打電話。`);
-      else if (out.via !== 'line') toast('病人沒有綁定 LINE，登入網頁才看得到');       // 病人可能看不到，不自動結案
+      if (out.error) alert(`LINE 沒有傳成功：${out.error}。\n病人可能看不到這則訊息，請直接打電話。`);
+      else if (out.via !== 'line') toast('病人沒有綁定 LINE，可能看不到，請打電話告訴病人');       // 病人可能看不到，不自動結案
       else if (ONE_WAY.includes(d.level)) {
         const ack = await apiFetch(`/alerts/${d.id}/ack`, { method: 'POST' });
         toast(ack.ok || ack.status === 409 ? '已交給 LINE 傳送，這件事完成了' : '訊息已交給 LINE 傳送，請再按「已處理好了」');
@@ -2050,7 +2053,7 @@ async function sendStaffMessage() {
 function sentLabel(m) {
   if (m.read_at) return '網頁已讀';
   if (m.via === 'line') return '已交給 LINE 傳送';
-  return m.error ? `LINE 傳送失敗：${m.error}` : '未綁定 LINE，登入網頁才看得到';
+  return m.error ? `LINE 傳送失敗：${m.error}` : '未綁定 LINE，病人可能看不到';
 }
 
 function contactHtml(a, closed = false) {
@@ -2104,13 +2107,19 @@ function showLive(data) {
   beep();
 }
 function hideLive() { liveAlert = null; document.getElementById('live-banner').hidden = true; }
+let openingLive = false;
 async function openLive() {
   const d = liveAlert;
-  if (!d || !dropDraft('')) return;
-  resetFind('todo');
-  showView('replies', { load: false });
+  if (!d || openingLive || !dropDraft('')) return;
+  openingLive = true;
   let loaded = false;
-  for (let n = 0; n < 4 && !loaded; n++) loaded = await loadReplies();        // 剛好在存別筆時，清單會被換掉，再載入一次
+  try {
+    for (let n = 0; n < 4 && !loaded; n++) {     // 載入時剛好存別筆或換了分類，清單會被換掉：回到「全部要處理」再載入一次
+      resetFind('todo');
+      showView('replies', { load: false });
+      loaded = await loadReplies() && WB.view === 'todo' && !WB.q && !WB.patient;
+    }
+  } finally { openingLive = false; }
   if (!loaded) { toast('沒有打開成功，請再按一次'); return; }                  // 橫條留著，不可以讓緊急警示無聲消失
   const same = WB.items.filter(i => i.patient_code === d.patient);
   const newest = Math.max(0, ...same.flatMap(i => i.alerts.filter(a => a.level === 'high' && !a.ack_at).map(a => a.id)));
@@ -2565,11 +2574,14 @@ async function kbPublish() {
 }
 
 async function kbDiscard() {
-  if (!confirm('刪掉這份檔案？（不影響目前使用中的版本）')) return;
+  const d = KB.draft;
+  if (!d || !confirm('刪掉這份檔案？（不影響目前使用中的版本）')) return;
   try {
-    await kbJson(await apiFetch(`/admin/leaflets/drafts/${KB.draft.id}`, { method: 'DELETE' }));
-    KB.draft = null;
-    document.getElementById('kb-work').innerHTML = '<div class="kb-msg">已刪掉，沒有影響病人</div>';
+    await kbJson(await apiFetch(`/admin/leaflets/drafts/${d.id}`, { method: 'DELETE' }));
+    if (KB.draft?.id === d.id) {                 // 等待時可能已經打開另一份，不可以蓋掉
+      KB.draft = null;
+      document.getElementById('kb-work').innerHTML = '<div class="kb-msg">已刪掉，沒有影響病人</div>';
+    } else toast('已刪掉，沒有影響病人');
     loadKbList();
   } catch (e) { alert(e.message); }
 }

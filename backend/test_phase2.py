@@ -66,7 +66,7 @@ db.clear_assessment_state("T2")
 assessment.start("T2", assessment._BY_KEY["mucositis"])
 r = assessment.advance("T2", db.get_assessment_state("T2"), "9")
 check("高分（≥7）→ escalate", r.done and r.escalate and r.escalate_level == "medium")
-check("回覆提到已通知護理師", "護理師" in r.reply)
+check("回覆由 chat_service 依管道組成（test_alerts 檢查文字）", r.escalate_level == "medium" and r.reply == "")
 
 print("\n=== 狀態機：有欄位症狀（腹瀉）低分但次數多 → 升級 ===")
 db.clear_assessment_state("T3")

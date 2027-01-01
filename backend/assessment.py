@@ -17,7 +17,6 @@ from dataclasses import dataclass, field as dc_field
 
 import db
 import departments
-from safety_text import escalation_reply
 
 ESAS_SEVERE = 7   # ESAS-r ≥ 7 視為嚴重
 
@@ -243,6 +242,16 @@ def advance(patient_code: str, state: dict, message: str, dept: str | None = Non
     return AssessmentResult(reply="", done=True)
 
 
+def is_high_count(state: dict, message: str, dept: str | None = None) -> bool:
+    """正在問腹瀉次數，而且這則回答一定會由 advance 判為緊急（有任何疑問就回 False，走紅旗）。"""
+    proto = get_protocol(state["symptom"], dept)
+    if (proto is None or proto.key != "diarrhea" or state["step"] != "ask_field" or proto.field_key != "count"
+            or proto.high_count is None or proto.escalate_count is None or not proto.escalates
+            or any(w in message for w in _ABORT)):
+        return False
+    return (_extract_count(message, "次回趟遍") or 0) >= proto.high_count
+
+
 def _complete(patient_code: str, proto: Protocol, data: dict) -> AssessmentResult:
     score = data.get("score")
     extra = {k: v for k, v in data.items() if k != "score"}
@@ -265,10 +274,8 @@ def _complete(patient_code: str, proto: Protocol, data: dict) -> AssessmentResul
                  {"symptom": proto.key, "score": score, "extra": extra, "escalate": escalate})
 
     if escalate:
-        detail = f"，{_fmt_field(proto, extra)}" if _fmt_field(proto, extra) else ""
-        # 網頁版回覆；LINE 由 chat_service 依管道改寫（含聯絡電話、不承諾即時回覆）
-        reply = escalation_reply("web", proto.name, score, detail, level, "")
-        return AssessmentResult(reply=reply, done=True, escalate=True,
+        # 回覆由 chat_service 依管道組成（含聯絡電話）
+        return AssessmentResult(reply="", done=True, escalate=True,
                                 escalate_level=level, symptom=proto.key,
                                 doc_code=proto.doc_code, score=score, extra=extra)
 

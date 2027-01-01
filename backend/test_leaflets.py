@@ -137,6 +137,10 @@ trap = trap.replace("## 一、發燒", "一、發燒").replace("## 二、持續"
 one = "# 化療飲食\n\n# 一、可以吃\n煮熟的食物\n\n# 二、不可以吃\n生魚片"
 check("只有一個 # 的章節標題會被指出來（開頭的文件標題不算）", leaflets.dropped_headings(one) == ["一、可以吃", "二、不可以吃"]
       and not leaflets.dropped_headings("護理指導資訊\n# 化療飲食\n## 說明\n內容", "化療飲食"))
+same = leaflets.docx_to_markdown(make_docx([("Heading1", "化療飲食"), ("Heading1", "可以吃"), ("Normal", "煮熟的食物"), ("Heading1", "不可以吃"), ("Normal", "生魚片")]))
+check("Word：單張名稱和章節同一種標題樣式 → 第一個當名稱", same.startswith("# 化療飲食") and same.count("## ") == 2 and not leaflets.empty_sections(same))
+listy = leaflets.docx_to_markdown(make_docx([("Heading1", "一、發燒"), ("Heading1", "二、嘔吐"), ("Normal", "休息")]))
+check("Word：條列寫成標題時不當名稱，照樣擋下來", leaflets.empty_sections(listy) == ["一、發燒"])
 check("## 標題底下只有 # 標題也算沒有內容", leaflets.empty_sections("## 何時就醫\n# 發燒\n## 日常\n休息") == ["何時就醫"])
 kept = index_vault.document_chunks("hemato-oncology", {"code": "T-1", "topic": "t", "category": "c"}, trap, leaflets._count_tokens)
 check("PDF：長得像章節標題的條列會被指出來", lost == ["一、何時要立即就醫", "一、發燒超過38度", "二、持續嘔吐超過24小時"])
@@ -238,6 +242,10 @@ with TestClient(main.app) as client:
     check("檔案沒寫版次 → 自動用上傳日期，不必先填表", d["meta"]["doc_version"].endswith("上傳") and d["preview"]["errors"] == []
           and any("版本" in n for n in d["detected"]))
     check("和目前使用中的版本比對增刪字數", d["preview"]["versus"]["added"] > 0 and not d["preview"]["is_new"])
+    lost = client.post("/admin/leaflets/drafts", headers=A, json={"dept": D, "filename": "ONC-99 標題.docx", "code": "ONC-99", "content_b64": b64(make_docx([
+        ("Heading1", "發燒超過38度請立即就醫"), ("Heading1", "持續嘔吐"), ("Normal", "請通知醫護人員")]))}).json()
+    check("第一行會當成單張名稱、又和原來的名稱不同 → 要人確認", any("發燒超過38度" in w for w in lost["preview"]["confirm"]))
+    client.delete(f"/admin/leaflets/drafts/{lost['id']}", headers=A)
     d = client.put(f"/admin/leaflets/drafts/{d['id']}", headers=A, json={"doc_version": "2026.01 一版"}).json()
     check("版本沒改 → 擋下上架", any("版本" in e for e in d["preview"]["errors"]))
     r = client.post(f"/admin/leaflets/drafts/{d['id']}/publish", headers=A, json={})
