@@ -57,8 +57,8 @@ def _help_text(channel: Channel, dept: str | None = None) -> str:
     return help_text(channel, _contact(dept))
 
 
-def _emergency_reply(channel: Channel, category: str = "other", dept: str | None = None) -> str:
-    return emergency_reply(channel, category, _contact(dept), departments.get(dept).safety_text)
+def _emergency_reply(channel: Channel, category: str = "other", dept: str | None = None, recorded: bool = True) -> str:
+    return emergency_reply(channel, category, _contact(dept), departments.get(dept).safety_text, recorded)
 
 
 def _dept_of(pid: str) -> str:
@@ -88,6 +88,14 @@ async def _notify(payload: dict, pid: str, trigger: str, level: str, msg_id: int
 
 
 async def process_message(pid: str, text: str, channel: Channel = "web") -> ChatResponse:
+    """處理一則病患訊息；系統回覆完成後，通知開著的工作台更新（網頁與 LINE 都一樣即時）。"""
+    try:
+        return await _process(pid, text, channel)
+    finally:
+        await manager.broadcast_event("REPLY_DONE", pid, channel)
+
+
+async def _process(pid: str, text: str, channel: Channel) -> ChatResponse:
     db.ensure_session(pid)
     dept = _dept_of(pid)      # 決定紅旗設定、症狀評估、知識庫範圍與緊急電話
 
@@ -96,12 +104,17 @@ async def process_message(pid: str, text: str, channel: Channel = "web") -> Chat
     pending = staff_chat.awaiting(pid)      # 要在存入這則訊息之前判斷
     msg_id = db.add_message(pid, "patient", text,
                             redflag_level=flag.severity,
-                            redflag_terms=flag.matched_keywords)
+                            redflag_terms=flag.matched_keywords, channel=channel)
+    db.CURRENT_TURN.set((pid, msg_id))      # 之後存的機器人回覆都對應到這一則
 
     if pending:
         await staff_chat.on_reply(pending, pid)
 
-    if flag.severity == "high":
+    # 評估正在問次數，病患回「拉了8次」：交給評估判為緊急，才會留下嚴重度與次數（通知一樣會送出）
+    state = None if pending else db.get_assessment_state(pid)
+    counted = bool(state and flag.matched_keywords) and all(k[-1] in "次回趟遍" for k in flag.matched_keywords) \
+        and assessment.is_high_count(state, text, dept)
+    if flag.severity == "high" and not counted:
         await _notify({
             "type": "EMERGENCY_ALERT", "severity": "high",
             "patient_id": pid,                       # 只送假名代號，不送真名（資安審查 S2/S5）
@@ -119,6 +132,8 @@ async def process_message(pid: str, text: str, channel: Channel = "web") -> Chat
         db.add_message(pid, "bot", reply, answer_quality="redflag_shortcut")
         return _response(pid, reply, is_emergency=True, keywords=flag.matched_keywords)
 
+    await manager.broadcast_event("NEW_MESSAGE", pid, channel)      # 緊急的已經另外推播，不讓它多等這一步
+
     # MEDIUM：推播（非緊急）＋進入未確認清單，不論之後走評估或衛教路徑都只記一次
     await _record_medium_alert(pid, flag, msg_id, channel, text)
 
@@ -128,7 +143,6 @@ async def process_message(pid: str, text: str, channel: Channel = "web") -> Chat
         return _response(pid, reply, keywords=flag.matched_keywords)
 
     # ② 症狀結構化追問
-    state = db.get_assessment_state(pid)
     if state:
         ar = assessment.advance(pid, state, text, dept)
         if not ar.done:
@@ -170,13 +184,9 @@ async def _escalate(pid: str, ar, msg_id: int, channel: Channel, dept: str | Non
         "keywords": [name], "via": "assessment",
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }, pid, f"{name} {ar.score}/10", ar.escalate_level, msg_id)
-    if channel == "line":
-        proto = assessment.get_protocol(ar.symptom, dept)
-        field = assessment._fmt_field(proto, ar.extra) if proto else ""
-        reply = escalation_reply("line", name, ar.score, f"，{field}" if field else "",
-                                 ar.escalate_level, _contact(dept))
-    else:
-        reply = ar.reply
+    proto = assessment.get_protocol(ar.symptom, dept)
+    field = assessment._fmt_field(proto, ar.extra) if proto else ""
+    reply = escalation_reply(channel, name, ar.score, f"，{field}" if field else "", ar.escalate_level, _contact(dept))
     db.add_message(pid, "bot", reply, answer_quality="assessment_escalated")
     return _response(pid, reply, is_emergency=True, keywords=[name])
 

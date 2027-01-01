@@ -75,6 +75,14 @@ def age_staff_message(mid, minutes):
     run_sql("UPDATE alerts SET ts=? WHERE id=(SELECT alert_id FROM staff_messages WHERE id=?) AND ts>?", ts, mid, ts)
 
 
+def ago(minutes):
+    return (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat()
+
+
+def age_reply(pid, minutes):
+    run_sql("UPDATE messages SET ts=? WHERE id=(SELECT MAX(id) FROM messages WHERE patient_code=? AND role='patient')", ago(minutes), pid)
+
+
 with TestClient(main.app) as client:
     for i in (2, 3, 4):
         auth.create_user(f"P00{i}", "patient123", "patient", pseudonym=f"P00{i}")
@@ -216,10 +224,20 @@ with TestClient(main.app) as client:
     ack_all()
 
     chat("我發燒39度", P2); a2 = alert_of("P002")
-    age_staff_message(send(a2["id"]).json()["id"], 61); chat("已經就醫", P2)
+    age_staff_message(send(a2["id"]).json()["id"], 200); chat("已經就醫", P2); age_reply("P002", 100)
     check("回覆過就不提醒", asyncio.run(sc.remind_due()) == 0)
     mid = send(a2["id"], "請好好休息").json()["id"]
     check("研究人員補充一句，不會重新催打電話", item(a2["id"])["contact"] == {"state": "waiting", "wait_min": None})
+    run_sql("UPDATE staff_messages SET ts=? WHERE id=?", ago(61), mid)
+    check("已經就醫後補的一句，過 1 小時也不催", asyncio.run(sc.remind_due()) == 0)
+    ack_all()
+    chat("我發燒39度", P2); a2 = alert_of("P002")
+    age_staff_message(send(a2["id"]).json()["id"], 200); chat("還沒就醫", P2); age_reply("P002", 100)
+    mid = send(a2["id"], "請現在就去急診").json()["id"]
+    check("還沒就醫 → 再傳的訊息重新計時", item(a2["id"])["contact"] == {"state": "waiting", "wait_min": 60})
+    run_sql("UPDATE staff_messages SET ts=? WHERE id=?", ago(61), mid); line_calls.clear()
+    check("再傳的訊息 1 小時沒回覆 → 一樣提醒打電話", item(a2["id"])["contact"]["state"] == "call"
+          and asyncio.run(sc.remind_due()) == 1 and asyncio.run(sc.remind_due()) == 0)
     ack_all(); llm.clear(); chat("白血球低要注意什麼？", P2)
     check("結案後病患發問直接由 AI 回答", len(llm) == 1)
     chat("我發燒39度", P2); a2 = alert_of("P002"); age_staff_message(send(a2["id"]).json()["id"], 61); ack_all()
@@ -272,7 +290,7 @@ c.executescript("DROP TABLE staff_messages; ALTER TABLE alerts DROP COLUMN call_
                 "INSERT INTO schema_version VALUES (8,'x'); INSERT INTO alerts(patient_code,level,ts) VALUES ('P001','high','x');")
 c.close()
 db.init_db(); db.init_db()
-check("v8 → v9：保留資料、補上欄位與表", rows("SELECT MAX(version) v FROM schema_version")[0]["v"] == 9
+check("v8 → 最新版：保留資料、補上欄位與表", rows("SELECT MAX(version) v FROM schema_version")[0]["v"] == db.SCHEMA_VERSION
       and rows("SELECT call_reminded_at FROM alerts") == [{"call_reminded_at": None}] and rows("SELECT * FROM staff_messages") == [])
 
 print(f"\n通過 {_pass} / {_pass + _fail}")

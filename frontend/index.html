@@ -293,12 +293,6 @@
   /* ════════════════════════════════
      RESEARCHER SCREEN
   ════════════════════════════════ */
-  #researcher-screen {
-    flex-direction: row;
-    height: 100vh;
-    overflow: hidden;
-  }
-
   /* Left Sidebar */
   .r-sidebar {
     width: 280px; min-width: 280px;
@@ -307,15 +301,6 @@
     border-right: 1px solid rgba(189,201,198,0.3);
     overflow: hidden;
   }
-  .r-sidebar-header {
-    background: linear-gradient(135deg, var(--primary), var(--primary-light));
-    padding: 16px;
-    flex-shrink: 0;
-  }
-  .r-sidebar-header h2 {
-    color: white; font-size: 15px; font-weight: 700; margin-bottom: 2px;
-  }
-  .r-code { font-size: 11px; color: rgba(255,255,255,0.75); }
   .r-patient-list { flex: 1; overflow-y: auto; padding: 8px; }
   .r-patient-card {
     background: var(--surface-lowest);
@@ -331,25 +316,12 @@
   .r-patient-card.flag { border-left-color: var(--red-flag); }
   .r-card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
   .r-pid { font-weight: 600; font-size: 13px; color: var(--primary); }
-  .r-time { font-size: 11px; color: var(--outline); }
   .r-last-msg { font-size: 12px; color: var(--on-surface-var); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .flag-badge {
     background: var(--red-flag); color: white;
     border-radius: var(--radius-full);
     font-size: 10px; padding: 2px 7px; font-weight: 600;
   }
-  .online-dot { width: 8px; height: 8px; background: #4caf50; border-radius: 50%; display: inline-block; }
-  .r-stats {
-    padding: 12px 16px;
-    background: var(--surface-lowest);
-    border-top: 1px solid rgba(189,201,198,0.3);
-    display: flex; gap: 16px;
-    flex-shrink: 0;
-  }
-  .stat-item { text-align: center; }
-  .stat-num { font-size: 18px; font-weight: 700; color: var(--primary); font-family: 'Manrope'; }
-  .stat-label { font-size: 10px; color: var(--outline); }
-
   /* Center Main */
   .r-main {
     flex: 1; display: flex; flex-direction: column;
@@ -421,14 +393,7 @@
   }
   .admin-note { font-size: 11px; color: var(--outline); margin-top: 6px; }
   .notify-bad { color: var(--red-flag); font-weight: 600; margin-bottom: 6px; }
-  /* ── 單張管理（全螢幕面板）── */
-  .kb-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 1000; overflow: auto; }
-  .kb-panel { max-width: 1180px; margin: 16px auto; background: var(--surface); border-radius: var(--radius);
-              padding: 16px 20px 20px; min-height: calc(100vh - 32px); box-sizing: border-box; }
-  .kb-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-  .kb-head h3 { margin: 0; color: var(--primary); font-size: 18px; }
-  .kb-head select { padding: 5px 8px; border: 1px solid var(--outline-var); border-radius: 6px; font: inherit; }
-  .kb-close { margin-left: auto; cursor: pointer; font-size: 22px; color: var(--outline); background: none; border: 0; }
+  /* ── 單張管理 ── */
   .kb-cols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 16px; }
   .kb-card { background: var(--surface-lowest); border: 1px solid var(--outline-var); border-radius: 12px; padding: 12px; }
   .kb-card h4 { margin: 0 0 8px; font-size: 14px; color: var(--on-surface); }
@@ -458,34 +423,10 @@
   .kb-chunk { font-size: 11px; background: var(--surface-low); border-radius: 6px; padding: 6px 8px; margin: 4px 0;
               white-space: pre-wrap; }
   @media (max-width: 860px) {
-    .kb-panel { margin: 0; border-radius: 0; padding: 12px 16px; }
     .kb-cols { grid-template-columns: minmax(0, 1fr); }
     .kb-form { grid-template-columns: 1fr; }
     .kb-acts { white-space: normal; }
     .kb-acts .adm-btn { display: block; width: 100%; margin-bottom: 4px; white-space: nowrap; }
-  }
-  .tag-pill {
-    background: var(--surface-low);
-    border-radius: var(--radius-full);
-    padding: 3px 10px; font-size: 12px; color: var(--on-surface-var);
-  }
-  .r-alert-banner {
-    margin: 12px 20px 0;
-    background: #fff3e0;
-    border-left: 4px solid var(--amber);
-    border-radius: 12px;
-    padding: 10px 16px;
-    display: flex; align-items: center; gap: 10px;
-    display: none;
-  }
-  .r-alert-banner.show { display: flex; }
-  .alert-icon { font-size: 18px; }
-  .alert-text { flex: 1; font-size: 13px; color: #b45309; }
-  .alert-badge {
-    background: #e65100; color: white;
-    border-radius: var(--radius-full);
-    font-size: 10px; padding: 3px 10px; font-weight: 600;
-    flex-shrink: 0;
   }
   .r-timeline {
     flex: 1; overflow-y: auto;
@@ -529,57 +470,7 @@
     flex: 1; display: flex; align-items: center; justify-content: center;
     flex-direction: column; gap: 12px; color: var(--outline);
   }
-  .no-session-icon { font-size: 48px; opacity: 0.4; }
 
-  /* Right Panel */
-  .r-panel {
-    width: 300px; min-width: 300px;
-    background: var(--surface-lowest);
-    border-left: 1px solid rgba(189,201,198,0.3);
-    display: flex; flex-direction: column;
-    overflow-y: auto; padding: 16px;
-    gap: 16px;
-  }
-  .r-panel::-webkit-scrollbar { width: 4px; }
-  .r-section { }
-  .r-section-title {
-    font-size: 11px; font-weight: 700;
-    color: var(--on-surface-var); text-transform: uppercase;
-    letter-spacing: 0.8px; margin-bottom: 10px;
-  }
-  .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .summary-card {
-    background: var(--surface-low);
-    border-radius: 10px; padding: 10px;
-    text-align: center;
-  }
-  .summary-num { font-size: 22px; font-weight: 700; color: var(--primary); font-family: 'Manrope'; }
-  .summary-label { font-size: 10px; color: var(--outline); }
-  .flag-record {
-    background: #fff3e0;
-    border-left: 3px solid var(--red-flag);
-    border-radius: 10px;
-    padding: 10px 12px;
-    margin-bottom: 8px;
-  }
-  .flag-record-top { display: flex; justify-content: space-between; margin-bottom: 4px; }
-  .flag-pid { font-size: 12px; font-weight: 600; color: var(--red-flag); }
-  .flag-sev {
-    font-size: 10px; padding: 1px 7px;
-    border-radius: var(--radius-full);
-    font-weight: 600;
-  }
-  .sev-high { background: var(--red-flag); color: white; }
-  .sev-medium { background: var(--amber); color: white; }
-  .flag-kw { font-size: 12px; color: var(--on-surface); margin-bottom: 2px; }
-  .flag-time { font-size: 10px; color: var(--outline); }
-  .empty-flag { font-size: 13px; color: var(--outline); text-align: center; padding: 12px 0; }
-  .sev-info { background: var(--outline); color: white; }
-  .ack-item { background: var(--surface-low); border-radius: 10px; padding: 9px 11px; margin-bottom: 8px;
-              border-left: 3px solid var(--outline); }
-  .ack-item.high { border-left-color: var(--red-flag); }
-  .ack-item.medium { border-left-color: var(--amber); }
-  .ack-item.overdue { box-shadow: 0 0 0 2px var(--red-flag) inset; }
   .ack-thread { margin: 6px 0; display: flex; flex-direction: column; gap: 4px; }
   .ack-line { font-size: 12px; line-height: 1.5; padding: 5px 8px; border-radius: 8px; background: var(--surface-high); word-break: break-word; }
   .ack-line.staff { background: var(--mint); }
@@ -587,26 +478,13 @@
   .ack-contact { font-size: 12px; margin: 4px 0; color: var(--on-surface-var); }
   .ack-contact.call, .ack-contact.replied { font-weight: 700; padding: 5px 8px; border-radius: 8px; }
   .ack-contact.call { background: var(--red-flag); color: white; }
-  .ack-contact.replied { background: var(--mint); color: var(--on-surface); }
-  .ack-compose textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; line-height: 1.5; padding: 7px 8px;
-                          border: 1px solid var(--outline-var, #bbb); border-radius: 8px; resize: vertical; margin-top: 6px; }
-  .ack-actions { display: flex; gap: 6px; margin-left: auto; }
-  .ack-item .ack-btn.msg { background: var(--primary); }
-  .ack-item .ack-btn.plain { background: transparent; color: var(--on-surface-var); border: 1px solid var(--outline); }
-  .ack-btn:disabled { opacity: .5; cursor: default; }
+  .ack-contact.replied { background: #fdf0c8; color: #5c4500; }
   .timeline-msg.staff-msg { background: var(--surface-low); border-left: 3px solid var(--primary); align-self: flex-start; }
   .role-tag.staff { background: var(--primary); }
   .msg-bubble.ai.staff { border: 2px solid var(--primary); }
-  .ack-msg { font-size: 12px; color: var(--on-surface); margin: 3px 0; word-break: break-all; }
-  .ack-meta { font-size: 11px; color: var(--outline); display: flex; justify-content: space-between;
-              align-items: center; gap: 6px; flex-wrap: wrap; }
-  .ack-btn { border: none; border-radius: var(--radius-full); padding: 3px 10px; font-size: 12px;
-             background: var(--red-flag); color: white; cursor: pointer; }
-  .ack-item.medium .ack-btn, .ack-item.info .ack-btn { background: var(--amber); }
   .overdue-tag { color: var(--red-flag); font-weight: 700; }
   .ws-state { font-size: 11px; margin-left: 6px; }
   .ws-state.off { color: var(--red-flag); font-weight: 700; }
-  .action-btns { display: flex; flex-direction: column; gap: 8px; }
   .action-btn {
     background: var(--surface-low);
     border: none; cursor: pointer;
@@ -621,12 +499,325 @@
   .action-btn.warn { color: var(--amber); }
   .action-btn.warn:hover { background: #fff3e0; }
 
-  /* Responsive: mobile for researcher */
-  @media (max-width: 768px) {
-    #researcher-screen { overflow: auto; flex-direction: column; }
-    .r-sidebar { width: 100%; min-width: unset; height: auto; max-height: 40vh; }
-    .r-panel { width: 100%; min-width: unset; }
-    #chat-screen { max-width: 100%; }
+  @media (max-width: 768px) { #chat-screen { max-width: 100%; } }
+
+  /* ════════════════════════════════
+     研究工作台
+     設計原則：一進來只回答「現在要做什麼」；每個狀態＝顏色＋圖示＋文字，不單靠顏色。
+     狀態色通過色盲分辨檢查（任兩色 ΔE ≥ 6，且一律附圖示與文字）；文字對比 ≥ 4.5:1，多數 ≥ 7:1。
+     顏色只用來表示狀態，按鈕一律深藍，避免混淆。
+  ════════════════════════════════ */
+  #researcher-screen {
+    --ink: #101b33; --ink-2: #44506a; --line: #c3cad9; --plane: #eef1f7;
+    --c-urgent: #c4161c; --c-care: #e08a00; --c-unanswered: #1a6fe0; --c-check: #5b21b6; --c-done: #007d63;
+    --t-urgent: #ffe9e8; --t-care: #fff1cc; --t-unanswered: #e3ecff; --t-check: #eee6ff; --t-done: #dcf4ef;
+    --primary: #101b33; --primary-light: #1a6fe0; --mint: #e3ecff; --outline: #56617a; --outline-var: #c3cad9;
+    --surface: #eef1f7; --surface-low: #f4f6fa; --surface-high: #e1e6ef; --surface-container: #e9edf4;
+    --on-surface: #101b33; --on-surface-var: #44506a; --red-flag: #b01217; --amber: #8a4b00;
+    flex-direction: row; height: 100vh; overflow: hidden; font-size: 16px; line-height: 1.6; color: var(--ink);
+    font-family: 'Lexend', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif; }
+  #researcher-screen [hidden] { display: none !important; }
+  #researcher-screen h2, #researcher-screen h3, #researcher-screen h4 { font-family: inherit; line-height: 1.4; }
+  #researcher-screen button, #researcher-screen input, #researcher-screen select, #researcher-screen textarea { font-family: inherit; }
+  #researcher-screen :focus-visible { outline: 3px solid #1a6fe0; outline-offset: 2px; }
+  .wb-rail :focus-visible { outline-color: #ffc247 !important; }
+  .wb-i { width: 22px; height: 22px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .wb-skip { position: absolute; left: -999px; top: 0; z-index: 1200; background: #fff; color: #101b33; padding: 12px 18px; }
+  .wb-skip:focus { left: 8px; top: 8px; }
+
+  /* 左側選單 */
+  .wb-rail { width: 216px; flex-shrink: 0; background: var(--ink); color: #e6ebf5; display: flex; flex-direction: column; padding: 20px 12px 14px; overflow-y: auto; }
+  .wb-brand { padding: 0 12px 16px; display: flex; flex-direction: column; }
+  .wb-brand b { font-size: 20px; font-weight: 600; color: #fff; }
+  .wb-brand span { font-size: 14px; color: #b9c4da; }
+  .wb-nav { display: flex; flex-direction: column; gap: 4px; }
+  .wb-nav button { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 12px; border: 0; border-radius: 10px; background: none;
+                   color: inherit; font-size: 16px; text-align: left; cursor: pointer; white-space: nowrap; }
+  .wb-nav button:hover { background: rgba(255,255,255,.1); }
+  .wb-nav button.active { background: #fff; color: var(--ink); font-weight: 600; }
+  .wb-nav hr { border: 0; border-top: 1px solid rgba(255,255,255,.22); margin: 10px 12px; }
+  .wb-count { margin-left: auto; min-width: 28px; padding: 1px 8px; border-radius: 99px; background: #fff; color: var(--ink); font-size: 15px; font-weight: 600; text-align: center; }
+  .wb-nav .active .wb-count { background: var(--ink); color: #fff; }
+  .wb-count.urgent, .wb-nav .active .wb-count.urgent { background: var(--c-urgent); color: #fff; }
+  .wb-foot { margin-top: auto; padding: 16px 12px 0; font-size: 14px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .wb-foot .ws-state { margin: 0; font-size: 14px; color: #a5e8dc; }
+  .wb-foot .ws-state.off, .wb-foot .notify-bad { color: #ffd0cd; font-weight: 600; }
+  #researcher-screen .wb-foot .admin-note { margin: 0; line-height: 1.5; color: #b9c4da; }
+  #researcher-screen .wb-foot .notify-bad { color: #ffd0cd; }
+  .wb-logout { min-height: 44px; border: 1px solid #7f8cab; border-radius: 10px; background: none; color: #fff; font-size: 15px; padding: 0 18px; cursor: pointer; }
+  .wb-logout:hover { background: rgba(255,255,255,.1); }
+
+  .wb-body { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--plane); }
+  .wb-live { display: flex; align-items: center; gap: 12px; padding: 12px 24px; background: var(--c-urgent); color: #fff; font-size: 18px; }
+  .wb-live span { flex: 1; min-width: 0; }
+  .wb-live button { min-height: 44px; border: 0; border-radius: 10px; padding: 0 18px; background: #fff; color: #8f0e13; font-size: 16px; font-weight: 600; cursor: pointer; }
+  .wb-live button.plain { background: none; color: #fff; padding: 0 12px; text-decoration: underline; text-underline-offset: 3px; }
+  .wb-view { flex: 1; min-height: 0; display: flex; }
+  .wb-page { display: block; overflow-y: auto; padding: 24px 28px 40px; }
+  .wb-page > * { max-width: 1240px; }
+  .wb-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .wb-head h2 { font-size: 26px; font-weight: 700; color: var(--ink); margin-right: auto; }
+  .wb-page h3.sec { font-size: 18px; font-weight: 600; margin: 28px 0 12px; }
+  .wb-head select, .wb-find input { height: 44px; padding: 0 12px; border: 1px solid #7a869e; border-radius: 10px; background: #fff; font-size: 16px; color: var(--ink); }
+  .wb-lead { max-width: 62ch; margin: 8px 0 18px; font-size: 16px; line-height: 1.75; color: var(--ink-2); }
+  .wb-small { font-size: 15px; color: var(--ink-2); }
+  .wb-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 20px; border: 2px solid var(--ink); border-radius: 10px;
+            background: var(--ink); color: #fff; font-size: 16px; font-weight: 600; cursor: pointer; }
+  .wb-btn:hover { background: #26365e; }
+  .wb-btn.line { background: #fff; color: var(--ink); }
+  .wb-btn.line:hover { background: var(--t-unanswered); }
+  .wb-btn.big { min-height: 56px; padding: 0 30px; font-size: 19px; }
+  .wb-btn:disabled { opacity: .55; cursor: default; }
+  .wb-link { border: 0; background: none; min-height: 32px; padding: 4px 0; color: #0f4fb0; font-size: 15px; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .wb-empty { padding: 56px 24px; text-align: center; color: var(--ink-2); }
+  .wb-ch { display: inline-block; padding: 0 8px; border: 1px solid var(--ink); border-radius: 6px; font-size: 13px; font-weight: 600; line-height: 1.6; white-space: nowrap; color: var(--ink); background: #fff; }
+  .wb-ch.line { background: var(--ink); color: #fff; }
+
+  /* 首頁 */
+  .hm-guide { background: #fff; border: 2px solid var(--ink); border-radius: 16px; padding: 18px 22px; margin-top: 16px; }
+  .hm-guide h3 { font-size: 18px; }
+  .hm-guide ol { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; list-style: none; margin: 12px 0; counter-reset: s; }
+  .hm-guide li { counter-increment: s; display: flex; gap: 12px; }
+  .hm-guide li::before, .hp ol.steps > li::before { content: counter(s); flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; background: var(--ink); color: #fff; font-weight: 600; display: grid; place-items: center; }
+  .hm-next { display: grid; grid-template-columns: 200px minmax(0,1fr) auto; align-items: center; background: #fff; border-radius: 18px; overflow: hidden; margin-top: 16px; box-shadow: 0 2px 10px rgba(16,27,51,.10); }
+  .hm-next .st { align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px 12px; font-size: 22px; font-weight: 600; text-align: center; }
+  .hm-next .st .wb-i { width: 48px; height: 48px; }
+  .hm-next .st small { font-size: 15px; font-weight: 400; }
+  .hm-next .bd { padding: 22px 26px; min-width: 0; }
+  .hm-next .bd p { font-size: 16px; color: var(--ink-2); }
+  .hm-next .bd strong { display: block; font-size: 24px; line-height: 1.45; font-weight: 600; margin: 4px 0 8px; overflow-wrap: anywhere; }
+  .hm-next .go { padding: 0 28px 0 0; }
+  #researcher-screen .s-high, #researcher-screen .s-urgent { background: var(--c-urgent); color: #fff; }
+  #researcher-screen .s-medium, #researcher-screen .s-care { background: var(--c-care); color: var(--ink); }
+  #researcher-screen .s-info, #researcher-screen .s-unanswered { background: var(--c-unanswered); color: #fff; }
+  #researcher-screen .s-check, #researcher-screen .s-no_answer, #researcher-screen .s-review { background: var(--c-check); color: #fff; }
+  .hm-next .s-done { background: var(--c-done); color: #fff; }
+  .hm-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .hm-tile { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: start; border: 0; border-radius: 18px; padding: 18px 20px; text-align: left; cursor: pointer; min-height: 148px; }
+  .hm-tile .n { font-size: 48px; line-height: 1.1; font-weight: 600; }
+  .hm-tile .wb-i { width: 34px; height: 34px; }
+  .hm-tile .l { grid-column: 1 / -1; font-size: 19px; font-weight: 600; }
+  .hm-tile .d { grid-column: 1 / -1; font-size: 15px; }
+  .hm-tile:hover { box-shadow: inset 0 0 0 3px var(--ink); }
+  .hm-tile.zero { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); cursor: default; }
+  .hm-tile.zero .n { color: var(--ink-2); } .hm-tile.zero .wb-i { color: var(--c-done); }
+  .hm-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .hm-col { display: grid; gap: 16px; }
+  .hm-card { background: #fff; border-radius: 18px; padding: 18px 20px; box-shadow: 0 1px 4px rgba(16,27,51,.08); }
+  .hm-card h3 { font-size: 18px; font-weight: 600; }
+  .hm-card .sub { font-size: 14px; color: var(--ink-2); margin-bottom: 10px; }
+  .hm-feed { list-style: none; }
+  .hm-feed button { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 2px 12px; align-items: center; width: 100%; min-height: 60px; padding: 10px 4px; border: 0; border-top: 1px solid var(--surface-high); background: none; text-align: left; font-size: 16px; color: var(--ink); cursor: pointer; }
+  .hm-feed button:hover { background: var(--surface-low); }
+  .hm-feed .q { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hm-feed .m { font-size: 14px; color: var(--ink-2); white-space: nowrap; }
+
+  /* 圖表：直條／橫條，數字直接標，滑過或用鍵盤停留可看細節，下方有數字表 */
+  .ch-cols { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; height: 190px; list-style: none; border-bottom: 2px solid #7a869e; }
+  .ch-cols li { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; }
+  .ch-cols .v { font-size: 15px; font-weight: 600; }
+  .ch-cols .b { width: 24px; display: flex; flex-direction: column; gap: 2px; border-radius: 4px 4px 0 0; overflow: hidden; }
+  .ch-cols .b i { display: block; }
+  .ch-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; font-size: 14px; color: var(--ink-2); text-align: center; margin-top: 4px; }
+  .k-line { background: var(--ink); } .k-web { background: #6f86b5; } .k-other { background: #c3cad9; }
+  .ch-key { display: flex; gap: 16px; flex-wrap: wrap; font-size: 14px; margin-top: 8px; }
+  .ch-key span::before { content: ''; display: inline-block; width: 14px; height: 14px; border-radius: 4px; margin-right: 6px; vertical-align: -2px; background: var(--k); }
+  .ch-bars { list-style: none; display: grid; gap: 10px; }
+  .ch-bars li { position: relative; display: grid; grid-template-columns: 12.5em minmax(0,1fr); gap: 12px; align-items: center; font-size: 15px; }
+  .ch-bars .l { display: flex; align-items: center; gap: 6px; } .ch-bars .l .wb-i { width: 18px; height: 18px; }
+  .ch-bars .t { display: flex; align-items: center; gap: 8px; }
+  .ch-bars .t i { display: block; height: 20px; border-radius: 0 4px 4px 0; min-width: 2px; }
+  .ch-bars .t b { font-weight: 600; }
+  [data-tip]:hover::after, [data-tip]:focus-visible::after { content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%); z-index: 5; width: max-content; max-width: 240px;
+    background: var(--ink); color: #fff; font-size: 14px; line-height: 1.5; padding: 6px 10px; border-radius: 8px; white-space: pre-line; pointer-events: none; }
+  .ch-cols li[data-tip]:hover::after, .ch-cols li[data-tip]:focus-visible::after { bottom: auto; top: 0; }
+  .ch-table { margin-top: 10px; font-size: 14px; } .ch-table summary { cursor: pointer; color: #0f4fb0; min-height: 28px; }
+  .ch-table table, .wb-table { border-collapse: collapse; width: 100%; margin-top: 6px; }
+  .ch-table th, .ch-table td, .wb-table th, .wb-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--surface-high); font-variant-numeric: tabular-nums; }
+
+  /* 病人訊息：清單 */
+  .wb-list-pane { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+  .wb-list-pane .wb-head { padding: 20px 22px 12px; }
+  .wb-find { display: flex; gap: 8px; }
+  #wb-q { width: 190px; } #wb-patient { width: 110px; }
+  .wb-tabs { display: flex; gap: 8px; padding: 2px 22px 14px; flex-wrap: wrap; flex-shrink: 0; }
+  .wb-tabs button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; border: 1px solid #7a869e; border-radius: 99px; background: #fff; padding: 0 14px; font-size: 15px; color: var(--ink); cursor: pointer; white-space: nowrap; }
+  .wb-tabs button:hover { background: var(--t-unanswered); }
+  .wb-tabs button[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: #fff; font-weight: 600; }
+  .wb-tabs button .wb-i { width: 18px; height: 18px; }
+  .wb-rows { flex: 1; overflow-y: auto; padding: 0 22px 24px; }
+  .wb-row { display: grid; grid-template-columns: 112px minmax(0,1fr) auto; gap: 2px 14px; align-items: center; width: 100%; padding: 14px 16px; margin-bottom: 8px; border: 2px solid transparent; border-radius: 14px;
+            background: #fff; text-align: left; font-size: 16px; color: var(--ink); cursor: pointer; }
+  .wb-row:hover { border-color: #9aa6bf; }
+  .wb-row.sel { border-color: var(--ink); }
+  .wb-row .wb-tag { grid-row: 1 / span 2; }
+  .wb-row .q { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wb-row .a { grid-column: 2 / -1; font-size: 15px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wb-row .who { font-size: 14px; color: var(--ink-2); white-space: nowrap; }
+  .wb-row .late { color: #b01217; font-weight: 700; }
+  .wb-tag { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 8px; font-size: 15px; font-weight: 600; line-height: 1.5; white-space: nowrap; background: var(--surface-high); color: var(--ink); }
+  .wb-tag .wb-i { width: 18px; height: 18px; }
+  .wb-tag.done, .wb-tag.ok { background: var(--t-done); color: #00473f; }
+  .wb-more { display: flex; margin: 16px auto; }
+
+  /* 病人訊息：處理 */
+  .wb-detail { width: 46%; max-width: 600px; min-width: 400px; background: #fff; border-left: 1px solid var(--line); overflow-y: auto; }
+  .wb-d { padding: 22px 24px 36px; display: flex; flex-direction: column; gap: 16px; }
+  .wb-d-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .wb-d-head h3 { font-size: 22px; }
+  .wb-d-head .adm-meta { margin-left: auto; font-size: 14px; color: var(--ink-2); }
+  .wb-back { display: none; }
+  .wb-step { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 600; margin-top: 4px; }
+  .wb-step b { width: 30px; height: 30px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; font-size: 16px; }
+  .wb-why { font-size: 15px; color: var(--ink-2); }
+  .wb-qa { display: flex; flex-direction: column; gap: 10px; }
+  .wb-say { border-radius: 14px; padding: 12px 16px; font-size: 16px; line-height: 1.75; word-break: break-word; }
+  .wb-say small { display: block; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+  .wb-say.p { background: var(--t-care); border-top-left-radius: 2px; }
+  .wb-say.b { background: var(--surface-low); border-top-right-radius: 2px; }
+  .wb-src { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 14px; color: var(--ink-2); }
+  .wb-src button, .wb-src span.s { border: 1px solid #7a869e; background: #fff; border-radius: 8px; padding: 5px 10px; font-size: 14px; color: var(--ink); text-align: left; }
+  .wb-src button { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  .wb-act { border: 2px solid var(--ink); border-radius: 16px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+  .wb-act.high { border-color: var(--c-urgent); }
+  .wb-act h4 { font-size: 18px; font-weight: 600; }
+  .wb-act .how { font-size: 16px; }
+  .wb-act .meta { font-size: 14px; color: var(--ink-2); }
+  .wb-act textarea, .wb-act input { width: 100%; padding: 12px 14px; border: 1px solid #7a869e; border-radius: 10px; font-size: 16px; line-height: 1.7; color: var(--ink); resize: vertical; }
+  .wb-btns { display: flex; gap: 10px; flex-wrap: wrap; }
+  .wb-err { color: #b01217; font-size: 15px; font-weight: 600; }
+  .wb-done { font-size: 15px; background: var(--t-done); color: #00382f; border-radius: 12px; padding: 12px 16px; }
+  .wb-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #101b33; color: #fff; padding: 14px 24px; border-radius: 12px; font-size: 17px; z-index: 1100; box-shadow: 0 6px 24px rgba(16,27,51,.3); }
+
+  /* 沿用的元件：放大字級、改成同一套顏色 */
+  #researcher-screen .r-sidebar { width: 300px; background: transparent; border-right: 1px solid var(--line); }
+  #researcher-screen .r-patient-list { padding: 16px; }
+  #researcher-screen .r-patient-card { border: 2px solid transparent; padding: 12px 14px; }
+  #researcher-screen .r-patient-card.active { border-color: var(--ink); background: #fff; }
+  #researcher-screen .r-pid { font-size: 17px; } #researcher-screen .r-last-msg { font-size: 15px; }
+  #researcher-screen .flag-badge { font-size: 13px; background: var(--c-urgent); border-radius: 6px; }
+  #researcher-screen .r-patient-tag h3 { font-size: 20px; }
+  #researcher-screen .view-btn { min-height: 40px; font-size: 15px; padding: 0 16px; }
+  #researcher-screen .view-btn.active { background: var(--ink); color: #fff; }
+  #researcher-screen .timeline-msg { border-left: 0; }
+  #researcher-screen .timeline-msg.ai-msg { background: #fff; }
+  #researcher-screen .timeline-msg.patient-msg, #researcher-screen .timeline-msg.flag-msg { background: var(--t-care); }
+  #researcher-screen .timeline-msg.staff-msg { background: var(--t-unanswered); }
+  #researcher-screen .t-role { font-size: 14px; flex-wrap: wrap; } #researcher-screen .t-content { font-size: 16px; }
+  #researcher-screen .role-tag { font-size: 14px; border-radius: 6px; background: var(--ink); color: #fff; }
+  #researcher-screen .role-tag.ai { background: var(--surface-high); color: var(--ink); }
+  #researcher-screen .role-tag.flag { background: var(--c-urgent); }
+  #researcher-screen .log-item { grid-template-columns: 190px 92px 1fr; font-size: 15px; }
+  #researcher-screen .log-ts, #researcher-screen .log-who, #researcher-screen .log-legend { font-size: 14px; }
+  #researcher-screen .ack-line { font-size: 15px; padding: 10px 14px; } #researcher-screen .ack-line b { font-size: 14px; }
+  #researcher-screen .ack-contact { font-size: 16px; }
+  #researcher-screen .ack-contact.call, #researcher-screen .ack-contact.replied { padding: 10px 14px; }
+  #researcher-screen .ack-contact.call { background: var(--c-urgent); }
+  #researcher-screen .ack-contact.replied { background: var(--t-care); color: #4a3200; }
+  #researcher-screen .kb-card { border: 0; border-radius: 18px; padding: 18px 20px; box-shadow: 0 1px 4px rgba(16,27,51,.08); }
+  #researcher-screen .kb-card h4 { font-size: 18px; }
+  #researcher-screen .kb-table, #researcher-screen .kb-form, #researcher-screen .admin-form { font-size: 15px; }
+  #researcher-screen .kb-form input, #researcher-screen .admin-grid input, #researcher-screen .admin-grid select { min-height: 44px; padding: 0 12px; border: 1px solid #7a869e; border-radius: 10px; font-size: 16px; background: #fff; }
+  #researcher-screen .kb-badge { font-size: 14px; padding: 1px 10px; border-radius: 6px; }
+  #researcher-screen .kb-badge.up { background: var(--t-done); color: #00473f; }
+  #researcher-screen .kb-badge.off { background: var(--surface-high); color: var(--ink); }
+  #researcher-screen .kb-badge.draft { background: var(--t-care); color: #4a3200; }
+  #researcher-screen .kb-msg { font-size: 16px; padding: 12px 16px; border-radius: 12px; }
+  #researcher-screen .kb-msg.err { background: var(--t-urgent); color: #8f0e13; }
+  #researcher-screen .kb-msg.warn { background: var(--t-care); color: #4a3200; }
+  #researcher-screen .kb-msg.ok { background: var(--t-done); color: #00382f; }
+  #researcher-screen .kb-chunk { font-size: 15px; line-height: 1.75; padding: 12px 14px; border-radius: 12px; margin: 8px 0; }
+  #researcher-screen .kb-body-edit { font-size: 15px; }
+  #researcher-screen .adm-btn { min-height: 40px; padding: 0 14px; font-size: 15px; border-color: #7a869e; border-radius: 10px; }
+  #researcher-screen .adm-btn:hover { background: var(--t-unanswered); }
+  #researcher-screen .adm-row { padding: 12px 0; }
+  #researcher-screen .adm-meta, #researcher-screen .admin-note, #researcher-screen .code-hint { font-size: 14px; line-height: 1.6; color: var(--ink-2); }
+  #researcher-screen .code-box .code { font-size: 30px; }
+  #view-kb .kb-text { max-height: 60vh; overflow-y: auto; white-space: pre-wrap; font-size: 15px; line-height: 1.8; background: var(--surface-low); border-radius: 12px; padding: 14px 16px; margin-top: 12px; }
+
+  /* 衛教資料：放檔案 */
+  .kb-drop { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 20px; align-items: center; background: #fff; border: 3px dashed #1a6fe0; border-radius: 18px; padding: 24px 26px; }
+  .kb-drop .wb-i { width: 52px; height: 52px; color: #1a6fe0; }
+  .kb-drop b { font-size: 20px; } .kb-drop p { color: var(--ink-2); }
+  .kb-drop.over { background: var(--t-unanswered); border-style: solid; }
+  .kb-flow { display: flex; gap: 8px 24px; flex-wrap: wrap; list-style: none; margin: 12px 0 18px; font-size: 15px; color: var(--ink-2); counter-reset: s; }
+  .kb-flow li { counter-increment: s; } .kb-flow li::before { content: counter(s) ' '; font-weight: 700; color: var(--ink); }
+  .kb-q { display: grid; gap: 10px; margin-bottom: 18px; }
+  .kb-q:empty { margin: 0; }
+  .kb-qi { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 4px 16px; align-items: center; background: #fff; border-radius: 16px; padding: 14px 18px; box-shadow: 0 1px 4px rgba(16,27,51,.08); }
+  .kb-qi b { font-size: 17px; } .kb-qi p { font-size: 15px; color: var(--ink-2); }
+  .kb-sum { list-style: none; display: grid; gap: 6px; margin: 12px 0; font-size: 16px; }
+  .kb-sum li { display: grid; grid-template-columns: 7em minmax(0,1fr); gap: 10px; } .kb-sum span { color: var(--ink-2); }
+  .kb-cols { margin-top: 4px; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); }
+
+  .wb-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-top: 16px; align-items: start; }
+  .wb-wide { grid-column: 1 / -1; }
+  .wb-exports { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  .wb-audit { display: flex; flex-direction: column; gap: 4px; max-height: 420px; overflow-y: auto; }
+
+  /* 使用說明 */
+  #kb-work { position: sticky; top: 0; max-height: calc(100dvh - 48px); overflow-y: auto; align-self: start; }
+  .hp { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 32px; margin-top: 16px; align-items: start; }
+  .hp nav { position: sticky; top: 0; display: grid; gap: 2px; }
+  .hp nav a { display: block; padding: 10px 12px; border-radius: 10px; color: var(--ink); font-size: 16px; text-decoration: none; }
+  .hp nav a:hover { background: #fff; text-decoration: underline; }
+  .hp article { background: #fff; border-radius: 18px; padding: 26px 30px; margin-bottom: 16px; scroll-margin-top: 8px; }
+  .hp article h3 { font-size: 21px; margin-bottom: 8px; }
+  .hp article p { max-width: 62ch; margin: 8px 0; }
+  .hp article ul { margin: 8px 0 8px 1.3em; max-width: 60ch; } .hp article li { margin: 4px 0; }
+  .hp ol.steps { list-style: none; counter-reset: s; display: grid; gap: 14px; margin: 14px 0; max-width: 62ch; }
+  .hp ol.steps > li { counter-increment: s; display: grid; grid-template-columns: 32px minmax(0,1fr); gap: 14px; margin: 0; }
+  .hp .wb-table td:first-child, .hp .wb-table td:last-child, .hp .wb-table th { white-space: nowrap; }
+  .hp kbd { font-family: inherit; font-weight: 600; background: var(--surface-high); border-radius: 6px; padding: 1px 8px; white-space: nowrap; }
+
+  @media (max-width: 1100px) { .hm-tiles { grid-template-columns: repeat(2, 1fr); } .hm-grid { grid-template-columns: minmax(0,1fr); } .hm-next { grid-template-columns: 150px minmax(0,1fr); } .hm-next .go { grid-column: 1 / -1; padding: 0 22px 20px; } .hm-next .go .wb-btn { width: 100%; }
+    .kb-cols { grid-template-columns: minmax(0,1fr); } }
+  @media (max-width: 860px) {
+    #researcher-screen { flex-direction: column; }
+    .wb-rail { width: 100%; padding: 10px 10px 0; overflow: visible; }
+    .wb-brand { display: none; }
+    .wb-nav { flex-direction: row; overflow-x: auto; padding-bottom: 8px; }
+    .wb-nav hr { display: none; }
+    .wb-nav button { padding: 8px 14px; gap: 8px; }
+    .wb-foot { order: -1; margin: 0; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 0 6px 8px; gap: 4px 12px; }
+    .wb-foot #notify-state:not(.notify-bad) { display: none; }
+    .wb-logout { margin-left: auto; }
+    .wb-page { padding: 16px; }
+    .wb-head h2 { font-size: 22px; }
+    .hm-guide ol { grid-template-columns: 1fr; }
+    .hm-next { grid-template-columns: minmax(0,1fr); }
+    .hm-next .st { flex-direction: row; padding: 12px; } .hm-next .st .wb-i { width: 30px; height: 30px; }
+    .hm-next .bd { padding: 16px 18px; } .hm-next .bd strong { font-size: 20px; } .hm-next .go { padding: 0 18px 18px; }
+    .hm-tiles { gap: 10px; } .hm-tile { padding: 14px; min-height: 124px; } .hm-tile .n { font-size: 38px; } .hm-tile .l { font-size: 17px; }
+    .hm-feed button { grid-template-columns: auto minmax(0,1fr); } .hm-feed .m { grid-column: 2; }
+    .wb-list-pane .wb-head { padding: 14px 16px 10px; }
+    .wb-find { width: 100%; } #wb-q { flex: 1; width: auto; min-width: 0; }
+    .wb-tabs { padding: 2px 16px 12px; flex-wrap: nowrap; overflow-x: auto; }
+    .wb-rows { padding: 0 16px 20px; }
+    .wb-row { grid-template-columns: auto minmax(0,1fr); gap: 6px 10px; }
+    .wb-row .wb-tag { grid-row: 1; } .wb-row .who { grid-row: 1; grid-column: 2; justify-self: end; white-space: normal; text-align: right; }
+    .wb-row .q, .wb-row .a { grid-column: 1 / -1; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .wb-detail { display: none; width: 100%; max-width: none; min-width: 0; border: 0; }
+    #view-replies.open .wb-list-pane { display: none; } #view-replies.open .wb-detail { display: block; }
+    .wb-d { padding: 16px; } .wb-back { display: inline-block; }
+    .wb-btns .wb-btn { flex: 1; }
+    #view-patients { flex-direction: column; }
+    #researcher-screen .r-sidebar { width: 100%; min-width: 0; max-height: 34vh; border: 0; }
+    #view-patients .r-main { min-height: 0; }
+    #researcher-screen .log-item { grid-template-columns: 1fr; gap: 0; }
+    .wb-cards { grid-template-columns: minmax(0,1fr); }
+    .kb-drop { grid-template-columns: minmax(0,1fr); text-align: center; justify-items: center; }
+    .kb-qi { grid-template-columns: minmax(0,1fr); }
+    #view-kb .kb-table { display: block; overflow-x: auto; }
+    #kb-work { position: static; max-height: none; }
+    .hp { grid-template-columns: minmax(0,1fr); gap: 12px; } .hp nav { position: static; grid-template-columns: 1fr 1fr; } .hp article { padding: 18px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+  @media (forced-colors: active) { .hm-tile, .hm-next, .wb-tag, .wb-btn, .wb-act, .ch-cols i, .ch-bars i { border: 1px solid; forced-color-adjust: auto; } .ch-cols i, .ch-bars i { background: CanvasText !important; } }
+  @media print {
+    body, #researcher-screen, .wb-body, .wb-view { height: auto !important; overflow: visible !important; background: #fff !important; display: block !important; }
+    .wb-rail, .wb-live, .hp nav, .no-print, .wb-toast { display: none !important; }
+    .hp { display: block; } .hp article { break-inside: avoid; padding: 0 0 14px; }
   }
 </style>
 </head>
@@ -679,7 +870,7 @@
 
   <div class="emergency-banner" id="emergency-banner">
     <span>⚠️</span>
-    <span id="emergency-text">偵測到需要注意的狀況，請按呼叫鈴讓護理師知道。</span>
+    <span id="emergency-text">偵測到需要注意的狀況。住院中請按呼叫鈴；不在醫院請撥打 119。</span>
   </div>
 
   <div class="typing-indicator" id="typing" style="padding: 0 16px 8px; gap:6px;">
@@ -699,7 +890,7 @@
       <div class="chip" onclick="quickSend('噁心嘔吐怎麼改善？')">噁心嘔吐</div>
     </div>
     <div class="input-row">
-      <textarea class="chat-input" id="chat-input" placeholder="請輸入您的問題..." rows="1"
+      <textarea class="chat-input" id="chat-input" maxlength="5000" placeholder="請輸入您的問題..." rows="1"
         onkeydown="handleKey(event)" aria-describedby="privacy-note"></textarea>
       <button class="send-btn" onclick="sendMessage()">➤</button>
     </div>
@@ -707,193 +898,274 @@
   </div>
 </div>
 
-<!-- ══════════════ RESEARCHER ══════════════ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4zM8 9h8M8 12h5"/></symbol>
+  <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 5.200a3.500 3.500 0 010 6.300M18 14.500c2.200.8 3.500 2.700 3.500 5.500"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-2-1.500-5-2-9-2v14c4 0 7 .5 9 2 2-1.500 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20h16M7 20v-7M12 20V5M17 20v-10"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 115 0c0 1.800-2.500 2-2.500 4M12 17v.01"/></symbol>
+  <symbol id="i-urgent" viewBox="0 0 24 24"><path d="M12 3l10 18H2zM12 10v5M12 18v.01"/></symbol>
+  <symbol id="i-care" viewBox="0 0 24 24"><path d="M12 20C5 15 3 12 3 8.500A4.500 4.500 0 0112 7a4.500 4.500 0 019 1.500C21 12 19 15 12 20z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L21 21M8 10.500l2 2 3.500-4"/></symbol>
+  <symbol id="i-done" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.500l3 3 5.500-6.500"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5M12 18v-7M9 13.500l3-3 3 3"/></symbol>
+</defs></svg>
+<!-- ══════════════ 研究工作台 ══════════════ -->
 <div id="researcher-screen" class="screen">
-  <!-- Sidebar -->
-  <div class="r-sidebar">
-    <div class="r-sidebar-header">
-      <h2>研究者儀表板</h2>
-      <div class="r-code" id="r-code">R001</div>
+  <a class="wb-skip" href="#wb-main">跳到主要內容</a>
+  <nav class="wb-rail" aria-label="選單">
+    <div class="wb-brand"><b>研究工作台</b><span id="r-code">R001</span></div>
+    <div class="wb-nav">
+      <button data-view="home" onclick="showView('home')"><svg class="wb-i" aria-hidden="true"><use href="#i-home"/></svg>首頁</button>
+      <button data-view="replies" onclick="showView('replies')"><svg class="wb-i" aria-hidden="true"><use href="#i-chat"/></svg>病人訊息 <span class="wb-count" id="nav-todo" hidden></span></button>
+      <button data-view="patients" onclick="showView('patients')"><svg class="wb-i" aria-hidden="true"><use href="#i-people"/></svg>病人紀錄</button>
+      <hr>
+      <button data-view="kb" onclick="showView('kb')" data-admin><svg class="wb-i" aria-hidden="true"><use href="#i-book"/></svg>衛教資料</button>
+      <button data-view="data" onclick="showView('data')"><svg class="wb-i" aria-hidden="true"><use href="#i-chart"/></svg>研究資料</button>
+      <button data-view="admin" onclick="showView('admin')" data-admin><svg class="wb-i" aria-hidden="true"><use href="#i-gear"/></svg>帳號與通知</button>
+      <hr>
+      <button data-view="help" onclick="showView('help')"><svg class="wb-i" aria-hidden="true"><use href="#i-help"/></svg>使用說明</button>
     </div>
-    <div class="r-patient-list" id="r-patient-list">
-      <div style="padding:16px;text-align:center;color:var(--outline);font-size:13px;">
-        載入中...
-      </div>
-    </div>
-    <div class="r-stats">
-      <div class="stat-item">
-        <div class="stat-num" id="stat-sessions">0</div>
-        <div class="stat-label">今日對話</div>
-      </div>
-      <div class="stat-item">
-        <div class="stat-num" id="stat-flags" style="color:var(--red-flag)">0</div>
-        <div class="stat-label">紅旗警示</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Main -->
-  <div class="r-main">
-    <div class="r-patient-header" id="r-patient-header">
-      <div class="r-patient-tag">
-        <h3 id="r-viewing">請從左側選擇病患</h3>
-      </div>
-      <div class="view-toggle">
-        <button class="view-btn active" id="btn-view-chat" onclick="showConversation()">💬 對話</button>
-        <button class="view-btn" id="btn-view-log" onclick="showPatientLog()">📋 LOG</button>
-      </div>
-    </div>
-    <div class="r-alert-banner" id="r-alert-banner">
-      <span class="alert-icon">⚠️</span>
-      <span class="alert-text" id="r-alert-text"></span>
-      <span class="alert-badge">已記錄</span>
-    </div>
-    <div class="r-timeline" id="r-timeline">
-      <div class="no-session">
-        <div class="no-session-icon">📋</div>
-        <div>點選左側病患查看對話紀錄</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Right Panel -->
-  <div class="r-panel">
-    <div class="r-section">
-      <div class="r-section-title">本次摘要</div>
-      <div class="summary-grid">
-        <div class="summary-card">
-          <div class="summary-num" id="sum-msgs">—</div>
-          <div class="summary-label">訊息數</div>
-        </div>
-        <div class="summary-card">
-          <div class="summary-num" id="sum-flags">—</div>
-          <div class="summary-label">紅旗數</div>
-        </div>
-      </div>
-    </div>
-
-    <div class="r-section">
-      <div class="r-section-title">未確認警示 <span id="ack-count"></span>
-        <span class="ws-state off" id="ws-state">● 即時連線中斷</span></div>
+    <div class="wb-foot">
+      <span class="ws-state off" id="ws-state">● 即時連線中斷</span>
       <div id="notify-state" class="admin-note"></div>
-      <div id="ack-queue"><div class="empty-flag">載入中…</div></div>
+      <button class="wb-logout" onclick="logoutStaff()">登出</button>
+    </div>
+  </nav>
+
+  <div class="wb-body" id="wb-main" tabindex="-1">
+    <div class="wb-live" id="live-banner" role="alert" hidden>
+      <svg class="wb-i" aria-hidden="true"><use href="#i-urgent"/></svg><b>緊急</b><span id="live-text"></span>
+      <button onclick="openLive()">現在處理</button><button class="plain" onclick="hideLive()">稍後</button>
     </div>
 
-    <div class="r-section">
-      <div class="r-section-title">紅旗紀錄</div>
-      <div id="r-flag-records">
-        <div class="empty-flag">目前無警示紀錄</div>
+    <!-- 首頁：現在要做什麼 -->
+    <section class="wb-view wb-page" id="view-home">
+      <div class="wb-head"><h2>現在要做什麼</h2><span class="wb-small" id="home-time"></span></div>
+      <div class="hm-guide" id="home-guide" hidden>
+        <h3>第一次使用？只要會這三步</h3>
+        <ol><li><span>按下面的「開始處理」，系統會從最急的那一則開始。</span></li>
+          <li><span>看病人說了什麼，照畫面上寫的去做。</span></li>
+          <li><span>做完後會自動跳到下一則，直到全部處理完。</span></li></ol>
+        <div class="wb-btns"><button class="wb-btn" onclick="closeGuide()">知道了</button>
+          <button class="wb-btn line" onclick="openHelp('hp-start')">看完整說明</button></div>
       </div>
-    </div>
-
-    <div class="r-section">
-      <div class="r-section-title">快速操作</div>
-      <div class="action-btns">
-        <button class="action-btn" onclick="exportSession()">📤 匯出對話紀錄</button>
-        <button class="action-btn" onclick="refreshSessions()">🔄 重新整理</button>
-        <button class="action-btn warn" onclick="notifyNurse()">🔔 通知護理師</button>
+      <div id="home-next"><div class="wb-empty">載入中…</div></div>
+      <h3 class="sec">還有哪些事</h3>
+      <div class="hm-tiles" id="home-tiles"></div>
+      <h3 class="sec">最近狀況</h3>
+      <div class="hm-grid">
+        <div class="hm-col"><div class="hm-card"><h3>最新訊息</h3><p class="sub">LINE 和網頁的訊息都會自動出現，不用重新整理</p><ul class="hm-feed" id="home-feed"></ul></div>
+          <div id="home-symptoms"></div></div>
+        <div class="hm-col" id="home-charts"></div>
       </div>
-    </div>
+    </section>
 
-    <!-- ── 統計 / 匯出（Phase 3a）── -->
-    <div class="r-section">
-      <div class="r-section-title">症狀統計</div>
-      <div id="stats-box" style="font-size:12px;color:var(--outline);">尚未載入</div>
-      <button class="action-btn" style="margin-top:8px;" onclick="loadStats()">📊 載入世代統計</button>
-    </div>
-
-    <div class="r-section">
-      <div class="r-section-title">研究資料匯出（去識別化 CSV）</div>
-      <div class="action-btns">
-        <button class="action-btn" onclick="downloadCsv('symptom_scores')">⬇️ 症狀分數</button>
-        <button class="action-btn" onclick="downloadCsv('messages')">⬇️ 對話紀錄</button>
-        <button class="action-btn" onclick="downloadCsv('alerts')">⬇️ 紅旗事件</button>
-        <button class="action-btn" onclick="downloadCsv('staff_messages')">⬇️ 研究人員訊息</button>
-        <button class="action-btn" onclick="downloadCsv('comprehension_checks')">⬇️ 了解程度</button>
+    <!-- 病人訊息 -->
+    <section class="wb-view" id="view-replies" hidden>
+      <div class="wb-list-pane">
+        <div class="wb-head"><h2>病人訊息</h2>
+          <form class="wb-find" onsubmit="event.preventDefault(); wbSearch()">
+            <input id="wb-q" type="search" placeholder="搜尋內容" aria-label="搜尋提問或回答" maxlength="100" onsearch="wbSearch()">
+            <input id="wb-patient" placeholder="病人代號" aria-label="病人代號" maxlength="7" onchange="wbSearch()">
+            <button type="submit" hidden>搜尋</button>
+          </form></div>
+        <div class="wb-tabs" id="wb-tabs" role="group" aria-label="分類"></div>
+        <div class="wb-rows" id="wb-rows"><div class="wb-empty">載入中…</div></div>
       </div>
-      <div style="font-size:11px;color:var(--outline);margin-top:6px;">
-        匯出僅含假名代號（P001…），不含真實姓名。
-      </div>
-    </div>
+      <div class="wb-detail" id="wb-detail"><div class="wb-empty">從左邊選一則</div></div>
+    </section>
 
-    <!-- ── 管理者專區（只有 admin 看得到）── -->
-    <div id="admin-panel" style="display:none;">
-      <div class="r-section">
-        <div class="r-section-title">病患與 LINE 綁定</div>
-        <div id="code-box" class="code-box" style="display:none;"></div>
-        <div id="admin-patients" style="font-size:12px;color:var(--outline);">載入中…</div>
-        <details class="admin-form">
-          <summary>＋ 新增病患</summary>
-          <div class="admin-grid">
-            <input id="np-code" placeholder="代號 P012" maxlength="7">
-            <select id="np-dept" title="科別：決定知識庫範圍、紅旗設定與緊急電話"><option value="">科別（預設）</option></select>
-            <input id="np-cancer" placeholder="癌別">
-            <input id="np-age" type="number" min="0" max="120" placeholder="年齡">
-            <select id="np-gender"><option value="">性別</option><option>男</option><option>女</option><option>其他</option></select>
-            <select id="np-edu">
-              <option value="general">一般說明</option>
-              <option value="simple">淺白說明</option>
-              <option value="detailed">詳細說明</option>
-            </select>
-            <button class="action-btn" onclick="createPatient()">建立</button>
+    <!-- 病人紀錄 -->
+    <section class="wb-view" id="view-patients" hidden>
+      <div class="r-sidebar"><div class="r-patient-list" id="r-patient-list"></div></div>
+      <div class="r-main">
+        <div class="r-patient-header" id="r-patient-header">
+          <div class="r-patient-tag"><h3 id="r-viewing">請選擇病人</h3><span class="adm-meta" id="r-summary"></span></div>
+          <div class="view-toggle">
+            <button class="view-btn active" id="btn-view-chat" onclick="showConversation()">對話</button>
+            <button class="view-btn" id="btn-view-log" onclick="showPatientLog()">活動紀錄</button>
           </div>
-          <div class="admin-note">平台不收真名。代號與真人的對照請由研究團隊另行保管。</div>
-        </details>
-      </div>
-
-      <div class="r-section">
-        <div class="r-section-title">緊急警示通知</div>
-        <div id="notify-box" class="code-box" style="display:none;"></div>
-        <div id="notify-list" style="font-size:12px;color:var(--outline);">載入中…</div>
-        <details class="admin-form">
-          <summary>＋ 新增通知對象</summary>
-          <div class="admin-grid">
-            <input id="nc-label" placeholder="稱呼，例如研究護理師" maxlength="20">
-            <select id="nc-channel" onchange="notifyChannelChanged()">
-              <option value="line">LINE</option><option value="email">email</option></select>
-            <input id="nc-email" type="email" placeholder="email 地址" maxlength="254" style="display:none;grid-column:1/-1;">
-            <button class="action-btn" onclick="addNotifyContact()">新增</button>
-          </div>
-        </details>
-        <div class="action-btns" style="margin-top:8px;">
-          <button class="action-btn" onclick="testNotify()">📨 傳送測試訊息</button>
         </div>
-        <div class="admin-note">只通知「緊急」警示。訊息只有警示編號與時間，不含病患代號與症狀。</div>
+        <div class="r-timeline" id="r-timeline"><div class="no-session">從左邊選一位病人，看完整對話</div></div>
       </div>
+    </section>
 
-      <div class="r-section">
-        <div class="r-section-title">衛教單張</div>
-        <div class="action-btns">
-          <button class="action-btn" onclick="openKb()">📚 單張管理（上傳、上架、停用、版本）</button>
+    <!-- 衛教資料（管理者）-->
+    <section class="wb-view wb-page" id="view-kb" hidden>
+      <div class="wb-head"><h2>衛教資料</h2>
+        <span class="wb-small" id="kb-total"></span>
+        <select id="kb-dept" onchange="loadKbList()" title="科別" aria-label="科別"></select>
+        <button class="wb-link" onclick="openHelp('hp-kb')">怎麼用？</button></div>
+      <p class="wb-lead">AI 只會根據這裡「使用中」的資料回答病人。</p>
+      <div class="kb-drop" id="kb-drop">
+        <svg class="wb-i" aria-hidden="true"><use href="#i-up"/></svg>
+        <div><b>把檔案拖到這裡</b><p>Word、PDF 或 Markdown，可以一次放很多個</p></div>
+        <button class="wb-btn big" onclick="kbPick()">選擇檔案</button>
+        <input type="file" id="kb-file" accept=".docx,.pdf,.md,.markdown,.txt" multiple hidden onchange="kbAddFiles(this.files, KB.replaceCode); this.value = ''">
+      </div>
+      <ol class="kb-flow"><li>放檔案：系統自動讀出編號、版本和章節，切成小段</li><li>您看一眼內容對不對</li><li>按「開始使用」：立刻進入 AI 的資料庫</li></ol>
+      <div class="kb-q" id="kb-queue" aria-live="polite"></div>
+      <div class="kb-cols">
+        <div class="kb-card"><h4>目前的資料</h4><div id="kb-list">載入中…</div></div>
+        <div class="kb-card" id="kb-work"><div class="admin-note">按「查看／更換」，可以看 AI 讀到的內容、換新版或停用。</div></div>
+      </div>
+    </section>
+
+    <!-- 研究資料 -->
+    <section class="wb-view wb-page" id="view-data" hidden>
+      <div class="wb-head"><h2>研究資料</h2></div>
+      <div class="wb-cards">
+        <div class="kb-card"><h4>症狀統計</h4><div id="stats-box" class="wb-small">尚未載入</div></div>
+        <div class="kb-card"><h4>下載資料（CSV，可用 Excel 開啟）</h4>
+          <p class="admin-note">只有研究編號，沒有真實姓名。病人自己打的字已自動遮蔽個資，分析前仍請人工抽查。</p>
+          <div class="wb-exports">
+            <button class="wb-btn line" onclick="downloadCsv('messages')">對話紀錄</button>
+            <button class="wb-btn line" onclick="downloadCsv('symptom_scores')">症狀分數</button>
+            <button class="wb-btn line" onclick="downloadCsv('alerts')">警示紀錄</button>
+            <button class="wb-btn line" onclick="downloadCsv('staff_messages')">研究人員訊息</button>
+            <button class="wb-btn line" onclick="downloadCsv('comprehension_checks')">了解程度</button>
+          </div></div>
+      </div>
+    </section>
+
+    <!-- 帳號與通知（管理者）-->
+    <section class="wb-view wb-page" id="view-admin" hidden>
+      <div class="wb-head"><h2>帳號與通知</h2></div>
+      <div class="wb-cards" id="admin-panel">
+        <div class="kb-card">
+          <h4>病人與 LINE 綁定</h4>
+          <div id="code-box" class="code-box" style="display:none;"></div>
+          <div id="admin-patients" class="wb-small">載入中…</div>
+          <details class="admin-form">
+            <summary>新增病人</summary>
+            <div class="admin-grid">
+              <input id="np-code" placeholder="代號 P012" maxlength="7">
+              <select id="np-dept" title="科別：決定知識庫範圍、紅旗設定與緊急電話"><option value="">科別（預設）</option></select>
+              <input id="np-cancer" placeholder="癌別">
+              <input id="np-age" type="number" min="0" max="120" placeholder="年齡">
+              <select id="np-gender"><option value="">性別</option><option>男</option><option>女</option><option>其他</option></select>
+              <select id="np-edu">
+                <option value="general">一般說明</option>
+                <option value="simple">淺白說明</option>
+                <option value="detailed">詳細說明</option>
+              </select>
+              <button class="wb-btn" onclick="createPatient()">建立</button>
+            </div>
+            <div class="admin-note">系統不收真實姓名。代號與真人的對照請由研究團隊另行保管。</div>
+          </details>
+        </div>
+        <div class="kb-card">
+          <h4>緊急警示通知</h4>
+          <div id="notify-box" class="code-box" style="display:none;"></div>
+          <div id="notify-list" class="wb-small">載入中…</div>
+          <details class="admin-form">
+            <summary>新增通知對象</summary>
+            <div class="admin-grid">
+              <input id="nc-label" placeholder="稱呼，例如研究護理師" maxlength="20">
+              <select id="nc-channel" onchange="notifyChannelChanged()">
+                <option value="line">LINE</option><option value="email">email</option></select>
+              <input id="nc-email" type="email" placeholder="email 地址" maxlength="254" style="display:none;grid-column:1/-1;">
+              <button class="wb-btn" onclick="addNotifyContact()">新增</button>
+            </div>
+          </details>
+          <div class="kb-actions"><button class="adm-btn" onclick="testNotify()">傳送測試訊息</button></div>
+          <div class="admin-note">只通知「緊急」警示。訊息只有警示編號與時間，不含病人代號與症狀。</div>
+        </div>
+        <div class="kb-card wb-wide">
+          <h4>人員操作紀錄</h4>
+          <div class="wb-audit" id="audit-list"></div>
         </div>
       </div>
+    </section>
 
-      <div class="r-section">
-        <div class="r-section-title">人員存取稽核</div>
-        <div class="action-btns">
-          <button class="action-btn" onclick="showStaffAudit()">🛡️ 查看所有人員操作紀錄</button>
+    <!-- 使用說明：改了畫面上的按鈕或流程，這裡要一起改 -->
+    <section class="wb-view wb-page" id="view-help" hidden>
+      <div class="wb-head"><h2>使用說明</h2><button class="wb-btn line no-print" onclick="window.print()">列印或存成 PDF</button></div>
+      <div class="hp">
+        <nav aria-label="說明目錄">
+          <a href="#hp-start">每天怎麼用</a><a href="#hp-color">四種要處理的事</a><a href="#hp-urgent">收到緊急警示</a>
+          <a href="#hp-answer">回答病人的問題</a><a href="#hp-check">檢查 AI 的回答</a><a href="#hp-line">LINE 訊息</a>
+          <a href="#hp-data">查紀錄與下載</a><a href="#hp-kb" data-admin>換衛教資料</a><a href="#hp-admin" data-admin>新增病人與通知</a><a href="#hp-faq">常見問題</a>
+        </nav>
+        <div>
+          <article id="hp-start"><h3>每天怎麼用</h3>
+            <p>打開工作台，看首頁最上面那一格就好。</p>
+            <ol class="steps"><li><span>按 <kbd>開始處理</kbd>。系統已經排好順序，最急的在最前面；已經傳訊息、正在等病人回覆的會先排到後面，時間到了再回到前面。</span></li>
+              <li><span>看病人說了什麼、AI 回了什麼，再照「要做的事」處理。</span></li>
+              <li><span>處理完會自動跳到下一則。首頁顯示「都完成了」，就可以離開。</span></li></ol>
+            <p>畫面會自己更新，不用重新整理。</p></article>
+
+          <article id="hp-color"><h3>四種要處理的事</h3>
+            <table class="wb-table"><tr><th>標示</th><th>意思</th><th>您要做什麼</th><th>多久內</th></tr>
+              <tr><td><span class="wb-tag s-urgent"><svg class="wb-i" aria-hidden="true"><use href="#i-urgent"/></svg>緊急</span></td><td>病人說的話符合急症，例如發燒、喘不過氣</td><td>確認病人是否已就醫</td><td>1 小時</td></tr>
+              <tr><td><span class="wb-tag s-care"><svg class="wb-i" aria-hidden="true"><use href="#i-care"/></svg>不舒服</span></td><td>有症狀，但還不到急症</td><td>傳訊息關心</td><td>4 小時</td></tr>
+              <tr><td><span class="wb-tag s-unanswered"><svg class="wb-i" aria-hidden="true"><use href="#i-help"/></svg>沒答到</span></td><td>衛教資料裡沒有答案，AI 沒有回答</td><td>由您回答，或告訴病人該問誰</td><td>1 個工作日</td></tr>
+              <tr><td><span class="wb-tag s-check"><svg class="wb-i" aria-hidden="true"><use href="#i-check"/></svg>要檢查</span></td><td>AI 回答了，但沒有寫依據或對不上；或病人沒收到回覆</td><td>看一下對不對，或決定要不要聯絡病人</td><td>1 個工作日</td></tr></table>
+            <p>每種都有自己的顏色、圖示和文字，看不清楚顏色也能分辨。</p></article>
+
+          <article id="hp-urgent"><h3>收到緊急警示</h3>
+            <p>病人已經先收到固定的就醫文字：請他撥打 119 或聯絡科室（住院中按呼叫鈴）。您要確認病人真的有得到幫忙。</p>
+            <ol class="steps"><li><span>畫面上方出現紅色橫條，按 <kbd>現在處理</kbd>。</span></li>
+              <li><span>按 <kbd>傳訊息給病人</kbd>，內容已經幫您打好，可以直接送出。</span></li>
+              <li><span>病人 60 分鐘沒回覆，或訊息沒送到，畫面會寫「請改打電話」。電話在您保管的病人代號對照表。</span></li>
+              <li><span>確定病人已就醫或安全後，按 <kbd>已處理好了</kbd>。</span></li></ol>
+            <p>沒有人開著這個網頁時，系統會用 LINE 或 email 通知設定好的研究人員。</p></article>
+
+          <article id="hp-answer"><h3>回答病人的問題</h3>
+            <ol class="steps"><li><span>在首頁按「沒答到」，選一則。</span></li>
+              <li><span>按 <kbd>傳訊息給病人</kbd>，寫下回答，或告訴病人可以問誰。</span></li>
+              <li><span>按 <kbd>傳送</kbd>。有綁定 LINE 的病人，這件事就完成了。</span></li>
+              <li><span>沒有綁定 LINE 的病人可能看不到，所以這件事會留著。請打電話告訴病人，再按 <kbd>已處理好了</kbd>。</span></li></ol>
+            <p>訊息只用來關心、協助就醫和說明衛教內容。不要下診斷、不要請病人調整用藥，也不要寫病人姓名。</p></article>
+
+          <article id="hp-check"><h3>檢查 AI 的回答</h3>
+            <ol class="steps"><li><span>比對 AI 的回答和衛教單張。</span></li>
+              <li><span>正確：按 <kbd>沒有問題</kbd>。</span></li>
+              <li><span>有錯：按 <kbd>有錯，要更正</kbd>，寫下哪裡錯，再傳一則正確的說明給病人。病人已經收到的回答收不回來。</span></li></ol>
+            <p>其他看起來正常的回答，如果發現有錯，也可以在該則下面按「這則回答有問題」。</p>
+            <p>標示「沒回覆」的，是病人傳了訊息卻沒收到任何回覆，通常是當時系統出錯。要聯絡就按 <kbd>要聯絡病人</kbd>，不用就按 <kbd>不用處理</kbd>。</p></article>
+
+          <article id="hp-line"><h3>LINE 訊息</h3>
+            <p>LINE 接好後，病人在 LINE 說的話和 AI 的回覆會立刻出現在這裡，標示 <span class="wb-ch line">LINE</span>。不用另外打開 LINE 官方帳號。</p>
+            <ul><li><b>請都在這裡回覆病人。</b>在 LINE 官方帳號後台打的字，這裡看不到，也不會留下研究紀錄。</li>
+              <li>病人要先輸入通行碼完成綁定，系統才知道是哪一位。還沒綁定的人說的話不會出現在這裡。</li>
+              <li>貼圖、照片、語音不會出現在這裡，系統會請病人改用文字。</li>
+              <li>LINE 不提供「已讀」，系統只知道 LINE 收下了訊息。病人封鎖官方帳號時也看不出來，所以緊急時沒回覆就要打電話。</li></ul></article>
+
+          <article id="hp-data"><h3>查紀錄與下載</h3>
+            <ul><li><b>找一句話：</b>「病人訊息」上方可以搜尋內容或病人代號。</li>
+              <li><b>看一位病人的全部對話：</b>到「病人紀錄」選代號。</li>
+              <li><b>下載資料：</b>到「研究資料」，按要下載的項目，用 Excel 開啟。</li></ul>
+            <p>誰看了哪位病人、下載了什麼，都會留下紀錄。在「病人訊息」裡，同一位病人 10 分鐘內重複看只記一次。</p></article>
+
+          <article id="hp-kb" data-admin><h3>換衛教資料</h3>
+            <ol class="steps"><li><span>到「衛教資料」，把 Word、PDF 或 Markdown 檔拖進虛線框，可以一次放很多個。</span></li>
+              <li><span>系統會自動讀出編號、版本、標題和章節，切成小段。同一個編號會當成新版，取代舊的。標示「要您確認」的，要先看過原因。</span></li>
+              <li><span>按 <kbd>看內容</kbd>，確認和原檔一樣。PDF 容易斷行錯亂，一定要核對後打勾。</span></li>
+              <li><span>按 <kbd>開始使用</kbd>。下一位病人提問就會用新的內容。</span></li></ol>
+            <ul><li>放檔案不會影響病人，按了「開始使用」才會。</li>
+              <li>只換某一份：在清單按「查看／更換」，再按「換新版」。換錯了也在這裡，可以退回任何一版。</li>
+              <li>掃描成圖片的 PDF 讀不到字，請改用 Word 或可以選取文字的 PDF。</li>
+              <li><b>請只放院內核可的衛教單張。</b>研究論文也能讀進去，但病人會直接收到從論文來的回答，而論文沒有經過院內審核，也不在 IRB 核准的清單裡。</li>
+              <li>IRB 核准後要增加、停用或更換單張，先確認是否要送修正案。</li></ul></article>
+
+          <article id="hp-admin" data-admin><h3>新增病人與通知</h3>
+            <ol class="steps"><li><span>到「帳號與通知」，按「新增病人」，填代號（例如 P012），不要填姓名。</span></li>
+              <li><span>按 <kbd>發通行碼</kbd>，把畫面上的代碼交給病人。代碼只顯示一次。</span></li>
+              <li><span>病人加入 LINE 官方帳號，把代碼傳過去，就完成綁定。</span></li></ol>
+            <p>緊急通知：在同一頁「新增通知對象」，再按「傳送測試訊息」，確認真的收得到。建議至少設定兩個人。</p></article>
+
+          <article id="hp-faq"><h3>常見問題</h3>
+            <p><b>左下角寫「即時連線中斷」怎麼辦？</b><br>等幾秒，系統會自己重新連線。一直沒恢復，先檢查網路，再重新整理。</p>
+            <p><b>兩個人同時在處理會怎樣？</b><br>先完成的人會留下紀錄，另一人的畫面會顯示「已由其他人處理」。</p>
+            <p><b>打到一半離開會不見嗎？</b><br>畫面更新不會吃掉打到一半的字。換到別則或登出前，系統會先問您。</p>
+            <p><b>按錯「已處理好了」怎麼辦？</b><br>到「病人訊息」的「所有訊息」找到那一則，按「按錯了，重新列入要處理」，會恢復成原來的狀態。</p></article>
         </div>
       </div>
-    </div>
-  </div>
-</div>
-
-<!-- ══════════════ 單張管理（管理者）══════════════ -->
-<div id="kb-overlay" class="kb-overlay" style="display:none;" role="dialog" aria-label="單張管理">
-  <div class="kb-panel">
-    <div class="kb-head">
-      <h3>📚 衛教單張管理</h3>
-      <select id="kb-dept" onchange="loadKbList()" title="科別"></select>
-      <button class="action-btn" onclick="kbShowUpload()">＋ 上傳單張</button>
-      <button class="kb-close" onclick="closeKb()" aria-label="關閉">✕</button>
-    </div>
-    <div class="admin-note" style="margin:0 0 10px;">
-      單張內容請照院內核可版本上傳，系統只做格式轉換、不改寫。上架或停用後立即生效（下一則病人提問就使用新版），每一版都保留，可隨時退回。
-    </div>
-    <div class="kb-cols">
-      <div class="kb-card"><h4>目前的單張</h4><div id="kb-list">載入中…</div></div>
-      <div class="kb-card" id="kb-work"><div class="admin-note">選一份單張查看版本紀錄，或按「上傳單張」。</div></div>
-    </div>
+    </section>
   </div>
 </div>
 
@@ -924,11 +1196,22 @@ const API = '';
 async function apiFetch(path, opts = {}) {
   const headers = { ...(opts.headers || {}), 'X-Auth-Token': authToken };
   if (opts.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
-  const res = await fetch(`${API}${path}`, { ...opts, headers });
+  let res;
+  // 沒有回應就放棄，否則畫面會一直停在「傳送中」。AI 回答與單張處理比較久，另外放寬
+  const limit = /^\/(chat|admin\/leaflets|export)/.test(path) ? 180000 : 20000;
+  // 不用 AbortSignal.timeout：iOS 15 以前沒有，所有功能（包括病人送訊息）都會失敗
+  const stop = new AbortController();
+  const slow = new Error('伺服器太久沒有回應，不確定有沒有成功。請先重新整理，看一下結果再決定要不要重做');
+  setTimeout(() => stop.abort(slow), limit);
+  try { res = await fetch(`${API}${path}`, { signal: stop.signal, ...opts, headers }); }
+  catch { throw stop.signal.aborted ? slow : new Error('連不上伺服器。請確認網路後再試一次'); }
   if (res.status === 401) {
-    alert('登入已過期，請重新登入');
-    showScreen('login-screen');
-    throw new Error('unauthorized');
+    if (authToken) {                    // 自動更新可能同時有好幾個請求，只提醒一次
+      authToken = '';
+      alert('登入已過期，請重新登入');
+      showScreen('login-screen');
+    }
+    throw new Error('登入已過期，請重新登入');
   }
   return res;
 }
@@ -941,19 +1224,10 @@ async function loadStats() {
     const res = await fetch(`${API}/stats/overview`, { headers: { 'X-Auth-Token': authToken } });
     if (!res.ok) { box.textContent = res.status === 403 ? '權限不足' : '載入失敗'; return; }
     const d = await res.json();
-    let html = `<div>病患數：<b>${d.patients}</b>　紅旗：`
-      + `<b style="color:var(--red-flag)">${d.alerts.high}</b> 高 / ${d.alerts.medium} 中</div>`;
-    if (d.symptoms.length) {
-      html += '<table style="width:100%;margin-top:8px;border-collapse:collapse;font-size:12px;">'
-        + '<tr style="color:var(--outline);text-align:left;"><th>症狀</th><th>n</th><th>平均</th><th>嚴重</th></tr>';
-      for (const s of d.symptoms) {
-        html += `<tr><td>${s.symptom}</td><td>${s.n}</td><td>${s.avg_score ?? '—'}</td>`
-          + `<td style="color:${s.severe_n > 0 ? 'var(--amber)' : 'inherit'}">${s.severe_n}</td></tr>`;
-      }
-      html += '</table>';
-    } else {
-      html += '<div style="margin-top:6px;">尚無症狀分數</div>';
-    }
+    let html = `<div>病人 <b>${d.patients}</b> 位，緊急 <b>${d.alerts.high}</b> 次，不舒服 <b>${d.alerts.medium}</b> 次</div>`;
+    html += d.symptoms.length ? '<table class="wb-table"><tr><th>症狀</th><th>評估次數</th><th>平均嚴重度</th><th>7 分以上</th></tr>'
+      + d.symptoms.map(x => `<tr><td>${escHtml(x.name)}</td><td>${x.n}</td><td>${x.avg_score ?? '—'}</td><td>${x.severe_n}</td></tr>`).join('') + '</table>'
+      : '<div>還沒有症狀分數</div>';
     box.innerHTML = html;
   } catch { box.textContent = '無法連線伺服器'; }
 }
@@ -1083,13 +1357,12 @@ async function login() {
       if (!window._inboxTimer) window._inboxTimer = setInterval(pollStaffMessages, 15000);
     } else {
       document.getElementById('r-code').textContent = currentCode;
-      document.getElementById('admin-panel').style.display = data.role === 'admin' ? 'block' : 'none';
+      document.querySelectorAll('[data-admin]').forEach(el => { el.hidden = data.role !== 'admin'; });
+      if (WB.account !== data.account) { staffDraft = null; WB = { ...WB, account: data.account, items: [], cur: null }; }
       showScreen('researcher-screen');
-      loadSessions();
+      showView('home');
       connectNurseWS();
-      loadAlertQueue();
-      if (!window._alertTimer) window._alertTimer = setInterval(loadAlertQueue, 60000);
-      if (data.role === 'admin' && typeof loadAdminPatients === 'function') { loadAdminPatients(); loadNotify(); }
+      if (!window._wbTimer) window._wbTimer = setInterval(() => { if (!document.hidden) refreshView(); }, 20000);
     }
   } catch {
     showLoginError('無法連線伺服器，請稍後再試');
@@ -1109,7 +1382,7 @@ function hideLoginError() {
   document.getElementById('login-error').style.display = 'none';
 }
 
-function goBack() { staffDraft = null; showScreen('login-screen'); }
+function goBack() { showScreen('login-screen'); }
 function showScreen(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById(id).classList.add('active');
@@ -1145,12 +1418,12 @@ async function sendMessage() {
       const banner = document.getElementById('emergency-banner');
       // 不宣稱「護理師已收到通知」：系統只能保證送出提醒，無法保證有人當下看到（2026-11 同儕審查）
       document.getElementById('emergency-text').textContent =
-        `偵測到需要注意的狀況：${data.emergency_keywords.join('、')}。系統已記錄，請按呼叫鈴讓護理師知道，不要等待系統回覆。`;
+        `偵測到需要注意的狀況${data.emergency_keywords.length ? '：' + data.emergency_keywords.join('、') : ''}。住院中請按呼叫鈴；不在醫院請撥打 119。不要等待系統回覆。`;
       banner.classList.add('show');
     }
   } catch (e) {
     showTyping(false);
-    appendMessage('ai', '⚠️ 連線失敗，請稍後再試或通知護理師。');
+    appendMessage('ai', '⚠️ 連線失敗，訊息沒有送出。身體不舒服時不要等待：住院中請按呼叫鈴，不在醫院請撥打 119。');
   }
 }
 
@@ -1230,7 +1503,633 @@ function showTyping(show) {
   document.getElementById('typing').className = 'typing-indicator' + (show ? ' show' : '');
 }
 
-// ── Researcher ──
+// ── 研究工作台：頁面切換 ──
+let currentView = 'home';
+
+function showView(name, { load = true } = {}) {
+  currentView = name;
+  document.querySelectorAll('.wb-view').forEach(v => { v.hidden = v.id !== 'view-' + name; });
+  document.querySelectorAll('.wb-nav button').forEach(b => {
+    b.classList.toggle('active', b.dataset.view === name);
+    if (b.dataset.view === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  document.getElementById('view-replies').classList.remove('open');
+  if (!load) return;
+  if (name === 'home') loadHome();
+  if (name === 'replies') loadReplies();
+  if (name === 'patients') loadSessions();
+  if (name === 'kb') openKb();
+  if (name === 'data') loadStats();
+  if (name === 'admin') { loadAdminPatients(); loadNotify(); loadStaffAudit(); }
+}
+
+function logoutStaff() {
+  if (!dropDraft('') || !kbLeaveDraft()) return;
+  authToken = '';
+  location.reload();
+}
+
+function toast(text) {
+  document.querySelector('.wb-toast')?.remove();
+  const t = document.createElement('div');
+  t.className = 'wb-toast'; t.setAttribute('role', 'status'); t.textContent = text;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3500);
+}
+
+// ── 首頁：現在要做什麼（GET /home，backend/workbench.py）──
+// 每個狀態固定一組：顏色＋圖示＋文字（style、icon、name），全站共用
+const STATE = {
+  urgent: { name: '緊急', icon: 'urgent', desc: '病人可能是急症' },
+  care: { name: '不舒服', icon: 'care', desc: '有症狀，需要關心' },
+  unanswered: { name: '沒答到', icon: 'help', desc: '衛教資料裡沒有答案' },
+  check: { name: '要檢查', icon: 'check', desc: 'AI 的回答沒有寫清楚依據，或病人沒收到回覆' },
+};
+const KIND = { high: '緊急', medium: '不舒服', info: '沒答到', check: '要檢查', no_answer: '沒回覆', review: '要更正',
+               assessment: '症狀詢問', to_staff: '回覆您', ok: '正常', pending: '回答中' };
+const KIND_ICON = { high: 'urgent', medium: 'care', info: 'help', check: 'check', no_answer: 'check', review: 'check', done: 'done', ok: 'done' };
+const TODO_TEXT = { high: '確認病人是否已經就醫', medium: '傳訊息關心病人的狀況', info: '回答病人，或告訴病人該問誰',
+                    check: '看一下 AI 的回答對不對', no_answer: '病人沒有收到回覆，確認要不要聯絡', review: '傳訊息向病人更正' };
+const icon = (n) => `<svg class="wb-i" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const kindTag = (k, text) => `<span class="wb-tag s-${escHtml(k)} ${escHtml(k)}">${KIND_ICON[k] ? icon(KIND_ICON[k]) : ''}${escHtml(text || KIND[k] || '')}</span>`;
+const kindName = (i) => i.kind === 'review' && !i.answer ? '要聯絡' : KIND[i.kind];
+const channelTag = (c) => c === 'line' ? '<span class="wb-ch line">LINE</span>' : c === 'web' ? '<span class="wb-ch">網頁</span>' : '';
+
+async function loadHome() {
+  if (!authToken) return;
+  try {
+    const res = await apiFetch('/home');
+    if (!res.ok) throw new Error();
+    const d = await res.json();
+    WB.counts = d.counts;
+    renderNotifyState(d.notify); renderNavCount(); renderHome(d);
+  } catch {
+    const box = document.getElementById('home-next');
+    if (box.querySelector('.wb-empty')) box.innerHTML = '<div class="wb-empty">無法載入，請檢查網路後重新整理</div>';
+  }
+}
+
+function nextAction(i) {
+  const open = i.alerts.filter(a => !a.ack_at);
+  if (open.some(a => a.contact.state === 'call')) return '病人沒有回覆，請改打電話';
+  if (open.some(a => a.contact.state === 'replied')) return '病人回覆了，看一下內容';
+  if (open.some(a => a.contact.state === 'waiting' && ONE_WAY.includes(a.level))) return '已經傳訊息，確認病人看到後就可以結案';
+  if (open.some(a => a.contact.state === 'waiting')) return '已經傳訊息，等病人回覆';
+  return TODO_TEXT[i.kind] || '看一下這則訊息';
+}
+
+function renderHome(d) {
+  document.getElementById('home-time').textContent = `${new Date().toLocaleDateString('zh-TW', { month: 'long', day: 'numeric', weekday: 'long' })}・${now()} 更新`;
+  document.getElementById('home-guide').hidden = guideDone();
+  const n = d.next, c = d.counts;
+  setHtml('home-next', n ? `<div class="hm-next">
+      <div class="st s-${escHtml(n.kind)}">${icon(KIND_ICON[n.kind] || 'check')}${KIND[n.kind]}<small>${ago(minutesSince(n.ts))}</small></div>
+      <div class="bd"><p>${alertNo(n)}${escHtml(n.patient_code)} ${channelTag(n.channel)}</p>
+        <strong>${escHtml(oneLine(n.question || n.alerts[0].trigger).slice(0, 90))}</strong><p>要做的事：${nextAction(n)}</p></div>
+      <div class="go"><button class="wb-btn big" onclick="startTodo('todo')">開始處理</button></div></div>`
+    : `<div class="hm-next"><div class="st s-done">${icon('done')}都完成了</div>
+        <div class="bd"><strong>目前沒有要處理的事</strong><p>有新的事會自動出現在這裡，緊急時會發出聲音。</p></div>
+        <div class="go"><button class="wb-btn line" onclick="startTodo('all')">看全部訊息</button></div></div>`);
+  setHtml('home-tiles', Object.entries(STATE).map(([k, s]) => c[k]
+    ? `<button class="hm-tile s-${k}" data-k="${k}" onclick="startTodo(this.dataset.k)"><span class="n">${Number(c[k])}</span>${icon(s.icon)}<span class="l">${s.name}</span><span class="d">${s.desc}</span></button>`
+    : `<div class="hm-tile zero"><span class="n">0</span>${icon('done')}<span class="l">${s.name}</span><span class="d">目前沒有</span></div>`).join(''));
+  setHtml('home-feed', d.latest.map(i => `<li><button data-id="${Number(i.id)}" onclick="openMessage(+this.dataset.id)">
+      ${i.todo ? kindTag(i.kind) : kindTag('done', i.review || i.alerts.length ? '已處理' : i.answer ? '已回答' : '回答中')}
+      <span class="q">${escHtml(oneLine(i.question))}</span>
+      <span class="m">${channelTag(i.channel)} ${escHtml(i.patient_code)}・${escHtml(shortTime(i.ts))}</span></button></li>`).join('')
+    || '<li class="wb-empty">還沒有病人傳訊息</li>');
+  setHtml('home-charts', trendChart(d) + outcomeChart(d));
+  setHtml('home-symptoms', symptomChart(d));
+}
+
+// 內容沒變就不重畫，避免打斷正在用鍵盤或滑鼠看圖的人
+function setHtml(id, html) {
+  const el = document.getElementById(id);
+  if (el._html === html) return;
+  const focus = el.contains(document.activeElement) ? [...el.querySelectorAll('button,[tabindex]')].indexOf(document.activeElement) : -1;
+  const open = [...el.querySelectorAll('details')].map(x => x.open);
+  el._html = html; el.innerHTML = html;
+  el.querySelectorAll('details').forEach((x, i) => { x.open = !!open[i]; });
+  if (focus >= 0) el.querySelectorAll('button,[tabindex]')[focus]?.focus({ preventScroll: true });
+}
+
+function trendChart(d) {
+  const today = d.trend.length - 1, label = (t, i) => i === today ? '今天' : `${+t.day.slice(5, 7)}/${+t.day.slice(8)}`;
+  const sum = t => t.line + t.web + t.other, max = Math.max(1, ...d.trend.map(sum)), old = d.trend.some(t => t.other);
+  const parts = [['line', 'LINE', 'var(--ink)'], ['web', '網頁', '#6f86b5'], ...(old ? [['other', '舊資料，未記錄來源', '#c3cad9']] : [])];
+  const px = n => n ? Math.max(4, Math.round(n / max * 150)) : 0;
+  return `<div class="hm-card"><h3>近 7 天病人訊息</h3><p class="sub">共 ${d.messages} 則，來自 ${d.patients} 位病人</p>
+    <ul class="ch-cols">${d.trend.map((t, i) => { const tip = `${label(t, i)}\n` + parts.map(([k, n]) => `${n} ${t[k]} 則`).join('\n');
+      return `<li tabindex="0" data-tip="${escAttr(tip)}" aria-label="${escAttr(tip.replace(/\n/g, '，'))}"><span class="v">${sum(t) || ''}</span><span class="b">${
+        parts.slice().reverse().filter(([k]) => t[k]).map(([k]) => `<i class="k-${k}" style="height:${px(t[k])}px"></i>`).join('')}</span></li>`; }).join('')}</ul>
+    <div class="ch-days" aria-hidden="true">${d.trend.map((t, i) => `<span>${label(t, i)}</span>`).join('')}</div>
+    <div class="ch-key">${parts.map(([, n, c]) => `<span style="--k:${c}">${n}</span>`).join('')}</div>
+    ${dataTable(['日期', ...parts.map(p => p[1])], d.trend.map((t, i) => [label(t, i), ...parts.map(([k]) => t[k])]))}</div>`;
+}
+
+function barChart(title, sub, rows, heads) {
+  const max = Math.max(1, ...rows.map(r => r.n));
+  return `<div class="hm-card"><h3>${title}</h3><p class="sub">${sub}</p><ul class="ch-bars">${rows.map(r =>
+      `<li tabindex="0" data-tip="${escAttr(r.tip)}" aria-label="${escAttr(`${r.name} ${r.tip}`)}"><span class="l">${r.icon ? icon(r.icon) : ''}${escHtml(r.name)}</span>
+        <span class="t"><i style="width:${(r.n / max * 80).toFixed(1)}%;background:${r.color}"></i><b>${r.n}</b></span></li>`).join('')}</ul>
+    ${dataTable(heads, rows.map(r => r.cells))}</div>`;
+}
+
+function outcomeChart(d) {
+  const all = Object.values(d.outcome).reduce((a, b) => a + b, 0);
+  if (!all) return '';
+  const rows = [['answered', '依單張回答', 'done', 'var(--c-done)'], ['urgent', '請病人就醫或聯絡團隊', 'urgent', 'var(--c-urgent)'],
+                ['unanswered', '沒答到', 'help', 'var(--c-unanswered)'], ['check', '要檢查', 'check', 'var(--c-check)'], ['asking', '詢問症狀', 'care', 'var(--c-care)']]
+    .map(([k, name, ic, color]) => { const n = d.outcome[k], pct = Math.round(n / all * 100); return { name, icon: ic, color, n, tip: `${n} 則，占 ${pct}%`, cells: [name, n, pct + '%'] }; });
+  return barChart('系統怎麼回應', '近 7 天，每則訊息算一次', rows, ['回應', '則數', '占比']);
+}
+
+function symptomChart(d) {
+  if (!d.symptoms.length) return '';
+  return barChart('病人評估過的症狀', '近 7 天的評估次數', d.symptoms.map(s =>
+    ({ name: s.name, color: 'var(--ink)', n: s.n, tip: `評估 ${s.n} 次，平均嚴重度 ${s.avg ?? '—'} / 10`, cells: [s.name, s.n, s.avg ?? '—'] })), ['症狀', '次數', '平均嚴重度（0–10）']);
+}
+
+const escAttr = (s) => escHtml(s).replace(/<br>/g, '&#10;');
+const dataTable = (heads, rows) => `<details class="ch-table"><summary>看數字表</summary><table><tr>${heads.map(h => `<th>${escHtml(h)}</th>`).join('')}</tr>${
+  rows.map(r => `<tr>${r.map(x => `<td>${escHtml(x)}</td>`).join('')}</tr>`).join('')}</table></details>`;
+const minutesSince = (iso) => Math.max(0, Math.floor((Date.now() - new Date(iso)) / 60000));
+
+// 瀏覽器禁止儲存時（隱私設定）只在這次登入記住，不可讓首頁壞掉
+let guideClosed = false;
+function guideDone() { try { return guideClosed || !!localStorage.getItem('wb-guide-done'); } catch { return guideClosed; } }
+function closeGuide() {
+  guideClosed = true;
+  try { localStorage.setItem('wb-guide-done', '1'); } catch { /* 不能儲存就算了 */ }
+  document.getElementById('home-guide').hidden = true;
+}
+
+// 從首頁開始處理：直接打開最急的那一則
+async function startTodo(view) {
+  if (!dropDraft('')) return;
+  resetFind(view);
+  showView('replies', { load: false });
+  await loadReplies();
+  if (view !== 'all' && WB.items.length) wbOpen(itemKey(WB.items[0]));
+}
+async function openMessage(id) {
+  if (!dropDraft('m' + id)) return;
+  resetFind('all');
+  showView('replies', { load: false });
+  await loadReplies();
+  if (WB.items.some(i => i.id === id)) { wbOpen('m' + id); return; }
+  const r = await apiFetch(`/replies/${id}`), one = r.ok ? await r.json() : null;      // 比清單第一頁更早：只開內容，不插進清單（會打亂「載入更早的」）
+  if (!one) { toast('無法載入這則訊息'); return; }
+  if (WB.cur) return;                // 等待時已經點開別則
+  WB.cur = one;
+  document.getElementById('view-replies').classList.add('open');
+  renderReplies();
+}
+function resetFind(view) {
+  WB = { ...WB, view, q: '', patient: '', items: [], cur: null };
+  document.getElementById('wb-q').value = document.getElementById('wb-patient').value = '';
+}
+function openHelp(id) { showView('help'); document.getElementById(id)?.scrollIntoView(); }
+
+// 目前畫面更新一次（即時事件與每 20 秒共用）
+let refreshTimer = null;
+function refreshSoon(patient) {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => refreshView(patient), 250);
+}
+function refreshView(patient) {
+  if (!authToken) return;
+  if (acting) { refreshLater = true; return; }
+  if (currentView === 'home') return loadHome();
+  loadReplies();
+  if (currentView === 'patients' && patient) {
+    loadSessions();
+    if (patient === selectedPatient && document.getElementById('btn-view-chat').classList.contains('active')) showConversation();
+  }
+}
+
+// ── 病人訊息（GET /replies，backend/workbench.py）──
+let WB = { view: 'todo', q: '', patient: '', items: [], counts: {}, more: false, cur: null, seq: 0 };
+let staffDraft = null;      // 打到一半的字：{ type: 'message'|'issue', key, id, level, text, sending, error }。畫面自動更新時不會消失
+const WB_TABS = [['todo', '全部要處理'], ['urgent', '緊急'], ['care', '不舒服'], ['unanswered', '沒答到'], ['check', '要檢查'], ['all', '所有訊息']];
+const WB_EMPTY = { todo: '都處理完了，目前沒有要處理的事', urgent: '目前沒有緊急的事', care: '目前沒有需要關心的病人',
+                   unanswered: '目前沒有沒答到的問題', check: '目前沒有要檢查的回答', all: '還沒有病人傳訊息' };
+const QUALITY_WHY = {
+  uncited: '回答沒有標出依據哪一份單張，請核對內容是否正確。',
+  citation_mismatch: '回答標註的單張不在這次提供給 AI 的資料裡，請核對內容是否正確。',
+  deflected_off_source: 'AI 請病人改問醫護人員，沒有依單張回答。請確認是否需要補充說明。',
+  llm_error: '當時無法取得 AI 回答，病人收到的是「請稍後再試」。',
+  llm_emergency: '固定規則沒有抓到，由 AI 判斷可能是急症，病人已收到就醫指引。',
+  redflag_shortcut: '符合緊急症狀，病人已收到固定的就醫指引，沒有使用 AI 回答。',
+  safety_escalation: 'AI 請病人撥打 119 或 1925，但系統沒有判為緊急，也沒有通知研究人員。請看病人說了什麼，需要時聯絡病人。',
+  assessment: '系統正在詢問症狀嚴重度。',
+  assessment_escalated: '症狀評估達到門檻，病人已收到就醫或聯絡醫療團隊的建議。',
+  staff_reply_ack: '病人在回覆研究人員，AI 沒有回答。',
+};
+const UNANSWERED_WHY = '單張沒有涵蓋這個問題，病人收到的是固定轉介文字。';
+const ONE_WAY = ['info', 'review'];        // 回答或更正：送到就結束，不用等病人回覆（staff_chat.ONE_WAY）
+const STAFF_TEMPLATE = {
+  high: '您好，我是研究人員。系統顯示您剛才提到身體不舒服，請問現在狀況如何？是否已經就醫？',
+  medium: '您好，我是研究人員。想關心您剛才提到的不舒服，現在有沒有好一點？',
+  review: '您好，我是研究人員。關於您剛才問的問題，補充說明如下：\n',
+  info: '',
+};
+// 沒收到回覆的病人：不是更正，訊息由研究人員自己寫
+const templateFor = (level) => level === 'review' && !WB.cur?.answer ? '您好，我是研究人員。您剛才的訊息系統沒有回覆到，' : STAFF_TEMPLATE[level] || '';
+const itemKey = (i) => i.id ? `m${i.id}` : `a${i.alerts[0].id}`;
+
+async function loadReplies({ more = false } = {}) {
+  if (!authToken) return;
+  if (!more && WB.moreBusy && WB.items.length) return;      // 正在載入更早的，這次自動更新先跳過
+  const seq = ++WB.seq;
+  WB.moreBusy = more;
+  const p = new URLSearchParams({ view: WB.view });
+  if (WB.q) p.set('q', WB.q);
+  if (WB.patient) p.set('patient', WB.patient);
+  if (more && WB.items.length) p.set('before', WB.items[WB.items.length - 1].id);
+  else if (WB.items.length > 50) p.set('limit', Math.min(200, WB.items.length));   // 自動更新時保留已展開的筆數
+  try {
+    const res = await apiFetch('/replies?' + p);
+    if (!res.ok) throw new Error();
+    const d = await res.json();
+    if (seq !== WB.seq) return false;                 // 已有更新的查詢，丟掉舊結果
+    const last = d.items.length ? d.items[d.items.length - 1].id : 0;
+    const older = WB.view === 'all' && d.more ? WB.items.filter(i => i.id < last) : [];     // 已展開超過一次能更新的筆數：保留後面的
+    WB.items = more ? WB.items.concat(d.items) : d.items.concat(older);
+    WB.counts = d.counts;
+    if (more || !older.length) WB.more = d.more;
+    renderNotifyState(d.notify);
+    if (WB.cur) {
+      const fresh = d.items.find(i => itemKey(i) === itemKey(WB.cur));
+      if (fresh) WB.cur = fresh;
+      else if (WB.cur.id) {                           // 不在目前的分類裡（例如已由別人處理）：單獨更新，不讓畫面停在舊狀態
+        const res1 = await apiFetch(`/replies/${WB.cur.id}`), one = res1.ok ? await res1.json() : null;
+        if (seq !== WB.seq) return false;
+        if (one) {
+          if (WB.cur && WB.cur.id === one.id) WB.cur = one;            // 等待時已經換看別則：不可以跳回前一位病人
+          WB.items = WB.items.map(i => i.id === one.id ? one : i);     // 保留在清單後段的那一筆也換成最新
+        }
+      } else if (WB.view !== 'all') { WB.cur = null; wbBack(); }
+    }
+    renderReplies();
+    return true;
+  } catch {
+    if (more && seq === WB.seq) toast('沒有載入成功，請再按一次');
+    if (seq === WB.seq && !WB.items.length) document.getElementById('wb-rows').innerHTML = '<div class="wb-empty">無法載入，請檢查網路後重新整理</div>';
+  } finally { if (seq === WB.seq) WB.moreBusy = false; }
+}
+
+function renderNavCount() {
+  const c = WB.counts, nav = document.getElementById('nav-todo');
+  nav.hidden = !c.todo; nav.textContent = c.todo;
+  nav.setAttribute('aria-label', `${c.todo} 件要處理`);
+  nav.classList.toggle('urgent', c.urgent > 0);
+  document.title = c.todo ? `(${c.todo}) 研究工作台` : '研究工作台';
+}
+
+function renderReplies() {
+  const c = WB.counts;
+  renderNavCount();
+  document.getElementById('wb-tabs').innerHTML = WB_TABS.map(([k, label]) =>
+    `<button aria-pressed="${WB.view === k}" data-k="${k}" onclick="wbTab(this.dataset.k)">${STATE[k] ? icon(STATE[k].icon) : ''}${label} <b>${Number(c[k] || 0)}</b></button>`).join('');
+  const box = document.getElementById('wb-rows');
+  const focused = box.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  const filtered = WB.q || WB.patient;
+  box.innerHTML = WB.items.map(rowHtml).join('')
+    + (WB.more ? '<button class="wb-btn line wb-more" onclick="loadReplies({ more: true })">載入更早的</button>' : '')
+    || `<div class="wb-empty">${filtered ? '沒有符合的結果' : WB_EMPTY[WB.view]}</div>`;
+  if (focused) box.querySelector(`[data-key="${focused}"]`)?.focus({ preventScroll: true });
+  renderDetail();
+}
+
+function rowHtml(i) {
+  const open = i.alerts.filter(a => !a.ack_at), late = open.some(a => a.overdue);
+  const call = open.some(a => a.contact.state === 'call'), replied = open.some(a => a.contact.state === 'replied');
+  const waiting = open.some(a => a.contact.state === 'waiting');
+  const state = call ? '<span class="late">請打電話</span>' : replied ? '病人已回覆' : late ? '<span class="late">逾時</span>' : waiting ? (i.kind === 'info' || i.kind === 'review' ? '已傳訊息，還沒結案' : '等病人回覆') : '';
+  const handled = !i.todo && (i.review || i.alerts.length);
+  return `<button class="wb-row${WB.cur && itemKey(WB.cur) === itemKey(i) ? ' sel' : ''}" data-key="${itemKey(i)}" onclick="wbOpen(this.dataset.key)">
+      ${handled ? kindTag('done', '已處理') : kindTag(i.kind, kindName(i))}
+      <span class="q">${escHtml(oneLine(i.question || i.alerts[0].trigger))}</span>
+      <span class="who">${state ? state + '・' : ''}${alertNo(i)}${channelTag(i.channel)} ${escHtml(i.patient_code)}・${escHtml(shortTime(i.ts))}</span>
+      <span class="a">${i.answer ? escHtml(oneLine(i.answer).slice(0, 120)) : '尚未回覆'}</span>
+    </button>`;
+}
+// LINE／email 通知只寫警示編號，清單上要找得到同一個編號
+const alertNo = (i) => i.alerts.filter(a => a.level === 'high' && !a.ack_at).map(a => `編號 ${Number(a.id)}・`).join('');
+const oneLine = (s) => String(s || '').replace(/\s+/g, ' ');
+
+function wbTab(k) { WB.view = k; WB.items = []; loadReplies(); }
+function wbSearch() {
+  const q = document.getElementById('wb-q').value.trim(), p = document.getElementById('wb-patient').value.trim().toUpperCase();
+  if (p && !/^P\d{3,6}$/.test(p)) { toast('病人代號格式為 P 加數字，例如 P012'); return; }
+  if (q === WB.q && p === WB.patient) return;
+  WB.q = q; WB.patient = p; WB.items = [];
+  if ((q || p) && WB.view === 'todo') WB.view = 'all';      // 找特定內容時，不要只在待處理裡找
+  loadReplies();
+}
+
+function wbOpen(key) {
+  const i = WB.items.find(x => itemKey(x) === key);
+  if (!i || !dropDraft(key)) return;
+  WB.cur = i;
+  document.getElementById('view-replies').classList.add('open');
+  renderReplies();
+  detailTop();
+}
+function wbBack() { document.getElementById('view-replies').classList.remove('open'); }
+
+// 換到別則之前，打到一半的字要先問
+function dropDraft(key) {
+  if (staffDraft && staffDraft.key !== key) {
+    if (staffDraft.sending) { toast('上一則還在傳送，請稍等'); return false; }
+    const typed = staffDraft.text.trim() && staffDraft.text !== templateFor(staffDraft.level);
+    if (typed && !confirm('這則還沒送出，要放棄剛才打的內容嗎？')) return false;
+    staffDraft = null;
+  }
+  return true;
+}
+
+// 注音／倉頡組字中不可重畫輸入框，否則字會被打斷
+let composingIme = false;
+document.addEventListener('compositionstart', () => { composingIme = true; });
+document.addEventListener('compositionend', () => { composingIme = false; });
+
+function renderDetail() {
+  if (composingIme) return;
+  const box = document.getElementById('wb-detail'), i = WB.cur;
+  if (!i) { box.innerHTML = `<div class="wb-empty">${WB.items.length ? '從左邊選一則' : ''}</div>`; return; }
+  const key = itemKey(i);
+  if (i.id && WB.seen !== key) { WB.seen = key; apiFetch(`/replies/${i.id}`).catch(() => {}); }   // 伺服器記錄「誰看了這位病人」
+  if (staffDraft && staffDraft.type === 'message' && !i.alerts.some(a => a.id === staffDraft.id && !a.ack_at)) {
+    if (staffDraft.key === key) { staffDraft = null; toast('這則已由其他人處理'); }
+  }
+  const old = document.getElementById('staff-text');
+  const caret = old && document.activeElement === old ? [old.selectionStart, old.selectionEnd] : null;
+  const open = i.alerts.filter(a => !a.ack_at), closed = i.alerts.filter(a => a.ack_at);
+  const why = i.id && (i.alerts.some(a => a.level === 'info') ? UNANSWERED_WHY
+    : i.answer ? QUALITY_WHY[i.quality] || '' : i.needs_check ? '病人送出這則訊息後沒有收到任何回覆。' : '');
+  const src = [...new Set(i.sources)].map(s => {
+    const code = s.split(' ')[0], label = escHtml(s) + (i.doc_versions[code] ? `・${escHtml(i.doc_versions[code])}` : '');
+    return currentRole === 'admin' ? `<button data-code="${escHtml(code)}" data-dept="${escHtml(i.department || '')}" onclick="openLeaflet(this.dataset.code, this.dataset.dept)">${label}</button>` : `<span class="s">${label}</span>`;
+  }).join('');
+  box.innerHTML = `<div class="wb-d">
+      <div class="wb-d-head"><button class="wb-link wb-back" onclick="wbBack()">← 清單</button>
+        ${i.todo || !(i.review || i.alerts.length) ? kindTag(i.kind, kindName(i)) : kindTag('done', '已處理')}<h3 tabindex="-1">${escHtml(i.patient_code)}</h3>
+        ${channelTag(i.channel)}<span class="adm-meta">${escHtml(fmtTime(i.ts))}</span></div>
+      ${i.id ? `<div class="wb-step"><b>1</b>看病人說了什麼</div><div class="wb-qa">
+        <div class="wb-say p"><small>病人</small>${escHtml(i.question)}</div>
+        <div class="wb-say b"><small>系統回覆</small>${i.answer ? escHtml(i.answer) : '（沒有回覆）'}</div>
+        ${src ? `<div class="wb-src">${(i.quality || '').startsWith('deflected') ? '查過的單張' : '依據'} ${src}</div>` : ''}</div>` : ''}
+      ${why ? `<p class="wb-why">${why}</p>` : ''}
+      ${i.todo ? `<div class="wb-step"><b>${i.id ? 2 : 1}</b>要做的事</div>` : ''}
+      ${open.map(a => alertHtml(a, key)).join('')}
+      ${i.id ? checkHtml(i, key) : ''}
+      ${closed.map(a => `<div class="wb-done">${escHtml(a.ack_by)} 已於 ${escHtml(fmtTime(a.ack_at))} 處理：${escHtml(a.trigger)}${contactHtml(a, true)}
+        <button class="wb-link" onclick="reopenAlert(${Number(a.id)})">按錯了，重新列入要處理</button></div>`).join('')}
+      <button class="wb-link" style="align-self:flex-start" data-code="${escHtml(i.patient_code)}" onclick="openPatient(this.dataset.code)">看 ${escHtml(i.patient_code)} 的完整對話</button>
+      ${i.todo ? `<button class="wb-link" onclick="openHelp('${HELP_FOR[i.kind] || 'hp-start'}')">不知道怎麼做？看說明</button>` : ''}
+    </div>`;
+  lockButtons();
+  const ta = document.getElementById('staff-text');
+  if (ta && staffDraft && (caret || staffDraft.focus)) {
+    ta.focus(); ta.setSelectionRange(...(caret || [ta.value.length, ta.value.length]));
+    staffDraft.focus = false;
+  }
+}
+
+const HELP_FOR = { high: 'hp-urgent', medium: 'hp-color', info: 'hp-answer', check: 'hp-check', no_answer: 'hp-check', review: 'hp-check' };
+const HOW = {
+  high: '先傳訊息問病人是否已就醫。一直沒回覆時，系統會提醒您改打電話。',
+  medium: '傳訊息問病人現在好一點了嗎。需要時請病人聯絡醫療團隊。',
+  info: '寫下回答，或告訴病人可以問誰。用 LINE 送出後，這件事就完成了。',
+  review: '寫下正確的說明。用 LINE 送出後，這件事就完成了。',
+};
+
+// 一筆未結案的警示：聯絡狀態、傳訊息、已處理
+function alertHtml(a, key) {
+  const composing = staffDraft && staffDraft.type === 'message' && staffDraft.id === a.id;
+  const noReply = a.level === 'review' && !WB.cur.answer;
+  const title = { high: '確認病人是否已經就醫', medium: '關心病人的狀況', info: '回答病人的問題', review: noReply ? '聯絡病人' : '向病人更正' }[a.level] || '處理';
+  return `<div class="wb-act ${escHtml(a.level)}">
+      <h4>${title}</h4>
+      ${(a.contact && a.contact.state !== 'none') ? '' : `<div class="how">${noReply ? '病人沒有收到任何回覆。寫訊息回答或說明。用 LINE 送出後，這件事就完成了。' : HOW[a.level] || ''}</div>`}
+      <div class="meta">${escHtml(a.trigger || '')}<br>警示編號 ${Number(a.id)}・${ago(a.age_min)}${a.overdue ? `・<span class="overdue-tag">超過 ${ago(a.sla_min, true)}時限</span>` : ''}${deliveryTag(a)}</div>
+      ${contactHtml(a)}
+      ${composing ? composeHtml(a) : `<div class="wb-btns">
+        <button class="wb-btn" data-key="${key}" data-level="${escHtml(a.level)}" onclick="openCompose(${Number(a.id)}, this.dataset.level, this.dataset.key)">傳訊息給病人</button>
+        <button class="wb-btn line" data-state="${escHtml((a.contact || {}).state || '')}" data-level="${escHtml(a.level)}" onclick="ackAlert(${Number(a.id)}, this.dataset)">已處理好了</button></div>`}
+    </div>`;
+}
+
+// 核對這則回答
+function checkHtml(i, key) {
+  if (staffDraft && staffDraft.type === 'issue' && staffDraft.key === key) {
+    const d = staffDraft;
+    return `<div class="wb-act"><h4>這則回答哪裡有問題？</h4>
+        <textarea id="staff-text" rows="2" maxlength="300" placeholder="選填，例如：漱口次數和單張不同" ${d.sending ? 'disabled' : ''}
+          oninput="staffDraft.text = this.value">${taText(d.text)}</textarea>
+        <div class="meta">病人已經收到的回覆收不回來。送出後，接著寫一則正確的說明給病人。</div>
+        ${d.error ? `<div class="wb-err">${escHtml(d.error)}</div>` : ''}
+        <div class="wb-btns"><button class="wb-btn" onclick="sendReview('issue')" ${d.sending ? 'disabled' : ''}>下一步</button>
+          <button class="wb-btn line" onclick="closeCompose()" ${d.sending ? 'disabled' : ''}>取消</button></div></div>`;
+  }
+  const rv = i.review && `${escHtml(i.review.account)} 已於 ${escHtml(fmtTime(i.review.ts))} ${i.review.verdict === 'ok' ? (i.answer ? '核對，沒有問題' : '標記不用處理') : `${i.answer ? '標記有問題' : '標記要聯絡病人'}${i.review.note ? '：' + escHtml(i.review.note) : ''}`}`;
+  if (i.needs_check) return `<div class="wb-act"><h4>${i.answer ? 'AI 這樣回答，對嗎？' : '要聯絡這位病人嗎？'}</h4>
+      <div class="wb-btns"><button class="wb-btn" onclick="sendReview('ok')">${i.answer ? '沒有問題' : '不用處理'}</button>
+        <button class="wb-btn line" data-key="${key}" onclick="${i.answer ? 'openIssue(this.dataset.key)' : "sendReview('issue')"}">${i.answer ? '有錯，要更正' : '要聯絡病人'}</button></div></div>`;
+  return (rv ? `<div class="wb-done">${rv}</div>` : '') + (i.answer && !i.alerts.some(a => !a.ack_at)
+    ? `<button class="wb-link wb-issue" style="align-self:flex-start" data-key="${key}" onclick="openIssue(this.dataset.key)">這則回答有問題</button>` : '');
+}
+
+function openIssue(key) { if (!acting && dropDraft('')) { staffDraft = { type: 'issue', key, text: '', focus: true }; renderDetail(); } }
+
+// 處理一筆時鎖住全部按鈕：同一位置會換成下一筆的按鈕，連按兩下不可以連下一筆也處理掉。
+// 這段時間的自動更新先記下來，做完再更新，否則會打斷「自動跳下一則」
+let acting = false, refreshLater = false;
+function lock() { acting = true; lockButtons(); }
+function release() {
+  setTimeout(() => {
+    acting = false; lockButtons();
+    if (refreshLater) { refreshLater = false; refreshView(); }
+  }, 600);
+}
+function lockButtons() {
+  document.querySelectorAll('#wb-detail .wb-act button, #wb-detail .wb-done button, #wb-detail .wb-issue').forEach(b => {
+    if (acting && !b.disabled) { b.disabled = true; b.dataset.locked = '1'; }
+    else if (!acting && b.dataset.locked) { b.disabled = false; delete b.dataset.locked; }
+  });
+}
+
+async function sendReview(verdict) {
+  if (acting) return;
+  const i = WB.cur, key = itemKey(i), d = staffDraft?.type === 'issue' && staffDraft.key === key ? staffDraft : null;
+  if (!d && !dropDraft('')) return;
+  lock();
+  if (d) { d.sending = true; d.error = ''; renderDetail(); }
+  try {
+    const res = await apiFetch(`/replies/${i.id}/review`, { method: 'POST', body: JSON.stringify({ verdict, note: d ? d.text : '', seen: i.review ? i.review.id : 0 }) });
+    if (res.status === 409) { if (staffDraft === d) staffDraft = null; toast('這則剛才已由其他人核對'); await loadReplies(); return; }
+    if (!res.ok) throw new Error();
+    const done = await res.json();
+    if (staffDraft === d) staffDraft = null;
+    const here = WB.cur && itemKey(WB.cur) === key;            // 等待時已經換看別則：不要跳回來
+    if (here) WB.cur = done;
+    if (verdict === 'ok') { toast(`${i.patient_code} 已核對`); await nextTodo(key); }
+    else { const a = done.alerts.find(x => !x.ack_at); if (a && here) startCompose(a.id, a.level, key); await loadReplies(); }
+  } catch {
+    if (d) { d.sending = false; d.error = '沒有存成功，請再試一次'; renderDetail(); } else toast('沒有存成功，請再試一次');
+  } finally { release(); }
+}
+
+// 處理完一則：待處理清單自動帶到下一則
+async function nextTodo(done) {
+  const pane = document.getElementById('view-replies').classList, open = pane.contains('open');
+  const mine = !!WB.cur && itemKey(WB.cur) === done;
+  await loadReplies();
+  const gone = mine && !WB.cur && done.startsWith('a');        // 沒有原始訊息的警示，處理完就不在清單裡
+  if (WB.view === 'all' || (!gone && (!WB.cur || itemKey(WB.cur) !== done || WB.cur.todo))) return;
+  WB.cur = WB.items[0] || null;      // 待處理清單已照急迫程度排序，一律接最急的那一則
+  pane.toggle('open', open && !!WB.cur);      // 手機：還有下一則就留在內容頁，做完了才回清單
+  renderReplies();
+  detailTop();
+  document.querySelector('#wb-detail h3')?.focus({ preventScroll: true });     // 讀螢幕軟體會念出下一位病人
+}
+// 手機是整個畫面在捲，電腦只有右側在捲
+function detailTop() { for (const id of ['wb-detail', 'researcher-screen']) document.getElementById(id).scrollTop = 0; }
+
+async function openPatient(code) { selectedPatient = code; showView('patients'); await loadSessions(); selectPatient(code); }
+async function openLeaflet(code, dept) {
+  showView('kb'); await KB.ready;
+  const sel = document.getElementById('kb-dept');
+  if (dept && dept !== KB.dept && [...sel.options].some(o => o.value === dept)) { sel.value = dept; await loadKbList(); }
+  kbShowVersions(code);
+}
+
+// ── 傳訊息給病人（POST /alerts/{id}/message，backend/staff_chat.py）──
+function openCompose(id, level, key) { if (!acting && dropDraft('')) startCompose(id, level, key); }
+function startCompose(id, level, key) {
+  staffDraft = { type: 'message', key, id, level, text: templateFor(level), focus: true };
+  renderDetail();
+}
+function closeCompose() { staffDraft = null; renderDetail(); }
+const taText = (s) => escHtml(s).replace(/<br>/g, '\n');      // textarea 要保留換行
+
+function composeHtml(a) {
+  const d = staffDraft;
+  return `<textarea id="staff-text" rows="5" maxlength="1000" aria-label="傳給病人的訊息" ${d.sending ? 'disabled' : ''}
+        placeholder="${a.level === 'info' ? '回答這個問題，或說明該找誰詢問' : ''}" oninput="staffDraft.text = this.value">${taText(d.text)}</textarea>
+      <div class="meta">只用來關心、協助就醫與說明衛教內容：不診斷、不調整用藥，也不要寫病人姓名。系統會自動加上「緊急請撥 119」。</div>
+      ${d.error ? `<div class="wb-err">${escHtml(d.error)}</div>` : ''}
+      <div class="wb-btns"><button class="wb-btn" onclick="sendStaffMessage()" ${d.sending ? 'disabled' : ''}>${d.sending ? '傳送中…' : '傳送'}</button>
+        <button class="wb-btn line" onclick="closeCompose()" ${d.sending ? 'disabled' : ''}>取消</button></div>`;
+}
+
+async function sendStaffMessage() {
+  const d = staffDraft;
+  if (acting || !d || d.sending) return;
+  if (!d.text.trim()) { d.error = '請輸入訊息內容'; renderDetail(); return; }
+  lock();
+  d.sending = true; d.error = ''; renderDetail();
+  try {
+    const res = await apiFetch(`/alerts/${d.id}/message`, { method: 'POST', body: JSON.stringify({ text: d.text }) });
+    const out = await res.json();
+    if (res.ok) {
+      if (staffDraft === d) staffDraft = null;
+      if (out.error) alert(`LINE 沒有傳成功：${out.error}。\n病人可能看不到這則訊息，請直接打電話。`);
+      else if (out.via !== 'line') toast('病人沒有綁定 LINE，可能看不到，請打電話告訴病人');       // 病人可能看不到，不自動結案
+      else if (ONE_WAY.includes(d.level)) {
+        const ack = await apiFetch(`/alerts/${d.id}/ack`, { method: 'POST' });
+        toast(ack.ok || ack.status === 409 ? '已交給 LINE 傳送，這件事完成了' : '訊息已交給 LINE 傳送，請再按「已處理好了」');
+        await nextTodo(d.key); return;
+      } else toast('已交給 LINE 傳送');
+    } else { d.sending = false; d.error = typeof out.detail === 'string' ? out.detail : '傳送失敗，請稍後再試'; }
+    renderDetail();                  // 重新載入失敗時也要看得到結果
+    await loadReplies();
+  } catch { d.sending = false; d.error = '無法確認是否送出，請先看上面有沒有這則訊息'; renderDetail(); await loadReplies(); }
+  finally { release(); }
+}
+
+function sentLabel(m) {
+  if (m.read_at) return '網頁已讀';
+  if (m.via === 'line') return '已交給 LINE 傳送';
+  return m.error ? `LINE 傳送失敗：${m.error}` : '未綁定 LINE，病人可能看不到';
+}
+
+function contactHtml(a, closed = false) {
+  const thread = (a.thread || []).map((m) => `<div class="ack-line ${m.who}"><b>${m.who === 'staff'
+      ? `研究人員 ${escHtml(m.account)}・${escHtml(fmtTime(m.ts))}・${escHtml(sentLabel(m))}`
+      : `病人・${escHtml(fmtTime(m.ts))}`}</b>${escHtml(m.content.slice(0, 300))}</div>`).join('');
+  const c = a.contact || {}, last = (a.thread || []).filter(m => m.who === 'staff').pop();
+  const text = closed ? '' : { call: '病人沒有回覆或沒收到訊息，請改打電話',
+                 replied: '病人已回覆，請查看內容。還需要協助就再傳訊息或打電話，完成後按「已處理好了」',
+                 waiting: ONE_WAY.includes(a.level) ? (last && (last.read_at || last.via === 'line') ? '訊息已送出，請按「已處理好了」'
+                     : last && last.error ? 'LINE 沒有傳成功。請打電話告訴病人，或稍後再傳一次，完成後按「已處理好了」'
+                     : '病人還沒看到這則訊息。請打電話告訴病人；或請管理者發通行碼，病人綁定 LINE 後再傳一次')
+                   : c.wait_min ? `等待病人回覆，${c.wait_min} 分鐘後沒回覆請打電話` : '等待病人回覆' }[c.state];
+  return (thread ? `<div class="ack-thread">${thread}</div>` : '')
+    + (text ? `<div class="ack-contact ${escHtml(c.state)}">${text}</div>` : '');
+}
+
+async function ackAlert(id, d = {}) {
+  if (acting) return;
+  if (d.level === 'high' && (d.state === 'waiting' || d.state === 'call')
+      && !confirm('病人還沒有回覆。\n確定已經用其他方式聯絡上，要標示為已處理嗎？\n（標示後就不會再提醒打電話）')) return;
+  if (!dropDraft('')) return;
+  const key = WB.cur && itemKey(WB.cur), who = WB.cur ? WB.cur.patient_code + ' ' : '';
+  lock();
+  try {
+    const res = await apiFetch(`/alerts/${id}/ack`, { method: 'POST' });
+    toast(res.ok ? `${who}已處理` : res.status === 409 ? '這筆已由其他人處理' : '沒有存成功，請再試一次');
+    await nextTodo(key);
+  } catch { toast('無法連線伺服器'); }
+  finally { release(); }
+}
+
+// 按錯「已處理好了」：恢復成原本的等級與時限
+async function reopenAlert(id) {
+  if (acting) return;
+  lock();
+  try {
+    const res = await apiFetch(`/alerts/${id}/reopen`, { method: 'POST' });
+    toast(res.ok || res.status === 409 ? '已重新列入要處理' : '沒有存成功，請再試一次');
+    await loadReplies();
+  } catch { toast('無法連線伺服器'); }
+  finally { release(); }
+}
+
+// ── 即時警報 ──
+let liveAlert = null;
+function showLive(data) {
+  liveAlert = data;
+  document.getElementById('live-text').textContent = data.text;
+  document.getElementById('live-banner').hidden = false;
+  beep();
+}
+function hideLive() { liveAlert = null; document.getElementById('live-banner').hidden = true; }
+let openingLive = false;
+async function openLive() {
+  const d = liveAlert;
+  if (!d || openingLive || !dropDraft('')) return;
+  openingLive = true;
+  let loaded = false;
+  try {
+    for (let n = 0; n < 4 && !loaded; n++) {     // 載入時剛好存別筆或換了分類，清單會被換掉：回到「全部要處理」再載入一次
+      resetFind('todo');
+      showView('replies', { load: false });
+      loaded = await loadReplies() && WB.view === 'todo' && !WB.q && !WB.patient;
+    }
+  } finally { openingLive = false; }
+  if (!loaded) { toast('沒有打開成功，請再按一次'); return; }                  // 橫條留著，不可以讓緊急警示無聲消失
+  const same = WB.items.filter(i => i.patient_code === d.patient);
+  const newest = Math.max(0, ...same.flatMap(i => i.alerts.filter(a => a.level === 'high' && !a.ack_at).map(a => a.id)));
+  const want = d.alertId || newest;            // 橫條沒有帶編號時，開這位病人最新的緊急警示
+  const hit = same.find(i => i.alerts.some(a => a.id === want)) || same[0];
+  if (liveAlert === d) hideLive();
+  if (hit) wbOpen(itemKey(hit)); else toast('這筆剛才已經處理好了');
+}
+
+// ── 病人對話 ──
 async function loadSessions() {
   try {
     const res = await apiFetch('/sessions');
@@ -1244,76 +2143,34 @@ async function loadSessions() {
 
 function renderSidebar(sessions) {
   const list = document.getElementById('r-patient-list');
-  document.getElementById('stat-sessions').textContent = sessions.length;
-  document.getElementById('stat-flags').textContent = sessions.filter(s => s.has_emergency).length;
-
-  if (!sessions.length) {
-    list.innerHTML = '<div style="padding:16px;color:var(--outline);font-size:13px;">尚無對話紀錄</div>';
-    return;
-  }
-
+  if (!sessions.length) { list.innerHTML = '<div class="wb-empty">尚無對話紀錄</div>'; return; }
   // 代號放 data-code 屬性（經 escHtml），不拼進 onclick 的 JS 字串（資安審查 S4）
   list.innerHTML = sessions.map(s => `
-    <div class="r-patient-card ${s.has_emergency ? 'flag' : ''}"
-         data-code="${escHtml(s.patient_code)}" onclick="selectPatient(this.dataset.code)">
+    <div class="r-patient-card ${s.has_emergency ? 'flag' : ''} ${s.patient_code === selectedPatient ? 'active' : ''}" role="button" tabindex="0"
+         data-code="${escHtml(s.patient_code)}" onclick="selectPatient(this.dataset.code)" onkeydown="if (event.key === 'Enter') this.click()">
       <div class="r-card-top">
-        <span class="r-pid">
-          ${s.has_emergency ? '🚨 ' : '<span class="online-dot"></span> '}
-          ${escHtml(s.patient_code)}
-        </span>
-        ${s.has_emergency ? '<span class="flag-badge">RED FLAG</span>' : '<span class="r-time">活躍</span>'}
+        <span class="r-pid">${escHtml(s.patient_code)}</span>
+        ${s.has_emergency ? '<span class="flag-badge">曾有緊急警示</span>' : ''}
       </div>
       <div class="r-last-msg">${escHtml(s.last_message)}</div>
     </div>
   `).join('');
 }
 
-async function selectPatient(pid) {
+function selectPatient(pid) {
   selectedPatient = pid;
-  document.querySelectorAll('.r-patient-card').forEach(c => c.classList.remove('active'));
-
-  const session = allSessions.find(s => s.patient_code === pid);
-  if (!session) return;
-
-  // Highlight active card
-  document.querySelectorAll('.r-patient-card').forEach(c => {
-    if (c.querySelector('.r-pid').textContent.includes(pid)) c.classList.add('active');
-  });
-
-  // Update header
-  document.getElementById('r-viewing').textContent = `${pid} ｜ 目前查看`;
-  document.getElementById('sum-msgs').textContent = session.message_count;
-  document.getElementById('sum-flags').textContent = session.red_flags.length;
-
-  // Alert banner
-  const banner = document.getElementById('r-alert-banner');
-  if (session.has_emergency && session.red_flags.length) {
-    const kws = session.red_flags.map(f => f.trigger).join('、');
-    document.getElementById('r-alert-text').textContent =
-      `偵測到紅旗：${kws}`;
-    banner.classList.add('show');
-  } else {
-    banner.classList.remove('show');
-  }
-
-  // Load full history
-  setViewButtons('chat');
-  try {
-    const res = await apiFetch(`/history/${encodeURIComponent(pid)}`);
-    const data = await res.json();
-    renderTimeline(data.messages);
-  } catch {
-    renderTimeline([]);
-  }
-
-  // Red flag records panel
-  renderFlagRecords(allSessions);
+  renderSidebar(allSessions);
+  const s = allSessions.find(x => x.patient_code === pid);
+  document.getElementById('r-viewing').textContent = pid;
+  document.getElementById('r-summary').textContent = s
+    ? `${s.message_count} 則訊息${s.red_flags.length ? `・紅旗 ${s.red_flags.length} 筆：${[...new Set(s.red_flags.map(f => `${f.level === 'high' ? '緊急' : '注意'} ${f.trigger}`))].slice(0, 3).join('、')}` : ''}` : '';
+  return showConversation();
 }
 
 function renderTimeline(msgs) {
   const timeline = document.getElementById('r-timeline');
   if (!msgs.length) {
-    timeline.innerHTML = '<div class="no-session"><div class="no-session-icon">💬</div><div>此病患尚無對話紀錄</div></div>';
+    timeline.innerHTML = '<div class="no-session">這位病人還沒有對話紀錄</div>';
     return;
   }
 
@@ -1323,14 +2180,14 @@ function renderTimeline(msgs) {
     const isFlag = isPatient && (msg.redflag_level === 'high' || msg.redflag_level === 'medium');
     const isStaff = msg.role === 'staff';
     const role = isPatient ? 'patient' : isStaff ? 'staff' : 'ai';
-    const roleLabel = isPatient ? '病患' : isStaff ? `研究人員 ${escHtml(msg.account)}` : 'AI助理';
+    const roleLabel = isPatient ? '病人' : isStaff ? `研究人員 ${escHtml(msg.account)}` : '系統';
     const cls = isFlag ? 'flag-msg' : `${role}-msg`;
     const tagCls = isFlag ? 'flag' : role;
     return `
       <div class="timeline-msg ${cls}">
         <div class="t-role">
-          <span class="role-tag ${tagCls}">${isFlag ? '⚠️ ' : ''}${roleLabel}</span>
-          ${isFlag ? '<span style="font-size:10px;color:var(--amber)">紅旗關鍵字</span>' : ''}
+          <span class="role-tag ${tagCls}">${roleLabel}</span>
+          ${isPatient ? channelTag(msg.channel) : ''}${isFlag ? `<span style="color:#8f0e13">${msg.redflag_level === 'high' ? '緊急症狀' : '不舒服'}</span>` : ''}<span style="font-weight:400">${escHtml(fmtTime(msg.ts))}</span>
         </div>
         <div class="t-content">${escHtml(msg.content)}</div>
       </div>
@@ -1338,29 +2195,6 @@ function renderTimeline(msgs) {
   }).join('');
   timeline.scrollTop = timeline.scrollHeight;
 }
-
-function renderFlagRecords(sessions) {
-  const container = document.getElementById('r-flag-records');
-  const allFlags = sessions.flatMap(s =>
-    s.red_flags.map(f => ({...f, pid: s.patient_code}))
-  );
-  if (!allFlags.length) {
-    container.innerHTML = '<div class="empty-flag">目前無警示紀錄</div>';
-    return;
-  }
-  container.innerHTML = allFlags.map(f => `
-    <div class="flag-record">
-      <div class="flag-record-top">
-        <span class="flag-pid">🚨 ${escHtml(f.pid)}</span>
-        <span class="flag-sev ${f.level === 'high' ? 'sev-high' : 'sev-medium'}">${escHtml(String(f.level).toUpperCase())}</span>
-      </div>
-      <div class="flag-kw">${escHtml(f.trigger)}</div>
-      <div class="flag-time">${escHtml(fmtTime(f.ts))}</div>
-    </div>
-  `).join('');
-}
-
-function refreshSessions() { loadSessions(); }
 
 // ── 活動 LOG ──
 function setViewButtons(view) {
@@ -1378,26 +2212,22 @@ async function showConversation() {
 }
 
 async function showPatientLog() {
-  if (!selectedPatient) { alert('請先從左側選擇病患'); return; }
+  if (!selectedPatient) { toast('請先選擇病人'); return; }
   setViewButtons('log');
   const timeline = document.getElementById('r-timeline');
   timeline.innerHTML = '<div class="no-session">載入中…</div>';
   try {
     const res = await apiFetch(`/logs/patient/${encodeURIComponent(selectedPatient)}`);
     const data = await res.json();
-    renderLog(data.items, '此病患尚無活動紀錄');
-  } catch { timeline.innerHTML = '<div class="no-session">無法載入 LOG</div>'; }
+    renderLog(data.items, '這位病人還沒有活動紀錄');
+  } catch { timeline.innerHTML = '<div class="no-session">無法載入活動紀錄</div>'; }
 }
 
-async function showStaffAudit() {
-  setViewButtons('');
-  document.getElementById('r-viewing').textContent = '人員存取稽核（所有研究者／管理者）';
-  document.getElementById('r-alert-banner').classList.remove('show');
-  const timeline = document.getElementById('r-timeline');
-  timeline.innerHTML = '<div class="no-session">載入中…</div>';
+async function loadStaffAudit() {
+  const box = document.getElementById('audit-list');
   try {
     const res = await apiFetch('/logs/staff');
-    if (res.status === 403) { timeline.innerHTML = '<div class="no-session">僅管理者可查看</div>'; return; }
+    if (!res.ok) throw new Error();
     const data = await res.json();
     const items = data.items.map(it => ({
       ts: it.ts, who: it.actor,
@@ -1405,8 +2235,8 @@ async function showStaffAudit() {
       kind: it.event_type === 'login_failed' ? 'alert'
           : (it.event_type.startsWith('view_') || it.event_type === 'export_csv') ? 'access' : 'event',
     }));
-    renderLog(items, '尚無人員操作紀錄');
-  } catch { timeline.innerHTML = '<div class="no-session">無法載入稽核紀錄</div>'; }
+    renderLog(items, '尚無人員操作紀錄', box);
+  } catch { box.textContent = '無法載入操作紀錄'; }
 }
 
 // ── 管理者：病患與 LINE 通行碼 ──
@@ -1430,8 +2260,8 @@ async function loadAdminPatients() {
     const list = await (await apiFetch('/admin/patients')).json();
     if (!list.length) { box.textContent = '尚無病患，請先新增'; return; }
     box.innerHTML = list.map(p => {
-      const status = p.bound_at ? '🟢 已綁定 LINE'
-                   : p.pending_code_expires_at ? '🟡 已發碼，待病患輸入' : '⚪ 未綁定';
+      const status = p.bound_at ? '已綁定 LINE'
+                   : p.pending_code_expires_at ? '已發碼，等病人輸入' : '未綁定 LINE';
       const meta = [DEPT_NAMES[p.department] || p.department, p.cancer_type, p.age && `${p.age} 歲`, p.gender]
                    .filter(Boolean).join('・');
       return `<div class="adm-row">
@@ -1501,13 +2331,13 @@ async function loadNotify() {
   try {
     const d = await (await apiFetch('/admin/notify')).json();
     const missing = ch => !d[`${ch}_ready`];
-    const label = c => missing(c.channel) ? `🔴 主機尚未設定 ${NOTIFY_CH[c.channel]}，無法傳送`
-      : { active: '🟢 會收到通知', pending: '🟡 已發代碼，待本人在 LINE 輸入', expired: '⚪ 代碼已過期，請移除後重新新增' }[c.status];
+    const label = c => missing(c.channel) ? `主機尚未設定 ${NOTIFY_CH[c.channel]}，無法傳送`
+      : { active: '會收到通知', pending: '已發代碼，待本人在 LINE 輸入', expired: '代碼已過期，請移除後重新新增' }[c.status];
     box.innerHTML = d.contacts.map(c => `<div class="adm-row">
         <div><b>${escHtml(c.label)}</b> <span class="adm-meta">${NOTIFY_CH[c.channel]} ${escHtml(c.address)}</span>
              <div class="adm-meta">${label(c)}</div></div>
         <div class="adm-actions"><button class="adm-btn warn" onclick="removeNotifyContact(${Number(c.id)})">移除</button></div>
-      </div>`).join('') || '⚠️ 尚未設定任何對象：沒有人開著這個網頁時，不會有人收到緊急警示。';
+      </div>`).join('') || '尚未設定任何對象：沒有人開著這個網頁時，不會有人收到緊急警示。';
   } catch { box.textContent = '無法載入通知設定'; }
 }
 
@@ -1525,14 +2355,14 @@ async function addNotifyContact() {
       <div class="code-hint">只顯示這一次。有效至 ${escHtml(fmtTime(d.expires_at))}，限用一次。<br>
       請本人加入官方帳號，在聊天室輸入此代碼。</div>`;
   ['nc-label', 'nc-email'].forEach(id => document.getElementById(id).value = '');
-  loadNotify(); loadAlertQueue();
+  loadNotify(); loadReplies();
 }
 
 async function removeNotifyContact(id) {
   if (!confirm('確定移除？移除後這位對象不會再收到緊急警示。')) return;
   const res = await apiFetch(`/admin/notify/contacts/${id}`, { method: 'DELETE' });
   if (!res.ok) alert('移除失敗');
-  loadNotify(); loadAlertQueue();
+  loadNotify(); loadReplies();
 }
 
 async function testNotify() {
@@ -1540,29 +2370,37 @@ async function testNotify() {
   if (!res.ok) { alert('測試失敗，請稍後再試'); return; }
   const { results } = await res.json();
   alert(results.length
-    ? results.map(r => `${r.ok ? '✅' : '❌'} ${r.label}（${NOTIFY_CH[r.channel]}）${r.ok ? '已傳送，請確認本人收到' : `：${r.error}`}`).join('\n')
+    ? results.map(r => `${r.label}（${NOTIFY_CH[r.channel]}）${r.ok ? '已傳送，請確認本人收到' : `：${r.error}`}`).join('\n')
     : '目前沒有可通知的對象。');
-  loadAlertQueue();
+  loadReplies();
 }
 
 // ── 管理者：單張管理 ──
-let KB = { dept: '', items: [], draft: null };
-const KB_STATUS = { draft: ['草稿', 'draft'], published: ['上架中', 'up'], retired: ['已停用', 'off'],
-                    superseded: ['已取代', ''], discarded: ['已捨棄', ''] };
+let KB = { dept: '', items: [], draft: null, drafts: [], local: [], detected: {}, seq: 0 };
+const KB_STATUS = { draft: ['還沒開始使用', 'draft'], published: ['使用中', 'up'], retired: ['已停用', 'off'],
+                    superseded: ['已取代', ''], discarded: ['已刪掉', ''] };
 const KB_FORMAT = { md: 'Markdown', docx: 'Word', pdf: 'PDF', retire: '停用紀錄' };
 
-async function openKb() {
-  document.getElementById('kb-overlay').style.display = 'block';
+function openKb() { return (KB.ready = kbInit()); }
+
+async function kbInit() {
   const sel = document.getElementById('kb-dept');
   if (!sel.options.length) {
     try {
       const list = await (await apiFetch('/departments')).json();
       sel.innerHTML = list.map(d => `<option value="${escHtml(d.id)}"${d.default ? ' selected' : ''}>${escHtml(d.name)}</option>`).join('');
     } catch { sel.innerHTML = '<option value="">預設科別</option>'; }
+    sel.hidden = sel.options.length < 2;
   }
-  loadKbList();
+  await loadKbList();
 }
-function closeKb() { document.getElementById('kb-overlay').style.display = 'none'; }
+
+// 草稿的內文改到一半，離開前先問
+function kbLeaveDraft() {
+  const ed = document.getElementById('kbd-body');
+  if (ed && KB.draft && ed.value !== KB.draft.body.replace(/\r\n?/g, '\n') && !confirm('剛才改的內文還沒按「更新預覽」，要放棄嗎？')) return false;
+  return true;
+}
 
 async function kbJson(res) {
   const d = await res.json().catch(() => ({}));
@@ -1575,18 +2413,18 @@ async function loadKbList() {
   const box = document.getElementById('kb-list');
   try {
     const d = await kbJson(await apiFetch(`/admin/leaflets?dept=${encodeURIComponent(KB.dept)}`));
-    KB.items = d.items;
-    box.innerHTML = `<table class="kb-table"><tr><th>代碼</th><th>單張</th><th>版本</th><th>狀態</th><th></th></tr>` +
+    KB.items = d.items; KB.drafts = d.drafts;
+    kbRenderQueue();
+    document.getElementById('kb-total').textContent = `AI 正在使用 ${d.items.filter(i => i.active).length} 份`;
+    box.innerHTML = `<table class="kb-table"><tr><th>編號</th><th>名稱</th><th>版本</th><th>狀態</th><th></th></tr>` +
       d.items.map(i => `<tr class="${i.active ? '' : 'off'}">
         <td style="white-space:nowrap;"><b>${escHtml(i.code)}</b></td>
         <td>${escHtml(i.title || i.topic)}<div class="adm-meta">${escHtml(i.category)}${i.chunks ? '・' + i.chunks + ' 段' : ''}</div></td>
-        <td>${escHtml(i.doc_version)}<div>${!i.active ? '' : i.origin === 'uploaded'
-              ? `<span class="kb-badge up" title="${escHtml((i.updated_by || '') + ' ' + fmtTime(i.updated_at))}">後台上架</span>`
-              : '<span class="kb-badge">院內原始</span>'}</div></td>
-        <td>${i.active ? '<span class="kb-badge up">使用中</span>' : '<span class="kb-badge off">已停用</span>'}
-            ${i.drafts ? `<div><span class="kb-badge draft">草稿 ${i.drafts}</span></div>` : ''}</td>
-        <td class="kb-acts"><button class="adm-btn" data-code="${escHtml(i.code)}" onclick="kbShowVersions(this.dataset.code)">版本</button>
-            <button class="adm-btn" data-code="${escHtml(i.code)}" onclick="kbShowUpload(this.dataset.code)">上傳新版</button></td>
+        <td style="white-space:nowrap;">${escHtml(i.doc_version)}<div>${!i.active ? '' : i.origin === 'uploaded'
+              ? `<span class="kb-badge up" title="${escHtml((i.updated_by || '') + ' ' + fmtTime(i.updated_at))}">自行上傳</span>`
+              : '院內原始版'}</div></td>
+        <td>${i.active ? '<span class="kb-badge up">使用中</span>' : '<span class="kb-badge off">已停用</span>'}</td>
+        <td class="kb-acts"><button class="adm-btn" data-code="${escHtml(i.code)}" onclick="kbShowVersions(this.dataset.code)">查看／更換</button></td>
       </tr>`).join('') + '</table>';
   } catch (e) { box.textContent = '無法載入：' + e.message; }
 }
@@ -1595,24 +2433,56 @@ function kbFocusWork() {
   if (window.innerWidth <= 860) document.getElementById('kb-work').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-function kbShowUpload(code = '') {
-  const cur = KB.items.find(i => i.code === code) || {};
-  document.getElementById('kb-work').innerHTML = `
-    <h4>${code ? `上傳 ${escHtml(code)} 的新版本` : '上傳單張'}</h4>
-    <div class="kb-form">
-      <label class="full">檔案（Word .docx、Markdown .md 或 PDF）<input type="file" id="kb-file" accept=".docx,.md,.markdown,.pdf"></label>
-      <label>單張代碼<input id="kb-code" value="${escHtml(code)}" ${code ? 'readonly' : ''} placeholder="例如 ONC-41"></label>
-      <label>新版本<input id="kb-doc_version" placeholder="例如 2026.12 九版（改版必填，須與目前不同）"></label>
-      <label>標題<input id="kb-title" value="${escHtml(cur.title || '')}" placeholder="留空 = 沿用檔案或目前版本"></label>
-      <label>主題<input id="kb-topic" value="${escHtml(cur.topic || '')}" placeholder="例如 口腔黏膜炎"></label>
-      <label>分類<input id="kb-category" value="${escHtml(cur.category || '')}" placeholder="例如 血液腫瘤"></label>
-      <label>發行單位<input id="kb-source" placeholder="留空 = 沿用目前版本"></label>
-    </div>
-    ${cur.doc_version ? `<div class="admin-note">目前版本：${escHtml(cur.doc_version)}</div>` : ''}
-    <div class="kb-actions"><button class="action-btn" onclick="kbUpload()">轉換並預覽</button>
-      <span class="admin-note">預覽後才會上架，上傳不會影響病人。</span></div>
-    <div id="kb-upload-msg"></div>`;
-  kbFocusWork();
+// ── 放檔案：自動轉換、讀出編號版本章節、切段；人核對後按「開始使用」才會影響病人 ──
+// code：從某一份單張的「換新版」進來，新檔案就是取代那一份
+function kbPick(code = '') {
+  KB.replaceCode = code;
+  const input = document.getElementById('kb-file');
+  input.multiple = !code;
+  input.click();
+}
+(() => {
+  const z = document.getElementById('kb-drop');
+  const stop = (e) => { e.preventDefault(); z.classList.toggle('over', e.type === 'dragenter' || e.type === 'dragover'); };
+  ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(t => z.addEventListener(t, stop));
+  z.addEventListener('drop', (e) => kbAddFiles(e.dataTransfer.files));
+  // 沒對準虛線框時，不要讓瀏覽器直接打開檔案、離開工作台
+  ['dragover', 'drop'].forEach(t => window.addEventListener(t, (e) => { if (currentView === 'kb') e.preventDefault(); }));
+})();
+
+async function kbAddFiles(files, code = '') {
+  const dept = KB.dept;                        // 上傳途中換科別，也要放進原來選的科別
+  KB.replaceCode = '';
+  const jobs = [...files].map(f => ({ key: ++KB.seq, name: f.name, file: f, state: 'busy' }));
+  KB.local.push(...jobs); kbRenderQueue();
+  for (const j of jobs) {                      // 依序處理：自動編號不會撞號，主機也不會同時轉換很多檔
+    try {
+      if (!/\.(docx|pdf|md|markdown|txt)$/i.test(j.name)) throw new Error('只接受 Word（.docx）、PDF 或 Markdown。舊版 .doc 請先另存成 .docx');
+      if (j.file.size > 10 * 1024 * 1024) throw new Error('檔案超過 10 MB，請分成幾份');
+      const d = await kbJson(await apiFetch('/admin/leaflets/drafts', { method: 'POST',
+        body: JSON.stringify({ dept, filename: j.name, content_b64: await kbFileB64(j.file), code: jobs.length === 1 ? code : '' }) }));
+      KB.detected[d.id] = d.detected;
+      KB.local = KB.local.filter(x => x !== j);
+      await loadKbList();
+    } catch (e) { j.state = 'bad'; j.error = e.message; }
+    kbRenderQueue();
+  }
+}
+
+function kbRenderQueue() {
+  const local = KB.local.map(j => j.state === 'busy'
+    ? `<div class="kb-qi">${kindTag('pending', '處理中')}<div><b>${escHtml(j.name)}</b><p>正在讀取和切段…</p></div></div>`
+    : `<div class="kb-qi">${kindTag('high', '放不進去')}<div><b>${escHtml(j.name)}</b><p>${escHtml(j.error)}</p></div>
+        <button class="wb-btn line" onclick="KB.local = KB.local.filter(x => x.key !== ${j.key}); kbRenderQueue()">知道了</button></div>`);
+  const drafts = KB.drafts.map(d => {
+    const bad = d.errors.length, pdf = d.format === 'pdf' && !d.reviewed, look = bad || pdf || d.confirm.length;
+    return `<div class="kb-qi">${bad || d.confirm.length ? kindTag('check', '要您確認') : pdf ? kindTag('check', '要核對') : kindTag('done', '可以使用')}
+      <div><b>${escHtml(d.meta.code)} ${escHtml(d.meta.title)}</b>
+        <p>${bad ? escHtml(d.errors[0]) : `${escHtml(d.meta.doc_version)}・切成 ${d.chunk_count} 段・${d.is_new ? '新增的資料' : '會取代目前的版本'}${d.confirm.map(w => `<br><b>${escHtml(w)}</b>`).join('')}`}</p></div>
+      <div class="wb-btns">${look ? '' : `<button class="wb-btn" onclick="kbOpenDraft(${d.id}).then(ok => ok && kbPublish())">開始使用</button>`}
+        <button class="wb-btn ${look ? '' : 'line'}" onclick="kbOpenDraft(${d.id})">看內容</button></div></div>`;
+  });
+  document.getElementById('kb-queue').innerHTML = local.concat(drafts).join('');
 }
 
 function kbFileB64(file) {
@@ -1624,55 +2494,39 @@ function kbFileB64(file) {
   });
 }
 
-async function kbUpload() {
-  const f = document.getElementById('kb-file').files[0];
-  const msg = document.getElementById('kb-upload-msg');
-  if (!f) { msg.innerHTML = '<div class="kb-msg err">請選擇檔案</div>'; return; }
-  if (f.size > 10 * 1024 * 1024) { msg.innerHTML = '<div class="kb-msg err">檔案超過 10 MB</div>'; return; }
-  msg.innerHTML = '<div class="kb-msg">轉換中…</div>';
-  const body = { dept: KB.dept, filename: f.name, content_b64: await kbFileB64(f) };
-  ['code', 'doc_version', 'title', 'topic', 'category', 'source'].forEach(k => body[k] = document.getElementById('kb-' + k).value.trim());
-  try {
-    KB.draft = await kbJson(await apiFetch('/admin/leaflets/drafts', { method: 'POST', body: JSON.stringify(body) }));
-    kbRenderDraft();
-    loadKbList();
-  } catch (e) { msg.innerHTML = `<div class="kb-msg err">${escHtml(e.message)}</div>`; }
-}
-
 function kbRenderDraft() {
-  const d = KB.draft, p = d.preview, m = d.meta;
+  const d = KB.draft, p = d.preview, m = d.meta, v = p.versus, bad = p.errors.length;
   const field = (k, label) => `<label>${label}<input id="kbd-${k}" value="${escHtml(m[k])}"></label>`;
+  const notes = p.warnings.filter(w => !(w.includes('逐段') && d.format === 'pdf'));
+  const auto = KB.detected[d.id] || [];
   document.getElementById('kb-work').innerHTML = `
-    <h4>預覽：${escHtml(m.code || '（未填代碼）')} ${escHtml(m.title)} <span class="kb-badge draft">草稿 #${d.id}</span>
-      <span class="adm-meta">來源：${escHtml(KB_FORMAT[d.format] || d.format)} ${escHtml(d.original_name || '')}</span></h4>
-    ${p.errors.map(e => `<div class="kb-msg err">⛔ ${escHtml(e)}</div>`).join('')}
-    ${p.warnings.map(w => `<div class="kb-msg warn">⚠️ ${escHtml(w)}</div>`).join('')}
-    ${p.changes.samples.length ? `<div class="admin-note">差異示例：${p.changes.samples.map(s =>
-        `「${escHtml(s.removed)}」→「${escHtml(s.added)}」`).join('；')}</div>` : ''}
-    <div class="kb-form" style="margin-top:8px;">
-      ${field('code', '單張代碼')}${field('doc_version', '版本')}${field('title', '標題')}
-      ${field('topic', '主題')}${field('category', '分類')}${field('source', '發行單位')}
-    </div>
-    <div style="margin-top:10px;font-size:12px;"><b>章節（共 ${p.chunk_count} 段進入知識庫）</b>
-      <table class="kb-table">${p.sections.map(s => `<tr class="${s.excluded ? 'off' : ''}"><td>${escHtml(s.name)}</td>
-        <td>${s.chars} 字</td><td>${s.excluded ? '不進知識庫' : s.chunks + ' 段'}</td></tr>`).join('')}</table>
-      <details style="margin-top:4px;"><summary class="adm-meta" style="cursor:pointer;">看切好的段落（病人提問時檢索的單位）</summary>
-        ${p.chunks.map(c => `<div class="kb-chunk">${escHtml(c.text)}</div>`).join('')}</details>
-    </div>
-    <div style="margin-top:10px;">
-      <div class="admin-note">內文（Markdown）：可以補上章節標題（「## 標題」）、修正斷行，<b>不要改內容</b>；改了文字系統會提醒。</div>
-      <textarea id="kbd-body" class="kb-body-edit" spellcheck="false"></textarea>
-    </div>
-    ${d.format === 'pdf' ? `<label class="kb-msg warn" style="display:block;cursor:pointer;">
-        <input type="checkbox" id="kbd-reviewed" ${d.reviewed ? 'checked' : ''}> 我已逐段與 PDF 原檔核對過上面的文字（斷行、表格、項目符號）</label>` : ''}
+    <h4>${escHtml(m.code || '（未填編號）')} ${escHtml(m.title)}</h4>
+    ${p.errors.map(e => `<div class="kb-msg err">${escHtml(e)}</div>`).join('')}
+    ${notes.map(w => `<div class="kb-msg warn">${escHtml(w)}</div>`).join('')}
+    <ul class="kb-sum">
+      <li><span>檔案</span><div>${escHtml(d.original_name || KB_FORMAT[d.format] || '')}　<button class="wb-link" onclick="kbDownloadOriginal(${d.id})">下載原檔</button></div></li>
+      <li><span>版本</span><div>${escHtml(m.doc_version)}</div></li>
+      <li><span>和目前比</span><div>${!v ? '目前沒有這個編號，這是新增的資料' : v.added || v.removed ? `多 ${v.added} 字、少 ${v.removed} 字（含標題寫法與重點整理的差異）` : '文字完全相同'}</div></li>
+      <li><span>AI 會讀到</span><div>${p.chunk_count} 段${p.excluded.length ? `，不含「${p.excluded.map(escHtml).join('」「')}」` : ''}</div></li>
+      ${auto.length ? `<li><span>自動讀到</span><div>${auto.map(escHtml).join('<br>')}</div></li>` : ''}
+    </ul>
+    <b>AI 會讀到的內容</b>
+    <div style="max-height:46vh;overflow-y:auto;">${p.chunks.map(c => `<div class="kb-chunk">${escHtml(c.text)}</div>`).join('') || '<div class="admin-note">沒有內容</div>'}</div>
+    <details class="admin-form" ${bad ? 'open' : ''}><summary>內容或編號不對，我要修改</summary>
+      <div class="kb-form" style="margin-top:8px;">${field('code', '編號')}${field('doc_version', '版本')}${field('title', '標題')}${field('topic', '主題')}${field('category', '分類')}${field('source', '發行單位')}</div>
+      <div class="admin-note">內文：可以修正斷行，或在章節標題前面加「## 」。<b>不要改內容</b>，改了系統會提醒。</div>
+      ${p.changes.samples.length ? `<div class="admin-note">和原檔不同的地方：${p.changes.samples.map(s => `「${escHtml(s.removed)}」→「${escHtml(s.added)}」`).join('；')}</div>` : ''}
+      <textarea id="kbd-body" class="kb-body-edit" spellcheck="false" aria-label="內文"></textarea>
+      <button class="wb-btn line" onclick="kbSaveDraft()">更新預覽</button>
+    </details>
+    ${d.format === 'pdf' ? `<label class="kb-msg warn" style="display:flex;gap:12px;cursor:pointer;margin-top:12px;">
+        <input type="checkbox" id="kbd-reviewed" style="width:24px;height:24px;flex-shrink:0;" ${d.reviewed ? 'checked' : ''}> 我已經和 PDF 原檔核對過上面的文字（斷行、表格、項目符號）</label>` : ''}
+    <div class="kb-form"><label class="full">備註（選填）<input id="kbd-note" placeholder="例如：院內 2026/12 改版"></label></div>
+    <div id="kb-draft-msg"></div>
     <div class="kb-actions">
-      <button class="action-btn" onclick="kbSaveDraft()">更新預覽</button>
-      <button class="adm-btn" onclick="kbDownloadOriginal(${d.id})">下載原檔核對</button>
-      <input id="kbd-note" placeholder="上架說明（選填，例如：院內 2026/12 改版）" style="flex:1;min-width:160px;padding:6px 8px;border:1px solid var(--outline-var);border-radius:6px;font:inherit;font-size:12px;">
-      <button class="action-btn" onclick="kbPublish()" ${p.errors.length ? 'disabled title="請先處理紅色的問題"' : ''}>✅ 上架</button>
-      <button class="adm-btn warn" onclick="kbDiscard()">捨棄草稿</button>
-    </div>
-    <div id="kb-draft-msg"></div>`;
+      <button class="wb-btn" onclick="kbPublish()" ${bad ? 'disabled' : ''}>開始使用</button>
+      <button class="wb-btn line" onclick="kbDiscard()">不用了，刪掉這份</button>
+    </div>`;
   // 內文直接設 value：escHtml 會把換行轉成 <br>，放進 textarea 會變成字面上的「<br>」並被存回去
   document.getElementById('kbd-body').value = d.body;
   kbFocusWork();
@@ -1684,40 +2538,50 @@ async function kbSaveDraft() {
   const rv = document.getElementById('kbd-reviewed');
   if (rv) body.reviewed = rv.checked;
   try {
-    KB.draft = await kbJson(await apiFetch(`/admin/leaflets/drafts/${d.id}`, { method: 'PUT', body: JSON.stringify(body) }));
+    const saved = await kbJson(await apiFetch(`/admin/leaflets/drafts/${d.id}`, { method: 'PUT', body: JSON.stringify(body) }));
+    if (KB.draft?.id !== d.id) return false;       // 等待時已經打開另一份
+    KB.draft = saved;
     kbRenderDraft();
-  } catch (e) { document.getElementById('kb-draft-msg').innerHTML = `<div class="kb-msg err">${escHtml(e.message)}</div>`; }
+    return true;
+  } catch (e) { document.getElementById('kb-draft-msg').innerHTML = `<div class="kb-msg err">${escHtml(e.message)}</div>`; return false; }
 }
 
 async function kbPublish() {
-  await kbSaveDraft();
+  if (!KB.draft) return;
+  const note = document.getElementById('kbd-note').value.trim();
+  if (!await kbSaveDraft()) return;            // 修改沒有存成功就不能用，否則病人會讀到改之前的內容
   const d = KB.draft;
   if (d.preview.errors.length) return;
   const rv = document.getElementById('kbd-reviewed');
   if (d.format === 'pdf' && !(rv && rv.checked)) {
-    document.getElementById('kb-draft-msg').innerHTML = '<div class="kb-msg err">PDF 必須逐段核對後才能上架，請勾選核對</div>';
+    document.getElementById('kb-draft-msg').innerHTML = '<div class="kb-msg err">請先和 PDF 原檔核對，並勾選上面那一格</div>';
     return;
   }
-  if (!confirm(`確定上架 ${d.meta.code}（${d.meta.doc_version}）？\n上架後病人的提問會立刻改用這一版。`)) return;
-  const note = document.getElementById('kbd-note').value.trim();
+  if (!confirm(`開始使用 ${d.meta.code} ${d.meta.title}（${d.meta.doc_version}）？\n病人的下一個提問就會用這一版。\n\n${d.preview.confirm.map(w => `注意：${w}\n`).join('')}IRB 核准後增加或更換單張，請先確認是否要送修正案。`)) return;
   const msg = document.getElementById('kb-draft-msg');
-  msg.innerHTML = '<div class="kb-msg">上架並更新知識庫中…</div>';
+  msg.innerHTML = '<div class="kb-msg">正在放進 AI 的資料庫…</div>';
   try {
     const r = await kbJson(await apiFetch(`/admin/leaflets/drafts/${d.id}/publish`, {
       method: 'POST', body: JSON.stringify({ reviewed: !!(rv && rv.checked), note }) }));
-    KB.draft = null;
-    document.getElementById('kb-work').innerHTML = `<div class="kb-msg ok">✅ ${escHtml(r.code)} 已上架。
-      知識庫新增 ${r.sync.added} 段、移除 ${r.sync.removed} 段舊版。</div>`;
+    if (KB.draft?.id === d.id) {                 // 等待時已經打開另一份：不可以蓋掉正在改的內容
+      KB.draft = null;
+      document.getElementById('kb-work').innerHTML = `<div class="kb-msg ok">${escHtml(r.code)} 已經開始使用。病人的下一個提問就會用這一版。</div>
+      <div class="admin-note">新增 ${r.sync.added} 段、移除 ${r.sync.removed} 段舊內容。換錯了可以在清單按「查看／更換」退回。</div>`;
+    }
+    toast(`${r.code} 已開始使用`);
     loadKbList();
-  } catch (e) { msg.innerHTML = `<div class="kb-msg err">${escHtml(e.message)}</div>`; }
+  } catch (e) { if (KB.draft?.id !== d.id) alert(`${d.meta.code} 沒有開始使用：${e.message}`); msg.innerHTML = `<div class="kb-msg err">${escHtml(e.message)}</div>`; loadKbList(); }
 }
 
 async function kbDiscard() {
-  if (!confirm('捨棄這份草稿？（不影響目前上架中的版本）')) return;
+  const d = KB.draft;
+  if (!d || !confirm('刪掉這份檔案？（不影響目前使用中的版本）')) return;
   try {
-    await kbJson(await apiFetch(`/admin/leaflets/drafts/${KB.draft.id}`, { method: 'DELETE' }));
-    KB.draft = null;
-    document.getElementById('kb-work').innerHTML = '<div class="kb-msg">已捨棄草稿</div>';
+    await kbJson(await apiFetch(`/admin/leaflets/drafts/${d.id}`, { method: 'DELETE' }));
+    if (KB.draft?.id === d.id) {                 // 等待時可能已經打開另一份，不可以蓋掉
+      KB.draft = null;
+      document.getElementById('kb-work').innerHTML = '<div class="kb-msg">已刪掉，沒有影響病人</div>';
+    } else toast('已刪掉，沒有影響病人');
     loadKbList();
   } catch (e) { alert(e.message); }
 }
@@ -1734,6 +2598,7 @@ async function kbDownloadOriginal(id) {
 }
 
 async function kbShowVersions(code) {
+  if (!kbLeaveDraft()) return;
   const work = document.getElementById('kb-work');
   try {
     const d = await kbJson(await apiFetch(`/admin/leaflets/${encodeURIComponent(KB.dept)}/${encodeURIComponent(code)}/versions`));
@@ -1752,22 +2617,30 @@ async function kbShowVersions(code) {
             ${v.original_name ? `<button class="adm-btn" onclick="kbDownloadOriginal(${v.id})">原檔</button>` : ''}</td></tr>`;
     }).join('');
     work.innerHTML = `<h4>${escHtml(code)} ${escHtml(cur.title || '')}</h4>
-      <div class="admin-note">目前：${escHtml(cur.doc_version || '')}・${cur.origin === 'uploaded' ? '後台上架' : '院內原始'}・${cur.active ? '使用中' : '已停用'}</div>
+      <div class="admin-note">目前：${escHtml(cur.doc_version || '')}・${cur.origin === 'uploaded' ? '自行上傳' : '院內原始版'}・${cur.active ? '使用中' : '已停用'}</div>
       <div class="kb-actions">
-        <button class="action-btn" data-code="${escHtml(code)}" onclick="kbShowUpload(this.dataset.code)">上傳新版</button>
+        <button class="wb-btn" data-code="${escHtml(code)}" onclick="kbPick(this.dataset.code)">換新版</button>
         ${cur.active ? `<button class="adm-btn warn" data-code="${escHtml(code)}" onclick="kbRetire(this.dataset.code)">停用這份單張</button>` : ''}
         ${cur.has_builtin && cur.origin === 'uploaded' ? `<button class="adm-btn" data-code="${escHtml(code)}" onclick="kbRestore(this.dataset.code, null)">退回院內原始版</button>` : ''}
       </div>
       ${rows ? `<table class="kb-table" style="margin-top:10px;"><tr><th>#</th><th>版本</th><th>狀態</th><th>操作者</th><th></th></tr>${rows}</table>`
-             : '<div class="admin-note" style="margin-top:10px;">這份單張還沒有在後台改過版，目前使用院內原始版。</div>'}
-      <div id="kb-ver-msg"></div>`;
+             : '<div class="admin-note" style="margin-top:10px;">這份還沒有換過版本，目前使用院內原始版。要更換時按「換新版」選檔案。</div>'}
+      ${cur.active ? '<div class="kb-text" id="kb-text">載入中…</div>' : ''}`;
+    if (cur.active) {
+      apiFetch(`/admin/leaflets/${encodeURIComponent(KB.dept)}/${encodeURIComponent(code)}/text`).then(kbJson)
+        .then(x => { const el = document.getElementById('kb-text'); if (el) el.textContent = 'AI 目前依據的內容\n\n' + x.text; })
+        .catch(e => { const el = document.getElementById('kb-text'); if (el) el.textContent = '無法載入內容：' + e.message; });
+    }
     kbFocusWork();
   } catch (e) { work.innerHTML = `<div class="kb-msg err">${escHtml(e.message)}</div>`; }
 }
 
+// 回傳是否真的打開了這一份；取消或失敗時，接著的「開始使用」不可以動到別份
 async function kbOpenDraft(id) {
-  try { KB.draft = await kbJson(await apiFetch(`/admin/leaflets/drafts/${id}`)); kbRenderDraft(); }
-  catch (e) { alert(e.message); }
+  if (KB.draft?.id === id && document.getElementById('kbd-body')) { kbFocusWork(); return true; }   // 已經開著：保留改到一半的內文
+  if (!kbLeaveDraft()) return false;
+  try { KB.draft = await kbJson(await apiFetch(`/admin/leaflets/drafts/${id}`)); kbRenderDraft(); return true; }
+  catch (e) { alert(e.message); return false; }
 }
 
 async function kbRetire(code) {
@@ -1790,10 +2663,9 @@ async function kbRestore(code, versionId) {
   } catch (e) { alert(e.message); }
 }
 
-function renderLog(items, emptyText) {
-  const timeline = document.getElementById('r-timeline');
+function renderLog(items, emptyText, timeline = document.getElementById('r-timeline')) {
   if (!items.length) {
-    timeline.innerHTML = `<div class="no-session"><div class="no-session-icon">📋</div><div>${escHtml(emptyText)}</div></div>`;
+    timeline.innerHTML = `<div class="no-session">${escHtml(emptyText)}</div>`;
     return;
   }
   const legend = `<div class="log-legend">
@@ -1808,31 +2680,14 @@ function renderLog(items, emptyText) {
   timeline.scrollTop = 0;
 }
 
-function exportSession() {
-  if (!selectedPatient) { alert('請先選擇病患'); return; }
-  const s = allSessions.find(x => x.patient_code === selectedPatient);
-  if (!s) return;
-  const blob = new Blob([JSON.stringify(s, null, 2)], {type: 'application/json'});
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `session_${selectedPatient}_${Date.now()}.json`;
-  a.click();
-}
-
-// 原本這顆按鈕只會跳出「已發送通知至護理站」，實際上什麼都沒送。
-// 醫療系統裡假的「已通知」比沒有按鈕更危險，所以改成實話，護理站沒有串接通知管道。
-function notifyNurse() {
-  alert('此按鈕不會送出任何通知（只有「緊急」警示會自動通知研究人員）。\n請直接以電話或院內系統聯絡護理站。');
-}
-
 // ── WebSocket (Nurse Alert) ──
 // 注意：WebSocket 只送給「當下開著這個頁面」的人。沒有人在線時，緊急警示另以 LINE／email 通知
-// （backend/staff_notify.py），但不保證有人看到 —— 仍須搭配「未確認警示」清單與值班 SOP（docs/ops/警示處理SOP_草案.md）。
+// （backend/staff_notify.py），但不保證有人看到 —— 仍須搭配「病人訊息」清單與值班 SOP（docs/ops/警示處理SOP_草案.md）。
 function setWsState(on) {
   const el = document.getElementById('ws-state');
   if (!el) return;
   el.className = 'ws-state' + (on ? '' : ' off');
-  el.textContent = on ? '● 即時連線中' : '● 即時連線中斷';
+  el.textContent = on ? '● 即時更新中' : '● 即時連線中斷';
 }
 
 function beep() {
@@ -1863,21 +2718,15 @@ async function connectNurseWS() {
     };
     wsNurse.onmessage = (e) => {
       const data = JSON.parse(e.data);
-      if (data.type === 'EMERGENCY_ALERT' || data.type === 'SYMPTOM_ALERT' || data.type === 'MEDIUM_FLAG') {
-        if (data.severity === 'high') {
-          const banner = document.getElementById('r-alert-banner');
-          const via = data.channel === 'line' ? '（LINE・居家）' : '';
-          document.getElementById('r-alert-text').textContent =
-            `即時警報${via}｜${data.patient_id}：${(data.keywords || []).join('、')}`;
-          banner.classList.add('show');
-          beep();
-        }
-        loadSessions();   // 重新整理列表
-        loadAlertQueue();
-      } else if (data.type === 'PATIENT_REPLY' || data.type === 'CALL_NEEDED') {
-        beep();
-        loadAlertQueue();
+      // NEW_MESSAGE／REPLY_DONE：一般訊息進來或 AI 回覆完成（LINE 與網頁都有），只需要更新畫面
+      if (data.type === 'CALL_NEEDED') {
+        showLive({ patient: data.patient_id, alertId: data.alert_id, text: `${data.patient_id} 沒有回覆訊息，請改打電話` });
+      } else if (data.type === 'PATIENT_REPLY') {
+        toast(`${data.patient_id} 回覆您的訊息了`); beep();
+      } else if (data.severity === 'high') {
+        showLive({ patient: data.patient_id, text: `${data.patient_id}${data.channel === 'line' ? '（LINE）' : ''}：${(data.keywords || []).join('、') || 'AI 判斷可能是急症'}` });
       }
+      refreshSoon(data.patient_id);
     };
   } catch { setWsState(false); }
 }
@@ -1888,133 +2737,16 @@ function renderNotifyState(n) {
   if (!el || !n) return;
   const bad = !n.recipients || n.last_failed_at;
   el.className = 'admin-note' + (bad ? ' notify-bad' : '');
-  el.textContent = !n.recipients ? '⚠️ 尚未設定自動通知：沒開這個網頁時，不會有人收到緊急警示'
-    : n.last_failed_at ? `⚠️ 最近一次自動通知有人沒收到（${fmtTime(n.last_failed_at)}）：${n.last_errors.join('；')}`
-    : `📲 緊急警示會自動傳到 ${n.recipients} 個通知帳號`;
+  el.textContent = !n.recipients ? '尚未設定自動通知：沒開這個網頁時，不會有人收到緊急警示'
+    : n.last_failed_at ? `最近一次自動通知有人沒收到（${fmtTime(n.last_failed_at)}）：${n.last_errors.join('；')}`
+    : `緊急警示會自動傳到 ${n.recipients} 個通知帳號`;
 }
 
 // 沒有人開著網頁時發生的警示：標出有沒有改用 LINE／email 傳出去
 function deliveryTag(a) {
-  if (a.level === 'info' || a.notified_channels.includes('websocket')) return '';
+  if (a.level === 'info' || a.level === 'review' || a.notified_channels.includes('websocket')) return '';
   const sent = a.notified_channels.map(c => NOTIFY_CH[c]).filter(Boolean).join('、');
   return `・<span class="overdue-tag">當時無人在線</span>${sent ? `，已傳 ${sent}` : ''}`;
-}
-
-// ── 傳訊息給病患（POST /alerts/{id}/message，backend/staff_chat.py）──
-// 草稿存在這裡：清單每分鐘重畫一次，打到一半的字不會消失
-let staffDraft = null;      // { id, level, text, sending, error }
-const STAFF_TEMPLATE = {
-  high: '您好，我是研究人員。系統顯示您剛才提到身體不舒服，請問現在狀況如何？是否已經就醫？',
-  medium: '您好，我是研究人員。想關心您剛才提到的不舒服，現在有沒有好一點？',
-  info: '',
-};
-
-function openCompose(id, level) {
-  staffDraft = { id, level, text: STAFF_TEMPLATE[level] || '' };
-  loadAlertQueue(true);
-}
-function closeCompose() { staffDraft = null; loadAlertQueue(); }
-
-function composeHtml(a) {
-  const d = staffDraft;
-  return `<div class="ack-compose">
-      <textarea id="staff-text" rows="4" maxlength="1000" aria-label="傳給病患的訊息" ${d.sending ? 'disabled' : ''}
-        placeholder="${a.level === 'info' ? '回答這個問題，或說明該找誰詢問' : ''}" oninput="staffDraft.text = this.value">${escHtml(d.text).replace(/<br>/g, '\n')}</textarea>
-      <div class="admin-note">只用來關心與協助就醫：不診斷、不調整用藥，也不要寫病患姓名。系統會自動加上「緊急請撥 119」。</div>
-      ${d.error ? `<div class="overdue-tag" style="font-size:12px;">${escHtml(d.error)}</div>` : ''}
-      <div class="ack-meta"><span class="ack-actions">
-        <button class="ack-btn plain" onclick="closeCompose()" ${d.sending ? 'disabled' : ''}>取消</button>
-        <button class="ack-btn msg" onclick="sendStaffMessage()" ${d.sending ? 'disabled' : ''}>${d.sending ? '傳送中…' : a.level === 'info' ? '傳送並結案' : '傳送'}</button>
-      </span></div></div>`;
-}
-
-async function sendStaffMessage() {
-  const d = staffDraft;
-  if (!d || d.sending) return;
-  if (!d.text.trim()) { d.error = '請輸入訊息內容'; loadAlertQueue(); return; }
-  d.sending = true; d.error = ''; loadAlertQueue();
-  try {
-    const res = await apiFetch(`/alerts/${d.id}/message`, { method: 'POST', body: JSON.stringify({ text: d.text }) });
-    const out = await res.json();
-    if (res.ok) {
-      staffDraft = null;
-      if (out.error) alert(`LINE 沒有傳成功：${out.error}。\n病患登入網頁時才看得到這則訊息，緊急時請直接打電話。`);
-      else if (d.level === 'info') await fetch(`${API}/alerts/${d.id}/ack`, { method: 'POST', headers: { 'X-Auth-Token': authToken } });
-    } else { d.sending = false; d.error = typeof out.detail === 'string' ? out.detail : '傳送失敗，請稍後再試'; }
-  } catch { d.sending = false; d.error = '無法確認是否送出，請先看清單上有沒有這則訊息'; }
-  loadAlertQueue();
-}
-
-function sentLabel(m) {
-  if (m.read_at) return '網頁已讀';
-  if (m.via === 'line') return '已傳到 LINE';
-  return m.error ? `LINE 傳送失敗：${m.error}` : '未綁定 LINE，登入網頁才看得到';
-}
-
-function contactHtml(a) {
-  const thread = (a.thread || []).map((m) => `<div class="ack-line ${m.who}"><b>${m.who === 'staff'
-      ? `研究人員 ${escHtml(m.account)}・${escHtml(fmtTime(m.ts))}・${escHtml(sentLabel(m))}`
-      : `病患・${escHtml(fmtTime(m.ts))}`}</b>${escHtml(m.content.slice(0, 200))}</div>`).join('');
-  const c = a.contact || {};
-  const text = { call: '📞 病患沒有回覆或沒收到訊息，請改打電話',
-                 replied: '💬 病患已回覆，請查看內容。還需要協助就再傳訊息或打電話，完成後按「已處理」',
-                 waiting: c.wait_min ? `等待病患回覆，${c.wait_min} 分鐘後沒回覆請打電話` : '等待病患回覆' }[c.state];
-  return (thread ? `<div class="ack-thread">${thread}</div>` : '')
-    + (text ? `<div class="ack-contact ${escHtml(c.state)}">${text}</div>` : '');
-}
-
-// ── 未確認警示清單（GET /alerts、POST /alerts/{id}/ack）──
-const LEVEL_LABEL = { high: '緊急', medium: '注意', info: '待處理提問' };
-
-async function loadAlertQueue(focusCompose = false) {
-  const box = document.getElementById('ack-queue');
-  if (!box || !authToken) return;
-  try {
-    const res = await fetch(`${API}/alerts?status=open`, { headers: { 'X-Auth-Token': authToken } });
-    if (!res.ok) { box.innerHTML = '<div class="empty-flag">無法載入</div>'; return; }
-    const data = await res.json();
-    renderNotifyState(data.notify);
-    const items = data.items || [];
-    const overdue = items.filter((a) => a.overdue).length;
-    document.getElementById('ack-count').textContent =
-      items.length ? `（${items.length}${overdue ? `，逾時 ${overdue}` : ''}）` : '';
-    if (!items.length) { box.innerHTML = '<div class="empty-flag">目前沒有未確認的警示</div>'; return; }
-    const old = document.getElementById('staff-text');
-    const caret = old && document.activeElement === old ? [old.selectionStart, old.selectionEnd] : null;
-    if (staffDraft && !items.some((a) => a.id === staffDraft.id)) staffDraft = null;     // 已由其他人結案
-    box.innerHTML = items.map((a) => `
-      <div class="ack-item ${escHtml(a.level)}${a.overdue ? ' overdue' : ''}">
-        <div class="flag-record-top">
-          <span class="flag-pid">${escHtml(a.patient_code)} <span class="adm-meta" style="font-size:11px;font-weight:400;">編號 ${Number(a.id)}</span></span>
-          <span class="flag-sev sev-${escHtml(a.level)}">${LEVEL_LABEL[a.level] || escHtml(a.level)}</span>
-        </div>
-        <div class="flag-kw">${escHtml(a.trigger || '')}</div>
-        ${a.message ? `<div class="ack-msg">「${escHtml(a.message.slice(0, 80))}」</div>` : ''}
-        <div class="ack-meta">
-          <span>${fmtTime(a.ts)}・${a.age_min} 分鐘前${a.overdue ? ` <span class="overdue-tag">逾時（時限 ${a.sla_min} 分）</span>` : ''}
-            ${deliveryTag(a)}</span>
-          <span class="ack-actions">
-            ${staffDraft && staffDraft.id === a.id ? '' : `<button class="ack-btn msg" data-level="${escHtml(a.level)}" onclick="openCompose(${Number(a.id)}, this.dataset.level)">傳訊息</button>`}
-            <button class="ack-btn" data-state="${escHtml((a.contact || {}).state || '')}" data-level="${escHtml(a.level)}" onclick="ackAlert(${Number(a.id)}, this.dataset)">已處理</button>
-          </span>
-        </div>
-        ${contactHtml(a)}
-        ${staffDraft && staffDraft.id === a.id ? composeHtml(a) : ''}
-      </div>`).join('');
-    const ta = document.getElementById('staff-text');
-    if (ta && (caret || focusCompose)) { ta.focus(); ta.setSelectionRange(...(caret || [ta.value.length, ta.value.length])); }
-  } catch { box.innerHTML = '<div class="empty-flag">無法連線伺服器</div>'; }
-}
-
-async function ackAlert(id, d = {}) {
-  if (d.level === 'high' && (d.state === 'waiting' || d.state === 'call')
-      && !confirm('病患還沒有回覆。\n確定已經用其他方式聯絡上，要標示為已處理嗎？\n（標示後就不會再提醒打電話）')) return;
-  try {
-    const res = await fetch(`${API}/alerts/${id}/ack`, { method: 'POST', headers: { 'X-Auth-Token': authToken } });
-    if (res.status === 409) alert('這筆警示已由其他人確認。');
-    else if (!res.ok) alert('確認失敗，請稍後再試。');
-  } catch { alert('無法連線伺服器'); }
-  loadAlertQueue();
 }
 
 // ── Utils ──
@@ -2025,6 +2757,18 @@ function fmtTime(iso) {
   if (!iso) return '';
   const d = new Date(iso);
   return isNaN(d) ? String(iso) : d.toLocaleString('zh-TW', {hour12: false});
+}
+// 清單用：今天只顯示時間，其他日子顯示日期
+function shortTime(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false })
+    : `${d.getMonth() + 1}/${d.getDate()}`;
+}
+function ago(min, bare = false) {
+  if (min < 1 && !bare) return '剛剛';
+  const text = min < 60 ? `${min} 分鐘` : min < 1440 ? `${Math.floor(min / 60)} 小時` : `${Math.floor(min / 1440)} 天`;
+  return bare ? text : text + '前';
 }
 function escHtml(str) {
   return String(str ?? '')

@@ -104,7 +104,7 @@ with TestClient(main.app) as client:
     r = say(client, "P001", "打完針之後一直想吐")
     r = say(client, "P001", "8")
     r = say(client, "P001", "吐了五次")
-    check("升級為 emergency、提醒護理站", r["is_emergency"] is True and "護理站" in r["response"])
+    check("升級為 emergency、提醒研究人員", r["is_emergency"] is True and "研究人員" in r["response"])
     check("alert 落庫（medium）",
           any(a["level"] == "medium" and "噁心嘔吐" in a["trigger"]
               for s in client.get("/sessions", headers=R).json() if s["patient_code"] == "P001"

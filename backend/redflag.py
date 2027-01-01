@@ -37,9 +37,14 @@ from dataclasses import dataclass, field
 
 HIGH_SELF_HARM = [
     # 不套否定／假設（「不想活」本身就含「不」）
-    "想死", "不想活", "活不下去", "自殺", "傷害自己", "結束生命", "撐不下去", "活著好累",
+    "re:想(要)?(去)?死(?!我的|你|他|她)", "不想活", "re:不想(要)?(再|繼續)*活", "re:(死了|死掉)[^沒不無,]{0,2}(比較好|算了|最好|還比較)",
+    "re:結束.{0,4}(生命|這一切|自己)", "re:(活著|活下去)[^,]{0,4}(沒|什麼).{0,4}(意義|意思)", "re:割[^,]{0,5}手?腕", "re:刀[^,]{0,4}割[^,]{0,3}自己",
+    "re:想[^,]{0,8}藥[^,]{0,4}(全部|一次|通通)[^,]{0,2}(吃|吞)", "re:(藥|安眠藥)[^,]{0,3}存起來", "re:不(要|想)再?醒(過來|來)", "re:沒有我[^,]{0,5}(比較|更)(好|輕鬆)",
+    "re:(自己)結束掉?(算了|吧|好了)", "遺書", "re:吞了?[^沒,]{0,4}(一大把|一堆|整罐|整瓶|一整排|很多|好多)[^,]{0,3}藥", "re:怎麼死(?!的|掉)",
+    "re:叫我去?死", "re:安眠藥[^。]{0,20}(全部|一次|通通|都)[^,]{0,2}(吞|吃下|吃掉)", "re:刀[^,]{0,6}(手|身)上?[^,]{0,3}(劃|割)", "re:[無毋]想欲?(閣)?活", "re:不想再撐",
+    "自我了斷", "尋死", "燒炭", "上吊", "跳河", "跳海", "活不下去", "自殺", "傷害自己", "結束生命", "撐不下去", "活著好累",
     "活著沒有意義", "活著沒意義", "活著沒意思", "活著沒有意思", "人生沒有意義", "活著幹嘛",
-    "不如死了", "死了算了", "跳樓", "跳下去",
+    "傷害我自己", "想弄傷自己", "割腕", "不如死了", "死了算了", "跳樓", "跳下去",
     "一了百了", "想不開", "輕生", "了結自己", "不想醒來", "想消失",
     "安眠藥都存", "存安眠藥", "存了安眠藥",
     # 台語書寫
@@ -52,7 +57,8 @@ FEVER_TERMS: list[tuple[str, str]] = [
     ("fever", "發燒"), ("fever", "高燒"), ("fever", "燒到"), ("fever", "有燒"),
     ("fever", "燒起來"), ("fever", "燒燒"), ("fever", "畏寒"),
     ("fever", "寒顫"), ("fever", "發冷"), ("fever", "冷到發抖"), ("fever", "打冷顫"),
-    ("fever", "re:(發燙|很燙).{0,4}(抖|發冷)"), ("fever", "退燒藥"),
+    ("fever", "re:(發燙|很燙).{0,4}(抖|發冷)"), ("fever", "re:額頭(很|好|超|非常|一直)*(燙|發燙)"),
+    ("fever", "re:(?<![胃心嚨口嘴])燒了[一二兩三四五六七八九十好整\\d]"), ("fever", "re:(整晚|整夜|整天|又|人還|還是)(一直|都)?在燒(?![香水菜飯])"), ("fever", "退燒藥"),
     ("fever", "re:人工血管.{0,6}(紅腫|流膿).{0,6}(燒|熱)"),
 ]
 
@@ -62,7 +68,7 @@ HIGH_PHYSICAL: list[tuple[str, str]] = [
     ("cardiorespiratory", "胸痛"), ("cardiorespiratory", "胸悶"),
     ("cardiorespiratory", "胸口痛"), ("cardiorespiratory", "胸口悶"),
     ("cardiorespiratory", "胸口很痛"), ("cardiorespiratory", "胸口好痛"),
-    ("cardiorespiratory", "re:胸口.{0,2}(悶|痛)"),
+    ("cardiorespiratory", "re:胸口.{0,2}(悶|痛)"), ("cardiorespiratory", "re:胸(前|部|腔|口)?(突然|一直|現在|覺得|感覺|有點|非常|[很好超在會又])*(痛|疼|悶)"),
     ("cardiorespiratory", "心口痛"), ("cardiorespiratory", "胸坎痛"),
     ("cardiorespiratory", "喘不過氣"), ("cardiorespiratory", "喘不過來"),
     ("cardiorespiratory", "喘不上來"), ("cardiorespiratory", "喘袂過"),
@@ -80,7 +86,20 @@ HIGH_PHYSICAL: list[tuple[str, str]] = [
     ("cardiorespiratory", "re:(呼吸|吸氣|吸一口氣)[^沒不無]{0,3}(吃力|費力|不過來)"), ("cardiorespiratory", "呼吸急促"), ("cardiorespiratory", "呼吸很急"), ("cardiorespiratory", "呼吸很費力"),
     # 呼吸變慢：麻醉性止痛藥過量的警訊（單張 NSG-13 啟用時加入）
     ("cardiorespiratory", "re:呼吸[^沒不無會]{0,3}(變慢|越來越慢|愈來愈慢|很慢|好慢)"),
+    ("cardiorespiratory", "re:(心臟|心口|心窩|胸坎|胸口|胸腔|胸部|胸)[^沒不無管傷針乳刀x,]{0,10}(痛|疼|悶|壓迫|壓住|掐住|緊緊|很緊|揪)"), ("cardiorespiratory", "re:心肝頭[^沒不無,]{0,4}(痛|疼|悶)"), ("cardiorespiratory", "心絞痛"),
+    ("cardiorespiratory", "re:吸不.{0,2}到[空氧]?氣"), ("cardiorespiratory", "re:氣[^沒無,]{0,3}吸不(上|進|到|飽)"),
+    ("cardiorespiratory", "窒息"), ("cardiorespiratory", "上氣不接下氣"), ("cardiorespiratory", "快沒氣"), ("cardiorespiratory", "re:(透|換)不過氣"),
+    ("cardiorespiratory", "re:呼吸[^沒不無,]{0,3}(很快|好快|變快|越來越快|很淺|很急|急促|很喘)"), ("cardiorespiratory", "喘得"), ("cardiorespiratory", "re:喘(個)?不停"),
+    ("cardiorespiratory", "re:(嘴唇|嘴巴|臉)[^沒不無,]{0,6}(發紫|發青|變紫|變青|紫色|紫紫|黑紫)"),
+    ("cardiorespiratory", "re:(血氧|氧氣|spo2)[^沒\\d]{0,8}([5-8]\\d|9[0-3])(?!\\d)"), ("cardiorespiratory", "re:血氧[^沒不無,]{0,4}(很低|過低|偏低|太低|一直掉|往下掉)"),
     # 神經
+    ("neuro", "昏過去"), ("neuro", "暈過去"), ("neuro", "暈厥"), ("neuro", "昏厥"), ("neuro", "昏睡"), ("neuro", "re:癲癇(?!藥|病史)"),
+    ("neuro", "re:眼前(一黑|發黑|一片黑)"), ("neuro", "re:意識[^沒無,]{0,3}不[太是很]{0,2}(清|好)"),
+    ("neuro", "re:叫[^,]{0,6}(沒|沒有|不太|不|都不)[什麼任何會有]{0,3}(反應|回應|理人)"), ("neuro", "re:(嘴巴?|嘴角|臉)[^沒不無,]{0,3}歪"),
+    ("neuro", "re:(講|說)話[^沒無,]{0,5}(不清楚|不太清楚|含糊|含含糊糊|大舌頭)"), ("neuro", "口齒不清"), ("neuro", "re:舌頭[^沒不無,]{0,4}打結"), ("neuro", "re:(說|講)出來的話[^,]{0,5}聽不懂"), ("neuro", "re:眼睛?[^沒,]{0,4}(突然)?看不(見|到)"),
+    ("neuro", "re:(昏昏睏|一直睡)[^。]{0,12}又[^,]{0,2}(睏|睡)"),
+    ("neuro", "re:(左|右|單|半)(手|腳|邊|側)[^沒不無,]{0,7}(沒有?力|無力|不能動|動不了|抬不起來|舉不起來)"),
+    ("neuro", "re:不知道(現在|自己|這裡|人)*在(哪|什麼地方)"), ("neuro", "re:倒在[^,]{0,4}(不會動|不動|沒反應)"),
     ("neuro", "手腳無力"), ("neuro", "半邊無力"), ("neuro", "單邊無力"),
     ("neuro", "說話不清楚"), ("neuro", "講話不清楚"), ("neuro", "嘴歪"),
     ("neuro", "突然頭痛"), ("neuro", "劇烈頭痛"), ("neuro", "頭痛欲裂"),
@@ -104,8 +123,27 @@ HIGH_PHYSICAL: list[tuple[str, str]] = [
     ("bleeding", "re:血流(了|得)?(很多|好多|不停)"), ("bleeding", "re:(流|出)了?(好多|很多|一堆)血"),
     ("bleeding", "嘔血"), ("bleeding", "re:(大便|便便|上廁所|排便)[^沒不無]{0,2}都是血"),
     ("bleeding", "re:(吐|咳)[^沒不無抽驗]{0,6}(有|是|出|帶)血(?![壓糖管球小檢氧])"), ("bleeding", "re:(吐|咳)[^沒不無]{0,4}鮮血"),
-    ("bleeding", "re:血[^沒不無]{0,3}(半小時|半個小時|一小時|一個小時|好幾個小時)"), ("bleeding", "血痰"), ("bleeding", "re:痰[^沒不無抽驗]{0,5}血(?![壓糖管球小檢氧])"),
+    ("bleeding", "re:(?<![抽驗輸捐])血[^沒不無]{0,3}(半小時|半個小時|一小時|一個小時|好幾個小時)"), ("bleeding", "血痰"), ("bleeding", "re:痰[^沒不無抽驗]{0,5}血(?![壓糖管球小檢氧])"),
     ("bleeding", "re:咳(嗽|出來|出|到|得)?[的都裡會]?(是|有|帶)?血(?![壓糖管球小檢氧])"),
+    # 血止不住的各種說法。「抽血不止一次」「貧血不止是」的「不止」是「不只」，要排除
+    ("bleeding", "re:[流出鼻牙齦滲]*血(?![壓糖管球小檢氧紅癌])[^沒不無壓]{0,5}(不止(?![一二兩三四五六七八九十\\d是有])|不停(?![下升變打抽])|停不(下來|住|了)|止不(住|了|下來)|壓不住|(還|都|也|一直)沒(有|辦法)?(停|止住|止血)|沒辦法(停|止住))"),
+    ("bleeding", "re:(一直|持續|不停|不斷|還在|還是在?|繼續)(在|的|地)?[^沒不無,抽輸]{0,3}[流出滲冒滴][^沒不無水汗尿淚膿]{0,2}血(?![壓糖管球小檢氧紅癌])"),
+    ("bleeding", "re:血(一直|持續|不停|不斷|還在|還是在?)(在|的|地)?[流出滲冒滴]"),
+    ("bleeding", "re:止不(住|了|下來)的?[流出滲鼻]{0,2}血(?![壓糖管球小檢氧紅癌])"),
+    ("bleeding", "re:[流出鼻滲]血[流滴滲了已經快超過大概約有]{0,6}([一二兩三四五六七八九十\\d]+個?半?多?個?半?小時|半個?多?小時|好幾個?小時|([2-9]\\d|[二三四五六]十)多?分鐘)"),
+    # text: 開頭的整句比對（跨逗號）：「流鼻血，壓了很久都停不下來」
+    ("bleeding", "text:[流出鼻滲]血[^沒不無咳吐癢淚汗瀉拉。]{0,14}(止不住|停不(下來|住|了)|壓不住|(還|都)沒(有)?(停|止住))"),
+    ("bleeding", "re:馬桶[^沒不無,]{0,8}血"), ("bleeding", "re:(吐|嘔)[^沒不無]{0,10}咖啡(渣|色|粉)"), ("bleeding", "大出血"), ("bleeding", "re:(袋子|裡面|嘴巴|滿嘴|衣服|褲子|床單)[^沒不無驗抽檢,]{0,4}(都是|的)鮮?血(?![壓糖管球小紅氧色])"),
+    ("bleeding", "re:一?大灘[^,]{0,3}血"), ("bleeding", "re:馬桶[^沒不無,]{0,3}都是紅"), ("bleeding", "re:吐[^沒不無驗抽檢,]{0,10}血(?![壓糖管球小紅氧色])"), ("bleeding", "re:(拉|解|排)出[^沒不無驗抽檢,]{0,8}血(?![壓糖管球小紅氧色])"),
+    ("bleeding", "text:(鼻血|流血|出血|滲血)[^。沒停]{0,25}還(是|在)?(一直|繼續|不停)?(流|滲|冒|滿嘴)"), ("bleeding", "血崩"),
+    ("bleeding", "re:(大便|屁股|排便|便便|肛門|陰道|下體)[^沒不無驗抽檢,]{0,5}(鮮血|帶血|出血|流血|都是血|一堆血|血塊)"), ("bleeding", "re:(尿|小便)[^沒不無驗抽檢,]{0,5}(都是血|鮮血|血塊)"),
+    ("bleeding", "re:黑色的?(大便|便便|稀便|便)"), ("bleeding", "re:血[^沒不無]{0,4}(流到現在|流了?一?(整天|整晚|整夜)|流了?好幾天)"),
+    ("bleeding", "re:血[^沒無]{0,8}還在?(一直)?(流|滲|冒)"), ("bleeding", "re:(?<!抽)(?<!抽了)(?<!驗)(好多|很多|一堆|一大堆|滿滿都?是|滿手都?是)血(?![壓糖管球小檢氧紅癌])"),
+    ("bleeding", "text:(月經|經血|經期|衛生棉)[^。沒]{0,25}(停不下來|停不了|濕透|血崩|止不住)"), ("bleeding", "re:血塊[^沒不無,]{0,4}(很多|好多|一直)"),
+    # 腹瀉：每小時都要拉、拉到有血、連水都喝不下
+    ("dehydration", "re:每(個|隔|半|[一二兩三]|十幾?|[二三]十|\\d)*(小時|鐘頭|分鐘)[^沒不無,]{0,6}(拉|瀉|跑一?次?廁所)"), ("bleeding", "re:(拉肚子|腹瀉|拉|瀉)[^沒不無,]{0,5}(有血|帶血|鮮血|都是血)"),
+    ("dehydration", "text:造口[^。]{0,30}倒了?(1\\d|[2-9]\\d|[二三四]?十[一二三四五六七八九幾]?)多?次"),      # 造口病人用倒袋次數；10 次以上，門檻待臨床確認
+    ("dehydration", "re:水[^沒,]{0,3}(喝|吞)不(下|進)"),
     # 脫水／無法進食飲水
     ("dehydration", "沒有尿"), ("dehydration", "沒尿"), ("dehydration", "尿不出來"),
     ("dehydration", "喝不下水"), ("dehydration", "喝水都吐"), ("dehydration", "吃什麼都吐"),
@@ -113,7 +151,7 @@ HIGH_PHYSICAL: list[tuple[str, str]] = [
     ("dehydration", "re:暈.{0,4}站不(起來|穩)"),
     # 過敏反應
     ("allergy", "全身起疹子"), ("allergy", "全身起紅疹"), ("allergy", "全身蕁麻疹"),
-    ("allergy", "re:(臉|嘴唇|舌頭|喉嚨|眼皮).{0,3}腫"), ("allergy", "re:喉嚨.{0,2}緊"),
+    ("allergy", "re:(臉|嘴唇|舌頭|喉嚨|眼皮).{0,3}腫"), ("allergy", "re:喉嚨.{0,2}緊(?!張)"),
     ("allergy", "口水吞不下"),
     ("allergy", "口水都吞不下"),
     # 外傷
@@ -133,9 +171,30 @@ MEDIUM: list[tuple[str, str]] = [
     ("infection", "傷口紅腫"), ("infection", "re:人工血管.{0,6}(紅|腫|痛|流膿|滲)"),
     ("bleeding", "尿尿有血"), ("bleeding", "尿血"), ("bleeding", "血尿"), ("bleeding", "血便"),
     ("bleeding", "流鼻血"), ("bleeding", "牙齦流血"), ("bleeding", "瘀青"),
+    ("bleeding", "re:(牙齦|牙肉|鼻子?|嘴巴|口腔|傷口|皮膚|皮下|針孔|輕度|輕微|有點)[^沒不無,]{0,4}(出血|流血|滲血)"), ("bleeding", "出血點"), ("bleeding", "紫斑"), ("bleeding", "re:(尿|小便)[^沒不無,]{0,5}(紅色|紅紅|粉紅)"),
+    ("symptom", "re:拉[^沒不無,]{0,4}(個不停|停不下來|不停)"), ("neuro", "恍神"), ("cardiorespiratory", "re:(心臟|胸口|胸部)[^沒無,]{0,4}不舒服"),
     ("injury", "跌倒"),
     ("swallowing", "吞不下"),
 ]
+
+# 一天拉肚子 7 次以上（CTCAE grade 3；同意書列為緊急）：不必等症狀評估問完。單一樣式寫不下，另外用 _stool_screen
+STOOL = {
+    "subject": r"拉肚子|腹瀉|水瀉|拉稀|水便|稀便|大便|大號|落屎|排便|跑廁所|上廁所|瀉(?!藥|劑)|拉(?![筋伸單力鏈環背傷鍊繩我著起開住不])",
+    "count": r"(?<![\d.])(?:\d{1,2}(?:[、,~\-到至或]|多?到))?(?:[7-9]|[1-9]\d{1,2})(?!\d)[多幾]?[次回趟遍擺](?!化療|療程|治療|打|針|回診|複診|住院|來|抽)"
+             r"|(?:[一二三四五六]?十[一二三四五六七八九]?|[六七八九]?[七八九])[多幾]?[次回趟遍擺](?!化療|療程|治療|打|針|回診|複診|住院|來|抽)",
+    "before": r"第?(?:%s)了?(?:的|都是)?(?:拉肚子|腹瀉|水便|稀便|水瀉|廁所|跑廁所|大便|大號)",       # 「跑了十次廁所，都是水」
+    "gap": 20,
+    "watery": r"拉|瀉|稀|水便|大便|大號|是水|像水|水水",       # 只說廁所時，要有這些字才算腹瀉（可能是排尿）
+    "other": r"(藥|餐|喝水|水分|漱口|化療(?!後)|打針|尿|咳|走|跑步)[^沒還,]{0,8}$",          # 次數在講別的事
+    "course": r"化療|療程|治療|打針",                           # 「化療第 8 次拉肚子」的次數是療程，不是腹瀉
+    "under": r"(沒有|沒|不到|沒到|未達|不超過|不會超過|少於)$",
+    "span": r"個月|這個?月|禮拜|星期|[一每這上下整兩幾][週周]",
+    "daily": r"每天|一天|天天|每日|今天|今日|昨天|昨晚|到現在|小時",
+    "past": r"上次|上回|之前|以前|上個月|去年|上[週周]|上個?禮拜|上個?星期|那時",
+    "now": r"今天|今日|昨天|昨晚|到現在|現在已",
+    "exercise": r"拉鍊|拉鏈|彈力帶|手臂|往上|往下|筋|復健|伸展|運動|單槓|瑜珈|肌力|訓練",
+}
+STOOL["before"] = STOOL["before"] % STOOL["count"]
 
 # 否定詞（必須緊貼關鍵字，中間只允許填充字）
 _NEG_CUES = ["沒有", "並沒有", "沒", "無", "不會", "不再", "未曾", "從未", "並未", "未", "不"]
@@ -143,14 +202,21 @@ _FILLERS = ["什麼", "怎麼", "有", "再", "很", "太", "在", "到", "超�
 # 假設／預防語境（同一子句、關鍵字之前任意位置）
 _HYPOTHETICAL = ["如果", "假如", "萬一", "要是", "假設", "會不會", "是否會", "預防", "避免",
                  "擔心會", "怕會", "以免", "怎樣算", "什麼情況"]
+_NOT_HYPOTHETICAL = (r"預防(針|性|藥|接種|注射)|(預防|避免|以免)[^,]{0,12}(還是|還在|已經|後來|現在|今天|剛剛|剛才)"
+                     r"|(如果|要是)[^,]{0,6}(走|爬|躺|站|坐|動|咳|吸氣|運動)[^,]{0,4}就")
 # 子句切分：標點與轉折詞。不用「不過」：會把「喘不過氣」切斷（轉折的「不過」多半已在標點後）
 _CLAUSE_SPLIT = re.compile(r"[,，。!！?？;；、\n~～]|(?<!\d)\.|\.(?!\d)|(?=但是|可是|只是|然後|結果)|(?<!不)(?=但)")
+_SENTENCE_SPLIT = re.compile(r"[。!！?？;；\n]")
 # 體溫：環境溫度語境不算
-_AMBIENT = ["天氣", "氣溫", "外面", "室溫", "水溫", "洗澡", "熱水", "冷氣", "溫度計壞"]
-_TEMP_RE = re.compile(r"(\d{2}(?:\.\d+)?)\s*(?:度|°|℃|c\b)")
-_TEMP_CTX_RE = re.compile(r"(?:體溫|溫度|耳溫|額溫|口溫|腋溫|量|燒到|發燒)[^\d]{0,3}(\d{2}(?:\.\d+)?)")
-_ZH_TEMP_RE = re.compile(r"(四十[一二]?|三十[七八九])度?(半|點五)?")
-_ZH_NUM = {"三十七": 37, "三十八": 38, "三十九": 39, "四十": 40, "四十一": 41, "四十二": 42}
+_AMBIENT = ["天氣", "氣溫", "外面", "室溫", "水溫", "洗澡", "熱水", "溫度計壞"]
+_BODY = ["體溫", "耳溫", "額溫", "腋溫", "口溫", "發燒", "燒到"]        # 有這些字就是在講體溫（「洗完澡量體溫39度」）
+_TEMP_RE = re.compile(r"(\d{2}(?:\.\d+)?)\s*(?:度|°|℃|c(?![a-z]))")
+_TEMP_CTX_RE = re.compile(r"(?:(?:體溫計|溫度計|耳溫槍|額溫槍)[^\d]{0,6}|(?:體溫|溫度|耳溫|額溫|口溫|腋溫|量|燒到|發燒)[^\d]{0,3})(\d{2}(?:\.\d+)?)")
+# 只說數字（「三次都是38.4」）：38.0–42.9 又帶小數，且同一句沒有在講體重或檢驗值，就當成體溫
+_BARE_TEMP_RE = re.compile(r"(?<![\d.])((?:3[89]|4[0-2])\.\d)(?![\d%]|kg|公|cm|g|元|萬|千|分)")
+_NOT_TEMP = ["體重", "重量", "血小板", "白血球", "血球", "血色素", "指數", "數值", "蛋白", "報告", "身高", "腰圍", "瘦", "胖"]
+_ZH_TEMP_RE = re.compile(r"(四十[一二]?|三十?[七八九](?=度|半|點)|三十[七八九])度?(半|點五|五)?")
+_ZH_NUM = {"三七": 37, "三八": 38, "三九": 39, "三十七": 37, "三十八": 38, "三十九": 39, "四十": 40, "四十一": 41, "四十二": 42}
 
 _SEVERITY_ORDER = {"none": 0, "medium": 1, "high": 2}
 
@@ -232,6 +298,52 @@ def _find(clause: str, pattern: str) -> list[int]:
     return out
 
 
+def _sentences(norm: str) -> list[str]:
+    return [s for s in _SENTENCE_SPLIT.split(norm) if s]
+
+
+def _clause_start(sentence: str, pos: int) -> int:
+    return sentence.rfind(",", 0, pos) + 1
+
+
+def _match_text_rules(sentences: list[str], rules: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """「text:」規則：跨逗號比對整句；否定與假設只看開頭所在的子句。"""
+    return [(cat, m.group(0)) for cat, pat in rules if pat.startswith("text:")
+            for s in sentences for m in re.finditer(pat[5:], s)
+            if not _suppressed(s[_clause_start(s, m.start()):], m.start() - _clause_start(s, m.start()))]
+
+
+def _stool_screen(sentences: list[str]) -> str | None:
+    """一天腹瀉達 7 次：回傳要顯示的字（以「次」等單位結尾），沒有就 None。"""
+    R = STOOL
+    for s in sentences:
+        watery, exercise, count = re.search(R["watery"], s), re.search(R["exercise"], s), re.compile(R["count"])
+        for m in re.finditer(R["before"], s):
+            prefix = s[_clause_start(s, m.start()):m.start()]
+            nth = m.group(0).startswith("第") and (re.search(R["course"], prefix) or not re.search(R["now"] + "|已經|了", s))
+            if watery and not nth and not _stool_excluded(prefix, "", m.group(0), s):
+                return re.search(R["count"], m.group(0)).group(0)
+        for m in re.finditer(R["subject"], s):
+            word, prefix = m.group(0), s[_clause_start(s, m.start()):m.start()]
+            if ("廁所" in word and not watery) or (word == "拉" and exercise):
+                continue
+            for c in count.finditer(s, m.end(), m.end() + R["gap"] + 12):      # 只看附近：訊息很長也不會變慢
+                gap = s[m.end():c.start()]
+                if len(gap) > R["gap"]:
+                    break
+                if not _stool_excluded(prefix, gap, word, s):
+                    return f"{word}{gap if len(gap) < 7 else '…'}{c.group(0)}"
+    return None
+
+
+def _stool_excluded(prefix: str, gap: str, word: str, sentence: str) -> bool:
+    R, near = STOOL, prefix + gap
+    return (_hypothetical(near) or _immediately_negated(prefix)
+            or bool(re.search(R["under"], gap) or re.search(R["other"], gap))
+            or bool(re.search(R["span"], near) and not re.search(R["daily"], near))
+            or bool(re.search(R["past"], near) and not re.search(R["now"], near)))
+
+
 def _label(pattern: str, clause: str, pos: int) -> str:
     if pattern.startswith("re:"):
         return re.compile(pattern[3:]).match(clause, pos).group(0)
@@ -251,9 +363,15 @@ def _immediately_negated(prefix: str) -> bool:
     return any(p.endswith(n) for n in _NEG_CUES)
 
 
+def _hypothetical(prefix: str) -> bool:
+    """關鍵字前面有假設或預防用語。「打了預防針之後發燒」「如果走路就會胸痛」是正在發生的事，不算。"""
+    p = re.sub(_NOT_HYPOTHETICAL, "", prefix)
+    return any(h in p for h in _HYPOTHETICAL)
+
+
 def _suppressed(clause: str, pos: int) -> bool:
     prefix = clause[:pos]
-    if any(h in prefix for h in _HYPOTHETICAL):
+    if _hypothetical(prefix):
         return True
     return _immediately_negated(prefix)
 
@@ -261,6 +379,8 @@ def _suppressed(clause: str, pos: int) -> bool:
 def _match_rules(clause_list: list[str], rules: list[tuple[str, str]]) -> list[tuple[str, str]]:
     hits = []
     for cat, pat in rules:
+        if pat.startswith("text:"):
+            continue
         for cl in clause_list:
             hit = next((p for p in _find(cl, pat) if not _suppressed(cl, p)), None)
             if hit is not None:
@@ -271,12 +391,14 @@ def _match_rules(clause_list: list[str], rules: list[tuple[str, str]]) -> list[t
 
 def parse_temperature(clause: str) -> float | None:
     """抓子句中的體溫數值（35–43°C）；環境溫度語境回傳 None。"""
-    if any(a in clause for a in _AMBIENT):
+    if any(a in clause for a in _AMBIENT) and not any(b in clause for b in _BODY):
         return None
     vals = [float(m.group(1)) for m in _TEMP_RE.finditer(clause)]
     vals += [float(m.group(1)) for m in _TEMP_CTX_RE.finditer(clause)]
     if any(k in clause for k in ("度", "燒", "溫")):
         vals += [_ZH_NUM[m.group(1)] + (0.5 if m.group(2) else 0) for m in _ZH_TEMP_RE.finditer(clause)]
+    if not any(w in clause for w in _NOT_TEMP):
+        vals += [float(m.group(1)) for m in _BARE_TEMP_RE.finditer(clause)]
     vals = [v for v in vals if 35.0 <= v <= 43.0]
     return max(vals) if vals else None
 
@@ -288,10 +410,11 @@ def _temperature_screen(clause_list: list[str], profile: RedFlagProfile) -> tupl
         if t is None:
             continue
         # 「沒有到 38 度」「不到38度」視為否定
-        m = re.search(r"\d|三十|四十", cl)
+        m = re.search(r"\d|三十|四十|三[七八九]", cl)
         if m and _immediately_negated(cl[: m.start()]):
             continue
-        if any(h in cl for h in _HYPOTHETICAL):
+        at = m.start() if m else len(cl)
+        if _hypothetical(cl[:at]) or any(h in cl[at:] for h in _HYPOTHETICAL if h not in ("預防", "避免", "以免")):
             continue
         if best is None or t > best:
             best = t
@@ -312,12 +435,18 @@ def _keyword_screen(text: str, profile: RedFlagProfile | None = None) -> RedFlag
     cl = clauses(norm)
 
     # 自傷：整句比對，不套否定／假設
-    self_harm = [kw for kw in HIGH_SELF_HARM if kw in norm]
+    self_harm = [m.group(0) for kw in HIGH_SELF_HARM
+                 for m in [re.search(kw[3:] if kw.startswith("re:") else re.escape(kw), norm)] if m]
+    self_harm = list(dict.fromkeys(self_harm))
     if self_harm:
         return RedFlagResult(True, "high", self_harm, "keyword", "self_harm")
 
     temp = _temperature_screen(cl, profile)
-    high = _match_rules(cl, high_rules)
+    sentences = _sentences(norm)
+    high = _match_rules(cl, high_rules) + _match_text_rules(sentences, high_rules)
+    stool = _stool_screen(sentences)
+    if stool:
+        high.append(("dehydration", stool))
     if temp and temp[0] == "high":
         high.insert(0, ("fever", temp[1]))
     if high:

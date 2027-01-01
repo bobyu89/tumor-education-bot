@@ -38,7 +38,12 @@ COLLECTION_NAME = "patient_education"
 REPORT_PATH = ROOT / "Obsidian_Vault" / "專案管理" / "索引報告.md"
 
 # 這些章節不進向量庫
-EXCLUDED_SECTIONS = {"參考資料", "護理指導評值"}
+EXCLUDED_SECTIONS = {"參考資料", "參考文獻", "護理指導評值"}
+
+
+def is_excluded(section: str) -> bool:
+    """「四、參考文獻」「護理指導評值：」這類寫法也算。"""
+    return re.sub(r"^[（(]?(?:[一二三四五六七八九十]{1,3}|\d{1,2})[）)、.．]\s*|[：:\s]+$", "", section.strip()) in EXCLUDED_SECTIONS
 
 # 切段時避免產生的碎片長度（字元）
 MIN_CHUNK = 40
@@ -304,7 +309,7 @@ def document_chunks(dept_id: str, fm: dict, body: str, count_tokens, name: str =
     chunks: list[Chunk] = []
     excluded: list[str] = []
     for sec_name, sec_body in split_sections(body):
-        if sec_name in EXCLUDED_SECTIONS:
+        if is_excluded(sec_name):
             excluded.append(sec_name)
             continue
         prefix = f"【{topic}｜{sec_name}】\n"

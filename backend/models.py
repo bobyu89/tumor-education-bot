@@ -25,7 +25,7 @@ class LoginRequest(BaseModel):
 # 病患身分一律來自登入 token（網頁）或 LINE 綁定，請求 body 不再自報 patient_id
 # —— 先前可以在 body 填任何代號冒用他人（資安審查 S3）。多送的欄位會被忽略。
 class ChatRequest(BaseModel):
-    message: str
+    message: str = Field(max_length=5000)          # 與 LINE 單則上限相同
 
 
 class LeafletUpload(BaseModel):
@@ -68,6 +68,13 @@ class StaffContactCreate(BaseModel):
 class StaffMessage(BaseModel):
     """研究人員從後台傳給病患的訊息。"""
     text: str = Field(max_length=2000)
+
+
+class ReplyReview(BaseModel):
+    """研究人員核對系統回覆的結果。"""
+    verdict: Literal["ok", "issue"]
+    note: str = Field(default="", max_length=300)
+    seen: Optional[int] = None      # 畫面上看到的最後一筆核對 id（沒有則 0）；不帶就不檢查
 
 
 class QuizSubmit(BaseModel):

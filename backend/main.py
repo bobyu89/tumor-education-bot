@@ -15,23 +15,24 @@ import asyncio
 import json
 import logging
 import secrets
-from datetime import datetime, timezone
 
 import activity
 import auth
 import binding
 import db
 import departments
+import kb
 import leaflets
 import line_bot
 import quiz
 import staff_chat
 import staff_notify
 import stats
+import workbench
 from chat_service import process_message
 from config import settings
 from models import (ChatRequest, ChatResponse, LeafletAction, LeafletDraftUpdate, LeafletUpload, LoginRequest,
-                    PatientCreate, QuizSubmit, StaffContactCreate, StaffMessage)
+                    PatientCreate, QuizSubmit, ReplyReview, StaffContactCreate, StaffMessage)
 from rag import retriever
 from security import (admin_user, check_patient_code, is_valid_patient_code,
                       patient_user, staff_from_ws_ticket, staff_user)
@@ -186,6 +187,8 @@ async def get_history(patient_code: str, user: dict = Depends(staff_user)):
 
 @app.get("/stats/overview")
 async def stats_overview(user: dict = Depends(staff_user)):
+    if workbench.should_audit(user["account"], "stats"):
+        _audit(user, "view_stats")
     return stats.cohort_overview()
 
 
@@ -210,24 +213,12 @@ async def export_table(table: str, user: dict = Depends(staff_user)):
 
 
 # ── 警示確認（護理端）──────────────────────────────────────────────
-def _sla_minutes(level: str) -> int:
-    return {"high": settings.ALERT_SLA_HIGH_MIN, "medium": settings.ALERT_SLA_MEDIUM_MIN}.get(
-        level, settings.ALERT_SLA_INFO_MIN)
-
-
 @app.get("/alerts")
 async def list_alerts(status: str = Query(default="open", pattern="^(open|acked|all)$"),
                       user: dict = Depends(staff_user)):
     """未確認（或全部）警示，high 優先。overdue＝超過時限仍沒有人確認、也沒有人聯絡病患（時限見 config.ALERT_SLA_*）。"""
     _audit(user, "view_alerts", status=status)
-    now = datetime.now(timezone.utc)
-    items = db.list_alerts(status)
-    staff_chat.annotate(items)
-    for a in items:
-        age = (now - datetime.fromisoformat(a["ts"])).total_seconds() / 60
-        a["age_min"] = int(age)
-        a["sla_min"] = _sla_minutes(a["level"])
-        a["overdue"] = a["ack_at"] is None and not a["contacted"] and age > a["sla_min"]
+    items = workbench.decorate(db.list_alerts(status))
     return {"status": status, "nurse_connections": manager.connection_count,
             "notify": staff_notify.status(), "items": items}
 
@@ -241,7 +232,22 @@ async def ack_alert(alert_id: int, user: dict = Depends(staff_user)):
     if result == "already":
         raise HTTPException(status_code=409, detail="此警示已被確認")
     _audit(user, "ack_alert", alert_id=alert_id)
+    await manager.broadcast_event("UPDATED")          # 其他人開著的畫面也要馬上知道已有人處理
     return {"ok": True, "alert_id": alert_id, "ack_by": user["account"]}
+
+
+@app.post("/alerts/{alert_id}/reopen")
+async def reopen_alert(alert_id: int, user: dict = Depends(staff_user)):
+    """按錯「已處理好了」時復原：原來的等級、時限與打電話提醒都恢復。誰結案、誰復原都留在操作紀錄。"""
+    before = db.reopen_alert(alert_id)
+    if before is None:
+        raise HTTPException(status_code=404, detail="無此警示")
+    if not before["ack_at"]:
+        raise HTTPException(status_code=409, detail="此警示本來就在要處理的清單")
+    _audit(user, "reopen_alert", before["patient_code"], alert_id=alert_id,
+           ack_by=before["ack_by"], ack_at=before["ack_at"])
+    await manager.broadcast_event("UPDATED")
+    return {"ok": True, "alert_id": alert_id}
 
 
 @app.post("/alerts/{alert_id}/message", status_code=201)
@@ -251,6 +257,51 @@ async def message_patient(alert_id: int, req: StaffMessage, user: dict = Depends
         return await staff_chat.send(alert_id, req.text, user["account"])
     except staff_chat.SendError as e:
         raise HTTPException(status_code=e.status, detail=e.detail)
+
+
+# ── 研究工作台：回覆狀況 ──────────────────────────────────────────
+@app.get("/home")
+async def staff_home(user: dict = Depends(staff_user)):
+    """工作台首頁：現在要處理什麼、最近的訊息、近 7 天的圖。"""
+    if workbench.should_audit(user["account"], "home"):
+        _audit(user, "view_replies", None, view="home")
+    return await asyncio.to_thread(workbench.home) | {"notify": staff_notify.status()}
+
+
+@app.get("/replies")
+async def list_replies(view: str = Query(default="todo", pattern=f"^({'|'.join(workbench.VIEWS)})$"),
+                       patient: str | None = None, q: str = Query(default="", max_length=100),
+                       before: int | None = None, limit: int = Query(default=50, ge=1, le=200),
+                       user: dict = Depends(staff_user)):
+    """所有病人的提問與系統回覆；view=todo 只列需要處理的（緊急與等最久的在前）。"""
+    if patient:
+        check_patient_code(patient)
+    if workbench.should_audit(user["account"], view, patient, q, before):
+        _audit(user, "view_replies", patient, view=view, q=q, before=before)
+    return {**workbench.listing(view, patient, q, before, limit), "notify": staff_notify.status()}
+
+
+@app.get("/replies/{message_id}")
+async def get_reply(message_id: int, user: dict = Depends(staff_user)):
+    item = workbench.get(message_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="無此提問")
+    if workbench.should_audit(user["account"], "message", item["patient_code"]):
+        _audit(user, "view_replies", item["patient_code"], view="message")
+    return item
+
+
+@app.post("/replies/{message_id}/review")
+async def review_reply(message_id: int, req: ReplyReview, user: dict = Depends(staff_user)):
+    """核對系統回覆：ok＝沒問題；issue＝有問題，開一筆待處理以便傳訊息給病人更正。"""
+    try:
+        item = workbench.review(message_id, req.verdict, req.note, user["account"], req.seen)
+    except workbench.Conflict:
+        raise HTTPException(status_code=409, detail="這則剛才已由其他人核對")
+    if item is None:
+        raise HTTPException(status_code=404, detail="無此提問")
+    await manager.broadcast_event("UPDATED")
+    return item
 
 
 # ── 活動 LOG ──────────────────────────────────────────────────────
@@ -272,6 +323,8 @@ async def staff_log(account: str | None = None, user: dict = Depends(admin_user)
 # ── 管理者：病患與 LINE 通行碼 ────────────────────────────────────
 @app.get("/admin/patients")
 async def admin_list_patients(user: dict = Depends(admin_user)):
+    if workbench.should_audit(user["account"], "patients"):
+        _audit(user, "view_patient_list")
     return binding.list_patients()
 
 
@@ -368,7 +421,8 @@ def _chunk_counts(dept: str) -> dict[str, int]:
 @app.get("/admin/leaflets")
 async def admin_list_leaflets(dept: str = Query(default=None), user: dict = Depends(admin_user)):
     dept = dept or settings.DEFAULT_DEPARTMENT
-    return {"dept": dept, "items": _leaflet_call(leaflets.list_leaflets, dept, _chunk_counts(dept))}
+    return {"dept": dept, "items": _leaflet_call(leaflets.list_leaflets, dept, _chunk_counts(dept)),
+            "drafts": _leaflet_call(leaflets.list_drafts, dept)}
 
 
 @app.get("/admin/leaflets/{dept}/{code}/versions")
@@ -376,6 +430,15 @@ async def admin_leaflet_versions(dept: str, code: str, user: dict = Depends(admi
     item = next((x for x in _leaflet_call(leaflets.list_leaflets, dept) if x["code"] == code.upper()), None)
     return {"dept": dept, "code": code.upper(), "current": item,
             "versions": _leaflet_call(leaflets.versions, dept, code)}
+
+
+@app.get("/admin/leaflets/{dept}/{code}/text")
+async def admin_leaflet_text(dept: str, code: str, user: dict = Depends(admin_user)):
+    """AI 實際讀到的單張內容（不含參考資料與測驗題）。"""
+    docs = kb.full_docs(dept, code.upper()) if departments.exists(dept) else []
+    if not docs:
+        raise HTTPException(status_code=404, detail="這份單張目前沒有使用")
+    return {"code": code.upper(), "doc_version": docs[0].get("doc_version", ""), "text": "\n\n".join(f"【{d['section']}】\n{d['content']}" for d in docs)}
 
 
 @app.post("/admin/leaflets/drafts", status_code=201)

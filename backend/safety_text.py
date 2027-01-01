@@ -34,18 +34,26 @@ SELF_HARM_LEAD = ("謝謝您願意告訴我，聽起來您現在真的很辛苦�
                   "如果您有傷害自己的想法，請現在就撥打 24 小時安心專線 1925，或撥 119；"
                   "也請讓身邊的家人或朋友知道您現在的感受。")
 
-LINE_NOT_MONITORED = "這裡不是 24 小時有醫護人員即時監看，系統會記錄並提醒醫療團隊，但請不要等待這裡的回覆。"
+LINE_NOT_RECORDED = "這裡不是 24 小時有醫護人員即時監看，請不要等待這裡的回覆。"      # 還沒綁定或系統故障：沒有記錄、也沒有通知人
+LINE_NOT_MONITORED = "這裡不是 24 小時有醫護人員即時監看，系統會記錄並提醒研究人員，但請不要等待這裡的回覆。"
 
 
-def emergency_reply(channel: str, category: str, contact: str, overrides: dict | None = None) -> str:
+def _web_action(contact: str) -> str:
+    """網頁版可能在病房，也可能在家裡用，兩種都要寫。通知的對象是研究人員，不是護理站。"""
+    return (f"住院中請立刻按呼叫鈴讓護理師知道；不在醫院時，{contact}。\n"
+            "系統會記錄並提醒研究人員，但不一定有人立刻看到，請不要等待這裡的回覆。")
+
+
+def emergency_reply(channel: str, category: str, contact: str, overrides: dict | None = None,
+                    recorded: bool = True) -> str:
     """HIGH 紅旗的固定回覆。overrides：科別設定檔的 safety_text（依類別覆寫第一句；自傷不可覆寫）。"""
     if category == "self_harm":
         lead = SELF_HARM_LEAD
     else:
         lead = (overrides or {}).get(category) or CATEGORY_LEAD.get(category, DEFAULT_LEAD)
     if channel == "line":
-        return f"{lead}\n{contact}。\n{LINE_NOT_MONITORED}"
-    return f"{lead}\n請立刻按呼叫鈴讓護理師知道（系統也會提醒護理站，但請以呼叫鈴為主）。"
+        return f"{lead}\n{contact}。\n{LINE_NOT_MONITORED if recorded else LINE_NOT_RECORDED}"
+    return f"{lead}\n{_web_action(contact)}"
 
 
 def escalation_reply(channel: str, symptom_name: str, score, detail: str, level: str, contact: str) -> str:
@@ -55,23 +63,24 @@ def escalation_reply(channel: str, symptom_name: str, score, detail: str, level:
         head += "這個程度需要盡快就醫。"
     if channel == "line":
         return f"{head}\n{contact}。\n{LINE_NOT_MONITORED}"
-    return f"{head}我已經幫您記錄，護理站的系統會顯示提醒，但不一定有人立刻看到，請按呼叫鈴讓護理師知道。"
+    return f"{head}\n{_web_action(contact)}"
 
 
 def deflect_reply(channel: str, contact: str) -> str:
     """知識庫沒有可用來源時的固定轉介（不經 LLM）。"""
     if channel == "line":
         return ("這個問題目前的衛教資料沒有涵蓋，我沒辦法回答。"
-                "我會把問題記錄下來供醫療團隊參考，但不保證會有人透過這裡回覆；"
-                f"建議您回診時詢問醫護人員。如果身體不舒服或擔心，{contact}。")
-    return "這個問題目前的衛教資料沒有涵蓋，我沒辦法回答。請直接詢問您的護理師，或按呼叫鈴。"
+                "我會把問題記錄下來，研究人員會在服務時段查看，但這裡不會即時回覆；"
+                f"建議您回診時也詢問醫護人員。如果身體不舒服或擔心，{contact}。")
+    return ("這個問題目前的衛教資料沒有涵蓋，我沒辦法回答。"
+            f"住院中請直接詢問您的護理師或按呼叫鈴；不在醫院時請回診詢問。如果身體不舒服或擔心，{contact}。")
 
 
 def help_text(channel: str, contact: str) -> str:
     """系統錯誤時附加的求助指引。"""
     if channel == "line":
         return f"{contact}。"
-    return "請按呼叫鈴通知護理師。"
+    return "住院中請按呼叫鈴通知護理師；情況緊急請撥打 119。"
 
 
 def safety_rule_for_prompt(channel: str, contact: str) -> str:
@@ -79,7 +88,7 @@ def safety_rule_for_prompt(channel: str, contact: str) -> str:
     if channel == "line":
         action = f"「這個症狀需要立即處理，{contact}，請不要等待這裡的回覆」"
     else:
-        action = "「這個症狀需要馬上讓護理師或醫師知道，請立刻按呼叫鈴」"
+        action = "「這個症狀需要馬上讓護理師或醫師知道，請立刻按呼叫鈴或撥打 119」"
     return action
 
 
@@ -93,7 +102,7 @@ def painkiller_note(reply: str, channel: str, contact: str) -> str:
     """回答提到止痛藥時要附加的固定說明；沒提到就回空字串。"""
     if "止痛" not in reply:
         return ""
-    urgent = f"{contact}。" if channel == "line" else "請立刻按呼叫鈴。"
+    urgent = f"{contact}。" if channel == "line" else "請立刻按呼叫鈴或撥打 119。"
     return ("\n\n【止痛藥提醒】請不要自行停藥、加量或減量。覺得不舒服或懷疑是副作用時，請先聯絡醫療團隊，"
             f"由醫師決定要不要停藥或換藥。如果呼吸變慢、呼吸困難或叫不醒，{urgent}")
 
@@ -112,7 +121,7 @@ def _urgent_line(channel: str, contact: str) -> str:
 
 def staff_message(channel: str, text: str, contact: str, level: str) -> str:
     """在研究人員寫的內容前後加上固定說明：這是真人傳的、可以直接回覆、緊急時不要等。"""
-    ask = "" if level == "info" else "請直接在這裡回覆。"
+    ask = "" if level in ("info", "review") else "請直接在這裡回覆。"
     return f"【研究人員訊息】\n{text}\n\n{ask}{_urgent_line(channel, contact)}不要等待訊息。"
 
 
@@ -131,6 +140,6 @@ def export_for_demo(contact: str, overrides: dict | None = None) -> dict:
         "deflect": deflect_reply("web", contact),
         "painkiller_note": painkiller_note("止痛", "web", contact),
         "stop_drug_phrase": STOP_DRUG_PHRASE,
-        "escalation_suffix_web": "我已經幫您記錄，護理站的系統會顯示提醒，但不一定有人立刻看到，請按呼叫鈴讓護理師知道。",
+        "escalation_suffix_web": "\n" + _web_action(contact),
         "escalation_high_note": "這個程度需要盡快就醫。",
     }

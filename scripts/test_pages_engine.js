@@ -46,7 +46,7 @@ check('分數落庫 count=4', s1.scores[0].score === 3 && s1.scores[0].extra.cou
 
 title('S3 症狀評估達門檻 → 升級');
 say(s1, '打完針之後一直想吐'); say(s1, '8'); r = say(s1, '吐了五次');
-check('升級 medium、提醒護理站（不宣稱已通知）', r.emergency && r.level === 'medium' && /護理站/.test(r.reply) && !/已通知/.test(r.reply));
+check('升級 medium、提醒研究人員（不宣稱已通知）', r.emergency && r.level === 'medium' && /研究人員/.test(r.reply) && !/已通知/.test(r.reply));
 say(s1, '又一直想吐'); say(s1, '6'); r = say(s1, '今天吐了八次');
 check('≥6 次（CTCAE grade 3）→ HIGH、建議就醫', r.emergency && r.level === 'high' && /盡快就醫/.test(r.reply));
 check('SYMPTOM_ALERT 落庫', s1.alerts.some((a) => a.type === 'SYMPTOM_ALERT'));

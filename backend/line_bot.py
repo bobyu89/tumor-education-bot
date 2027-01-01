@@ -86,7 +86,7 @@ async def _send_failure_notice(event: dict) -> None:
     try:
         db.log_event("line_event_failed", None, {"event_id": event.get("webhookEventId")})
         flag = redflag_screen(text, use_vector=False)     # 只用確定性的關鍵字層，不依賴任何外部服務
-        body = (_emergency_reply("line", flag.category) if flag.severity == "high"
+        body = (_emergency_reply("line", flag.category, recorded=False) if flag.severity == "high"
                 else f"{FAILED}\n如有緊急狀況，{settings.EMERGENCY_CONTACT}。")
         await send(user_id, event.get("replyToken"), body, urgent=flag.severity == "high")
     except Exception:
@@ -129,7 +129,7 @@ async def _handle_unbound(user_id: str, reply_token: str, text: str) -> None:
     # 尚未綁定、不知道是誰，但急症仍要先給緊急指引
     flag = redflag_screen(text, use_vector=False)
     if flag.severity == "high":
-        await send(user_id, reply_token, _emergency_reply("line", flag.category) + "\n\n" + ASK_CODE,
+        await send(user_id, reply_token, _emergency_reply("line", flag.category, recorded=False) + "\n\n" + ASK_CODE,
                    urgent=True)
         return
     if staff_notify.is_staff_line(user_id):
