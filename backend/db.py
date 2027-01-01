@@ -24,7 +24,7 @@ from contextvars import ContextVar
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 11   # v2：assessment_state；v3：events.actor + LINE 通行碼綁定；v4：messages.rag_doc_versions；v5：patients.department；v6：leaflet_versions；v7：messages 快取用量與拒答類別；v8：staff_contacts；v9：staff_messages、alerts.call_reminded_at；v10：messages.reply_to、reply_reviews；v11：messages.channel
+SCHEMA_VERSION = 12   # v2：assessment_state；v3：events.actor + LINE 通行碼綁定；v4：messages.rag_doc_versions；v5：patients.department；v6：leaflet_versions；v7：messages 快取用量與拒答類別；v8：staff_contacts；v9：staff_messages、alerts.call_reminded_at；v10：messages.reply_to、reply_reviews；v11：messages.channel；v12：見 init_db 的 _V12
 DB_PATH = Path(__file__).resolve().parent.parent / "data" / "tumor_bot.sqlite3"
 
 
@@ -245,6 +245,40 @@ CREATE TABLE IF NOT EXISTS leaflet_versions (
 );
 CREATE INDEX IF NOT EXISTS idx_leaflet_versions ON leaflet_versions(dept, code, id);
 
+-- 電話聯絡紀錄（v12）。系統不存電話號碼，也不存談話內容，只存結果
+CREATE TABLE IF NOT EXISTS contact_log (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    alert_id     INTEGER NOT NULL,
+    patient_code TEXT NOT NULL,
+    account      TEXT NOT NULL,
+    ts           TEXT NOT NULL,
+    result       TEXT NOT NULL CHECK(result IN ('reached','no_answer','emergency_reached','emergency_no_answer'))
+);
+CREATE INDEX IF NOT EXISTS idx_contact_log ON contact_log(alert_id, id);
+
+-- 管理者在網頁改的設定（v12）：key → JSON 值。機密一律放 .env，不放這裡
+CREATE TABLE IF NOT EXISTS app_settings (
+    key        TEXT PRIMARY KEY,
+    value      TEXT NOT NULL,
+    updated_by TEXT,
+    updated_at TEXT NOT NULL
+);
+
+-- 每週隨機抽查的回答（v12）。核對結果在 reply_reviews
+CREATE TABLE IF NOT EXISTS spot_checks (
+    message_id INTEGER PRIMARY KEY,            -- 病患的提問（messages.id）
+    week       TEXT NOT NULL,                  -- 抽出的那一週的星期一（台灣日期）
+    ts         TEXT NOT NULL
+);
+
+-- 模型、提示詞、規則、單張版本的組合（v12）；有變動才新增一筆，messages.config_id 指到當時的那一筆
+CREATE TABLE IF NOT EXISTS config_versions (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts      TEXT NOT NULL,
+    digest  TEXT NOT NULL,
+    summary TEXT NOT NULL                      -- json
+);
+
 CREATE TABLE IF NOT EXISTS schema_version (
     version    INTEGER PRIMARY KEY,
     applied_at TEXT NOT NULL
@@ -258,6 +292,24 @@ CREATE INDEX IF NOT EXISTS idx_staff_messages  ON staff_messages(alert_id, id);
 CREATE INDEX IF NOT EXISTS idx_staff_msg_pt    ON staff_messages(patient_code, ts);
 CREATE INDEX IF NOT EXISTS idx_line_bindings    ON line_bindings(line_user_id);
 """
+
+
+# v12 遷移：舊資料表要補的欄位
+_V12 = {
+    "alerts": {"category": "TEXT",               # 紅旗類別（self_harm、cardiorespiratory…），決定處理畫面
+               "outcome": "TEXT",                # 處理結果（固定選項）
+               "second_notice_at": "TEXT"},      # 服務時段內沒人處理，已再通知一次
+    "messages": {"delivery_error": "TEXT",       # 回覆沒有送到 LINE 的原因
+                 "config_id": "INTEGER"},
+    "line_bindings": {"blocked_at": "TEXT",      # 病患封鎖官方帳號；解除封鎖後清空
+                      "revoked_reason": "TEXT"}, # new_phone | wrong_person | ended | other | rebound
+    "users": {"disabled_at": "TEXT", "token_version": "INTEGER NOT NULL DEFAULT 0",
+              "must_change": "INTEGER NOT NULL DEFAULT 0"},
+    "patients": {"is_test": "INTEGER NOT NULL DEFAULT 0",
+                 "status": "TEXT NOT NULL DEFAULT 'active'",     # active | completed | withdrawn
+                 "enrolled_on": "TEXT", "ended_on": "TEXT",      # 台灣日期 YYYY-MM-DD
+                 "exclude_data": "INTEGER NOT NULL DEFAULT 0"},  # 退出且不同意使用已收集的資料
+}
 
 
 def init_db() -> None:
@@ -308,6 +360,12 @@ def init_db() -> None:
         if "channel" not in mcols:
             conn.execute("ALTER TABLE messages ADD COLUMN channel TEXT")
 
+        for table, columns in _V12.items():
+            have = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+            for col, typ in columns.items():
+                if col not in have:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+
         row = conn.execute("SELECT MAX(version) AS v FROM schema_version").fetchone()
         if row["v"] is None or row["v"] < SCHEMA_VERSION:
             conn.execute(
@@ -326,6 +384,20 @@ def log_event(event_type: str, patient_code: str | None = None,
             (_now(), patient_code, event_type,
              json.dumps(payload or {}, ensure_ascii=False), actor),
         )
+
+
+# ── 網頁上可改的設定 ──────────────────────────────────────────────
+def get_setting(key: str, default=None):
+    with get_conn() as conn:
+        row = conn.execute("SELECT value FROM app_settings WHERE key=?", (key,)).fetchone()
+    return json.loads(row["value"]) if row else default
+
+
+def set_setting(key: str, value, account: str | None = None) -> None:
+    with get_conn() as conn:
+        conn.execute("""INSERT INTO app_settings(key, value, updated_by, updated_at) VALUES (?,?,?,?)
+                        ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_by=excluded.updated_by,
+                        updated_at=excluded.updated_at""", (key, json.dumps(value, ensure_ascii=False), account, _now()))
 
 
 # ── Sessions ──────────────────────────────────────────────────────
@@ -406,15 +478,16 @@ def add_alert(
     level: str,
     source_message_id: int | None,
     notified_channels: list[str] | None = None,
+    category: str | None = None,
 ) -> int:
     with get_conn() as conn:
         cur = conn.execute(
             """INSERT INTO alerts
-               (patient_code, trigger, level, source_message_id, ts, notified_channels)
-               VALUES (?,?,?,?,?,?)""",
+               (patient_code, trigger, level, source_message_id, ts, notified_channels, category)
+               VALUES (?,?,?,?,?,?,?)""",
             (
                 patient_code, trigger, level, source_message_id, _now(),
-                json.dumps(notified_channels or [], ensure_ascii=False),
+                json.dumps(notified_channels or [], ensure_ascii=False), category,
             ),
         )
         return cur.lastrowid
