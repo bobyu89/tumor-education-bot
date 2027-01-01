@@ -1,5 +1,5 @@
 """
-單張管理：管理者上傳 → 轉換預覽 → 上架／停用／退回舊版。
+單張管理：管理者放檔案 → 自動讀出編號、標題、版本與章節 → 核對 → 上架／停用／退回舊版。
 
 - 上架中的單張寫在 data/leaflets/<科別>/<代碼>.md（覆蓋層）：同代碼時取代 repo 裡的原始單張，
   frontmatter rag_index: false 表示停用。scripts/index_vault.py 啟動時也讀這裡，重啟後狀態不變。
@@ -8,7 +8,7 @@
 
 單張內容照院內核可版本：系統只做格式轉換（Word、PDF → Markdown），不改寫。
 預覽會比對「原檔轉出的文字」與「最後要上架的文字」，管理者在預覽裡調整了章節標記以外的內容時會提醒。
-PDF 轉文字常有斷行與表格錯亂，必須勾選「已逐段核對」才能上架。
+PDF 轉文字常有斷行與表格錯亂，必須勾選「已核對」才能上架。
 """
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ import sys
 import threading
 import unicodedata
 import zipfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -35,6 +36,7 @@ FORMATS = {".md": "md", ".markdown": "md", ".txt": "md", ".docx": "docx", ".pdf"
 # 與 quality._PAREN_CODE 一致：回答中的（代碼）才偵測得到
 CODE_RE = re.compile(r"^[A-Z][A-Z0-9]{1,7}-\d{1,4}$")
 META_FIELDS = ("code", "title", "topic", "category", "doc_version", "source")
+_LABEL = {"code": "編號", "title": "標題", "doc_version": "版本"}
 
 _lock = threading.Lock()   # 上架／停用／退回與索引同步一次只做一件
 
@@ -149,6 +151,17 @@ def docx_to_markdown(data: bytes) -> str:
     return "\n".join(lines).strip() + "\n"
 
 
+def _docx_margins(data: bytes) -> str:
+    """Word 的頁首與頁尾文字（不進內文，只用來找代碼與版本）。"""
+    out = []
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        for name in zf.namelist():
+            if re.match(r"word/(header|footer)\d*\.xml$", name):
+                for p in ET.fromstring(zf.read(name)).iter(f"{_W}p"):
+                    out.append("".join(t.text or "" for t in p.iter(f"{_W}t")))
+    return "\n".join(out)
+
+
 _BULLET = re.compile(r"^([•●○■□◆◇▪\-\*‧・]|\(?[0-9０-９]{1,2}[\.、\)）]|[（(]?[一二三四五六七八九十]{1,3}[、\.）)])")
 _SENT_END = "。！？：；」）!?:;"
 _PAGE_NO = re.compile(r"^(第?\s*\d+\s*(頁|/\s*\d+)?|\d+\s*/\s*\d+|page\s*\d+)$", re.I)
@@ -156,6 +169,8 @@ _PAGE_NO = re.compile(r"^(第?\s*\d+\s*(頁|/\s*\d+)?|\d+\s*/\s*\d+|page\s*\d+)$
 
 # 院內單張每頁的頁首與頁尾（頁尾帶頁碼，逐頁不同，不能只靠「重複行」判斷）
 _LEAFLET_HEADER = re.compile(r"^護理指導資訊\s*[A-Z]{2,4}-\d+$")
+# 章節標題：「一、…」開頭、沒有句末標點的短行，以及每份單張固定有的兩節。用 13 份院內 PDF 核對過，標題都認得出來
+_PDF_HEADING = re.compile(r"^[一二三四五六七八九十]{1,3}、[^。；;]{2,40}$|^(參考資料|參考文獻|護理指導評值)[：:]?$")
 _LEAFLET_FOOTER = re.compile(r"^\d+-[A-Z]{2,4}-\d+\s*[（(].*審核通過.*[）)]\s*-?\s*\d+\s*-?$")
 # 院內 PDF 用符號字型畫的項目符號與箭頭，抽出來是私用區字元
 _SYMBOL_FONT = {0xF09D: "", 0xF0F0: "⇨"}
@@ -172,8 +187,13 @@ def _standard_chars(text: str) -> str:
 
 
 def pdf_to_markdown(data: bytes) -> str:
-    """PDF → 文字段落。去掉每頁重複的頁首頁尾與頁碼，把句子中間的斷行接回去。
-    章節標題無法可靠判斷，一律不加 ##：管理者在預覽裡逐段核對時補上。"""
+    """PDF → 文字段落。去掉每頁重複的頁首頁尾與頁碼，把句子中間的斷行接回去，認得出來的章節標題加上 ##
+    （「參考資料」「護理指導評值」要成為獨立章節，才不會被當成衛教內容放進知識庫）。"""
+    pages = _pdf_pages(data)
+    return _pages_to_markdown(pages)
+
+
+def _pdf_pages(data: bytes) -> list[str]:
     try:
         from pypdf import PdfReader
         reader = PdfReader(io.BytesIO(data))
@@ -184,7 +204,10 @@ def pdf_to_markdown(data: bytes) -> str:
         raise LeafletError(f"無法讀取 PDF：{type(e).__name__}: {e}") from e
     if not any(p.strip() for p in pages):
         raise LeafletError("PDF 裡沒有文字（可能是掃描圖檔），請改上傳 Word 或文字版 PDF")
+    return pages
 
+
+def _pages_to_markdown(pages: list[str]) -> str:
     page_lines = [[ln.strip() for ln in p.splitlines()] for p in pages]
     repeated: set[str] = set()
     if len(pages) >= 3:   # 出現在六成以上頁面的同一行 = 頁首頁尾
@@ -204,6 +227,11 @@ def pdf_to_markdown(data: bytes) -> str:
                 if not ln and cur:
                     paras.append(cur); cur = ""
                 continue
+            if _PDF_HEADING.match(ln):
+                if cur:
+                    paras.append(cur); cur = ""
+                paras.append("## " + ln.rstrip("：:"))
+                continue
             if cur and (_BULLET.match(ln) or cur[-1] in _SENT_END):
                 paras.append(cur); cur = ln
             elif cur:
@@ -213,11 +241,15 @@ def pdf_to_markdown(data: bytes) -> str:
                 cur = ln
     if cur:
         paras.append(cur)
+    # 第一行是短標題、後面還有內容：當成單張標題，不要自成一個只有標題的段落
+    if len(paras) > 1 and len(paras[0]) <= 40 and paras[0][-1] not in _SENT_END and not paras[0].startswith("#") \
+            and not _BULLET.match(paras[0]):
+        paras[0] = "# " + paras[0]
     return "\n\n".join(paras) + "\n"
 
 
-def convert(filename: str, data: bytes) -> tuple[str, dict, str]:
-    """回傳 (格式, 檔案內 frontmatter, 內文 Markdown)。"""
+def convert(filename: str, data: bytes) -> tuple[str, dict, str, str]:
+    """回傳 (格式, 檔案內 frontmatter, 內文 Markdown, 用來找代碼與版本的原始文字)。"""
     fmt = FORMATS.get(Path(filename).suffix.lower())
     if not fmt:
         raise LeafletError("只接受 Word（.docx）、Markdown（.md）或 PDF")
@@ -229,11 +261,54 @@ def convert(filename: str, data: bytes) -> tuple[str, dict, str]:
         except UnicodeDecodeError as e:
             raise LeafletError("Markdown 檔需為 UTF-8 編碼") from e
         fm, body = index_vault.parse_frontmatter(text)
-        return fmt, fm, body.strip() + "\n"
+        return fmt, fm, body.strip() + "\n", body
     if fmt == "docx":
-        return fmt, {}, docx_to_markdown(data)
-    return fmt, {}, pdf_to_markdown(data)
+        body = docx_to_markdown(data)
+        return fmt, {}, body, _docx_margins(data) + "\n" + body
+    pages = _pdf_pages(data)
+    return fmt, {}, _pages_to_markdown(pages), "\n".join(pages)
 
+
+# ── 自動讀出單張資料：使用者只要放檔案，不必先填表 ───────────────
+_CODE_IN_TEXT = re.compile(r"護理指導資訊\s*([A-Z]{2,4}-\d{1,4})|^\s*\d+-([A-Z]{2,4}-\d{1,4})\s*[（(]", re.M)
+_CODE_IN_NAME = re.compile(r"(?<![A-Za-z])([A-Za-z]{2,4}-\d{1,4})(?!\d)")
+_VERSION = re.compile(r"(\d{4}\.\d{1,2})\s*([一二三四五六七八九十]{1,3}版)\s*[）)]")
+
+
+def detect_meta(dept_id: str, filename: str, raw: str, body: str) -> dict[str, tuple[str, str]]:
+    """{欄位: (值, 從哪裡讀到)}。讀不到的欄位不猜，只有代碼與版本會給可追溯的預設值。"""
+    found: dict[str, tuple[str, str]] = {}
+    stem = Path(filename).stem.strip()
+    codes = [a or b for a, b in _CODE_IN_TEXT.findall(raw)]
+    name_code = _CODE_IN_NAME.search(stem)
+    if codes:
+        found["code"] = (max(set(codes), key=codes.count), "檔案的頁首頁尾")
+    elif name_code:
+        found["code"] = (name_code.group(1).upper(), "檔名")
+    m = _VERSION.search(raw)
+    if m:
+        found["doc_version"] = (f"{m.group(1)} {m.group(2)}", "檔案的頁尾")
+    h1 = re.search(r"^# +(.+)$", body, re.M)
+    title = _CODE_IN_NAME.sub("", stem).strip(" -_－—")
+    if h1:
+        found["title"] = (h1.group(1).strip(), "檔案裡的標題")
+    elif title:
+        found["title"] = (title, "檔名")
+    return found
+
+
+def _next_code(dept_id: str) -> str:
+    """沒有院內編號的文件：依序給 DOC-01、DOC-02…（含草稿，避免同時上傳撞號）。"""
+    with db.get_conn() as conn:
+        used = {r["code"] for r in conn.execute(
+            "SELECT DISTINCT code FROM leaflet_versions WHERE dept=? AND status != 'discarded'", (dept_id,))}
+    used |= set(_builtin(dept_id))
+    return next(c for c in (f"DOC-{n:02d}" for n in range(1, 10000)) if c not in used)
+
+
+def _usual_category(dept_id: str) -> str:
+    cats = [fm.get("category") for fm, _, _ in _builtin(dept_id).values() if fm.get("category")]
+    return max(set(cats), key=cats.count) if cats else "衛教"
 
 # ── 內文比對：只允許調整格式，不改內容 ───────────────────────────
 _FORMAT_CHARS = re.compile(r"[\s#*>\-_=`|｜]+")
@@ -361,9 +436,13 @@ def preview(dept_id: str, meta: dict, body: str, extracted: str, fmt: str, revie
             errors.append(f"請填寫{label}")
     cur = current(dept_id, meta["code"]) if CODE_RE.match(meta["code"]) else None
     if cur and cur["fm"].get("rag_index") and cur["fm"].get("doc_version", "") == meta["doc_version"]:
-        errors.append(f"版本「{meta['doc_version']}」與目前上架中的版本相同；改版請更新版本欄位")
+        errors.append(f"版本「{meta['doc_version']}」與目前使用中的版本相同，不需要更換；內容真的有改才上傳，並更新版本欄位")
     if not cur:
-        warnings.append(f"{meta['code']} 是新單張，上架後才會出現在知識庫")
+        warnings.append(f"{meta['code']} 是新增的資料，目前沒有這個編號。啟用後病人的回答就會引用它，"
+                        "請先確認已經院內核可；IRB 核准的單張清單若有增加，要先確認是否送修正案")
+    versus = text_changes(cur["body"], body) if cur else None
+    if versus and cur["fm"].get("rag_index") and not (versus["added"] or versus["removed"]):
+        errors.append("內容和目前使用中的完全相同，不需要更換")
 
     sections = []
     chunks = []
@@ -387,10 +466,11 @@ def preview(dept_id: str, meta: dict, body: str, extracted: str, fmt: str, revie
         warnings.append(f"與原檔轉出的文字不同：新增 {changes['added']} 字、刪除 {changes['removed']} 字。"
                         "單張內容應照院內核可版本，請確認只調整了格式")
     if fmt == "pdf" and not reviewed:
-        warnings.append("PDF 轉出的文字需逐段與原檔核對（斷行、表格、項目符號），核對後勾選「已逐段核對」才能上架")
+        warnings.append("PDF 轉出的文字需逐段與原檔核對（斷行、表格、項目符號），核對後勾選「已核對」才能啟用")
     return {"sections": sections, "chunk_count": len(chunks),
             "chunks": [{"section": c.section, "text": c.text} for c in chunks],
-            "errors": errors, "warnings": warnings, "changes": changes}
+            "errors": errors, "warnings": warnings, "changes": changes, "versus": versus,
+            "excluded": [s["name"] for s in sections if s["excluded"]], "is_new": cur is None}
 
 
 # ── 草稿 ──────────────────────────────────────────────────────────
@@ -419,12 +499,34 @@ def create_draft(dept_id: str, filename: str, content_b64: str, meta: dict, acto
         data = base64.b64decode(content_b64, validate=True)
     except ValueError as e:
         raise LeafletError("檔案內容無法解碼") from e
-    fmt, file_fm, body = convert(filename, data)
-    # 欄位優先序：表單 > 檔案 frontmatter > 同代碼目前的版本
-    code = (meta.get("code") or file_fm.get("code") or "").upper().strip()
-    cur = current(dept_id, code) if code else None
+    fmt, file_fm, body, raw = convert(filename, data)
+    # 欄位優先序：表單 > 檔案 frontmatter > 從檔案自動讀到 > 同代碼目前的版本 > 預設
+    # 標題例外：同代碼已有單張時沿用目前的標題（檔名常有縮寫或日期）
+    auto = detect_meta(dept_id, filename, raw, body)
+    notes: list[str] = []
+
+    def pick(field: str) -> str:
+        v = meta.get(field) or file_fm.get(field)
+        if not v and field in auto:
+            v, where = auto[field]
+            notes.append(f"{_LABEL[field]}「{v}」（{where}）")
+        return str(v or "").strip()
+
+    code = pick("code").upper()
+    if not code:
+        code = _next_code(dept_id)
+        notes.append(f"{_LABEL['code']}「{code}」（檔案裡找不到編號，系統自動編的）")
+    cur = current(dept_id, code)
     merged = {k: meta.get(k) or file_fm.get(k) or (cur["fm"].get(k) if cur else "") for k in META_FIELDS}
     merged["code"] = code
+    merged["doc_version"] = pick("doc_version")
+    if not merged["doc_version"]:
+        merged["doc_version"] = datetime.now(timezone(timedelta(hours=8))).strftime("%Y.%m.%d 上傳")
+        notes.append(f"{_LABEL['doc_version']}「{merged['doc_version']}」（檔案裡找不到版次，用上傳日期）")
+    if not merged["title"]:
+        merged["title"] = pick("title")
+    if not merged["category"]:
+        merged["category"] = _usual_category(dept_id)
     m = _clean_meta(merged)
     with db.get_conn() as conn:
         vid = conn.execute(
@@ -439,7 +541,21 @@ def create_draft(dept_id: str, filename: str, content_b64: str, meta: dict, acto
     p.write_bytes(data)
     db.log_event("leaflet_draft", payload={"dept": dept_id, "code": m["code"], "version_id": vid,
                                            "file": Path(filename).name}, actor=actor)
-    return _draft_view(_row(vid))
+    return _draft_view(_row(vid)) | {"detected": notes}
+
+
+def list_drafts(dept_id: str) -> list[dict]:
+    """還沒啟用的草稿（含新編號的），讓上傳到一半的檔案重新整理後還找得到。"""
+    with db.get_conn() as conn:
+        rows = conn.execute("SELECT * FROM leaflet_versions WHERE dept=? AND status='draft' ORDER BY id DESC",
+                            (dept_id,)).fetchall()
+    out = []
+    for r in rows:
+        v = _draft_view(dict(r))
+        p = v.pop("preview")
+        v.pop("body")
+        out.append({**v, "chunk_count": p["chunk_count"], "errors": p["errors"], "is_new": p["is_new"]})
+    return out
 
 
 def get_draft(version_id: int) -> dict:
@@ -555,7 +671,7 @@ def publish(version_id: int, actor: str, reviewed: bool = False, note: str = "")
         if view["preview"]["errors"]:
             raise LeafletError("；".join(view["preview"]["errors"]))
         if r["source_format"] == "pdf" and not r["reviewed"]:
-            raise LeafletError("PDF 轉出的文字必須逐段核對後才能上架（請勾選「已逐段核對」）")
+            raise LeafletError("PDF 轉出的文字必須逐段核對後才能啟用（請勾選「已核對」）")
         dept_id, code = r["dept"], view["meta"]["code"]
         result = _swap_overlay(dept_id, code, compose(view["meta"], view["body"]))
         _mark(dept_id, code, version_id, "published", actor, note)

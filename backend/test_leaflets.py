@@ -202,7 +202,7 @@ with TestClient(main.app) as client:
     check("預覽列出章節與段落數", [s["name"] for s in d["preview"]["sections"]] == ["概述", "何時通知醫護人員"]
           and d["preview"]["chunk_count"] == 2)
     check("沒有阻擋上架的問題", d["preview"]["errors"] == [])
-    check("提醒這是新單張", any("新單張" in w for w in d["preview"]["warnings"]))
+    check("提醒這是新單張", any("新增的資料" in w for w in d["preview"]["warnings"]))
     check("草稿還不在索引裡", not codes_in_index("ONC-99"))
     first_id = d["id"]
 
@@ -222,6 +222,10 @@ with TestClient(main.app) as client:
     d = client.post("/admin/leaflets/drafts", headers=A, json={
         "dept": D, "filename": "ONC-99 改版.docx", "content_b64": b64(docx), "code": "onc-99"}).json()
     check("代碼自動轉大寫，其他欄位沿用目前版本", d["meta"]["code"] == "ONC-99" and d["meta"]["category"] == "測試")
+    check("檔案沒寫版次 → 自動用上傳日期，不必先填表", d["meta"]["doc_version"].endswith("上傳") and d["preview"]["errors"] == []
+          and any("版本" in n for n in d["detected"]))
+    check("和目前使用中的版本比對增刪字數", d["preview"]["versus"]["added"] > 0 and not d["preview"]["is_new"])
+    d = client.put(f"/admin/leaflets/drafts/{d['id']}", headers=A, json={"doc_version": "2026.01 一版"}).json()
     check("版本沒改 → 擋下上架", any("版本" in e for e in d["preview"]["errors"]))
     r = client.post(f"/admin/leaflets/drafts/{d['id']}/publish", headers=A, json={})
     check("版本相同時上架回 400", r.status_code == 400)
@@ -238,6 +242,28 @@ with TestClient(main.app) as client:
     check("索引只剩新版段落（舊版已刪除）", metas and all(m["doc_version"] == "2026.06 二版" for m in metas))
     check("新版的「飲食」章節可被檢索到", any(m["section"] == "飲食" for m in metas))
     second_id = d["id"]
+
+    print("\n=== 自動讀出單張資料 ===")
+    up = lambda name, data, **k: client.post("/admin/leaflets/drafts", headers=A, json={
+        "dept": D, "filename": name, "content_b64": b64(data), **k}).json()
+    for f in sorted((Path(__file__).resolve().parent.parent / "docs").glob("ONC-*.pdf")):
+        d = up(f.name, f.read_bytes())
+        secs = [s["name"] for s in d["preview"]["sections"] if not s["excluded"]]
+        check(f"{f.name[:6]}：編號、版次、章節都不用手填", d["meta"]["code"] == f.name[:6] and "版" in d["meta"]["doc_version"]
+              and len(secs) >= 2 and {"參考資料", "護理指導評值"} <= set(d["preview"]["excluded"]))
+        client.delete(f"/admin/leaflets/drafts/{d['id']}", headers=A)
+    a, b = up("營養補充.md", "## 蛋白質\n每天吃足夠的蛋白質。".encode()), up("運動.md", "## 散步\n每天散步二十分鐘。".encode())
+    check("沒有編號的文件自動編號，同時上傳不撞號", [a["meta"]["code"], b["meta"]["code"]] == ["DOC-01", "DOC-02"])
+    check("標題取自檔名，沒有阻擋啟用的問題", a["meta"]["title"] == "營養補充" and a["preview"]["errors"] == [])
+    check("新增資料提醒先確認院內核可與 IRB", any("IRB" in w for w in a["preview"]["warnings"]))
+    for x in (a, b):
+        client.delete(f"/admin/leaflets/drafts/{x['id']}", headers=A)
+    body17 = client.get(f"/admin/leaflets/{D}/ONC-17/text", headers=A).json()["text"]
+    same = up("ONC-17.md", leaflets.current(D, "ONC-17")["body"].encode(), doc_version="2030.01 九版")
+    check("內容和目前相同 → 不讓人白換一版", body17 and any("完全相同" in e for e in same["preview"]["errors"]))
+    client.delete(f"/admin/leaflets/drafts/{same['id']}", headers=A)
+    check("Word 頁首頁尾的編號與版次讀得到", leaflets.detect_meta(
+        D, "a.docx", "護理指導資訊 ONC-41\n46-ONC-41（2026.01 醫療紀錄管理審議會審核通過、2027.01 二版）-1-", "")["doc_version"][0] == "2027.01 二版")
 
     print("\n=== PDF 改版院內單張 ===")
     pdf = make_pdf([["Mouth care leaflet", "Rinse your mouth after meals", "and before bed."]])

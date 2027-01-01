@@ -17,6 +17,10 @@ class NurseAlertManager:
         if websocket in self.active_connections:
             self.active_connections.remove(websocket)
 
+    async def broadcast_event(self, kind: str, patient_code: str, channel: str) -> None:
+        """一般訊息進來、系統回覆完成：請工作台重新整理清單。只送代號與管道，不送內容，也不算「已通知」。"""
+        await self.broadcast_alert({"type": kind, "patient_id": patient_code, "channel": channel})
+
     async def broadcast_alert(self, alert_data: dict) -> int:
         """廣播提醒給所有在線的護理端連線，回傳「實際送達」的連線數。
 

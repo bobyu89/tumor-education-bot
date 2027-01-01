@@ -243,6 +243,14 @@ async def message_patient(alert_id: int, req: StaffMessage, user: dict = Depends
 
 
 # ── 研究工作台：回覆狀況 ──────────────────────────────────────────
+@app.get("/home")
+async def staff_home(user: dict = Depends(staff_user)):
+    """工作台首頁：現在要處理什麼、最近的訊息、近 7 天的圖。"""
+    if workbench.should_audit(user["account"], None):
+        _audit(user, "view_replies", None)
+    return await asyncio.to_thread(workbench.home) | {"notify": staff_notify.status()}
+
+
 @app.get("/replies")
 async def list_replies(view: str = Query(default="todo", pattern=f"^({'|'.join(workbench.VIEWS)})$"),
                        patient: str | None = None, q: str = Query(default="", max_length=100),
@@ -390,7 +398,8 @@ def _chunk_counts(dept: str) -> dict[str, int]:
 @app.get("/admin/leaflets")
 async def admin_list_leaflets(dept: str = Query(default=None), user: dict = Depends(admin_user)):
     dept = dept or settings.DEFAULT_DEPARTMENT
-    return {"dept": dept, "items": _leaflet_call(leaflets.list_leaflets, dept, _chunk_counts(dept))}
+    return {"dept": dept, "items": _leaflet_call(leaflets.list_leaflets, dept, _chunk_counts(dept)),
+            "drafts": _leaflet_call(leaflets.list_drafts, dept)}
 
 
 @app.get("/admin/leaflets/{dept}/{code}/versions")

@@ -13,13 +13,14 @@ from __future__ import annotations
 import csv
 import io
 
+import assessment
 import pii
 from db import get_conn
 
 # 可匯出的表與欄位（白名單，避免任意 SQL；real_name 不在任何清單中）
 EXPORT_TABLES = {
     "symptom_scores": ["patient_code", "esas_symptom", "score", "extra", "ts", "source"],
-    "messages": ["patient_code", "role", "redflag_level", "answer_quality",
+    "messages": ["patient_code", "role", "channel", "redflag_level", "answer_quality",
                  "model_id", "provider", "rag_doc_versions", "prompt_tokens", "completion_tokens",
                  "cache_read_tokens", "cache_write_tokens", "refusal_category", "ts", "content"],
     "alerts": ["patient_code", "trigger", "level", "ts"],
@@ -53,6 +54,9 @@ def cohort_overview() -> dict:
                ORDER BY n DESC"""
         ).fetchall()
         symptoms = [dict(r) for r in rows]
+        for s in symptoms:
+            p = assessment.get_protocol(s["symptom"])
+            s["name"] = p.name if p else s["symptom"]
 
         # 回答品質分布
         qrows = conn.execute(

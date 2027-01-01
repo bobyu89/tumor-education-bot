@@ -24,7 +24,7 @@ from contextvars import ContextVar
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 10   # v2：assessment_state；v3：events.actor + LINE 通行碼綁定；v4：messages.rag_doc_versions；v5：patients.department；v6：leaflet_versions；v7：messages 快取用量與拒答類別；v8：staff_contacts；v9：staff_messages、alerts.call_reminded_at；v10：messages.reply_to、reply_reviews
+SCHEMA_VERSION = 11   # v2：assessment_state；v3：events.actor + LINE 通行碼綁定；v4：messages.rag_doc_versions；v5：patients.department；v6：leaflet_versions；v7：messages 快取用量與拒答類別；v8：staff_contacts；v9：staff_messages、alerts.call_reminded_at；v10：messages.reply_to、reply_reviews；v11：messages.channel
 DB_PATH = Path(__file__).resolve().parent.parent / "data" / "tumor_bot.sqlite3"
 
 
@@ -304,6 +304,10 @@ def init_db() -> None:
                           WHERE p.patient_code = messages.patient_code AND p.role='patient' AND p.id < messages.id)
                         WHERE role='bot' AND reply_to IS NULL""")
 
+        # v11 遷移：病患從哪裡傳來（web／line）。舊資料不知道管道，留空，不猜
+        if "channel" not in mcols:
+            conn.execute("ALTER TABLE messages ADD COLUMN channel TEXT")
+
         row = conn.execute("SELECT MAX(version) AS v FROM schema_version").fetchone()
         if row["v"] is None or row["v"] < SCHEMA_VERSION:
             conn.execute(
@@ -359,6 +363,7 @@ def add_message(
     cache_read_tokens: int | None = None,
     cache_write_tokens: int | None = None,
     refusal_category: str | None = None,
+    channel: str | None = None,
 ) -> int:
     with get_conn() as conn:
         reply_to = None
@@ -370,15 +375,15 @@ def add_message(
             """INSERT INTO messages
                (patient_code, role, content, ts, redflag_level, redflag_terms,
                 rag_sources, model_id, provider, prompt_tokens, completion_tokens, answer_quality,
-                rag_doc_versions, cache_read_tokens, cache_write_tokens, refusal_category, reply_to)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                rag_doc_versions, cache_read_tokens, cache_write_tokens, refusal_category, reply_to, channel)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (
                 patient_code, role, content, _now(), redflag_level,
                 json.dumps(redflag_terms or [], ensure_ascii=False),
                 json.dumps(rag_sources or [], ensure_ascii=False),
                 model_id, provider, prompt_tokens, completion_tokens, answer_quality,
                 json.dumps(rag_doc_versions, ensure_ascii=False) if rag_doc_versions else None,
-                cache_read_tokens, cache_write_tokens, refusal_category, reply_to,
+                cache_read_tokens, cache_write_tokens, refusal_category, reply_to, channel,
             ),
         )
         return cur.lastrowid
@@ -494,7 +499,7 @@ def get_patient_messages(patient_code: str) -> list[dict]:
     """完整對話，含研究人員從後台傳的訊息（role=staff）。"""
     with get_conn() as conn:
         rows = [dict(r) for r in conn.execute(
-            "SELECT role, content, ts, redflag_level, answer_quality "
+            "SELECT role, content, ts, channel, redflag_level, answer_quality "
             "FROM messages WHERE patient_code=? ORDER BY id", (patient_code,))]
         staff = [dict(r) for r in conn.execute(
             "SELECT 'staff' AS role, content, ts, account FROM staff_messages WHERE patient_code=? ORDER BY id",

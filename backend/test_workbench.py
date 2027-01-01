@@ -153,6 +153,25 @@ with TestClient(main.app) as c:
     p1 = get(view="all", limit=2); p2 = get(view="all", limit=2, before=p1["items"][-1]["id"])
     check("往前翻頁不重複", p1["more"] and max(i["id"] for i in p2["items"]) < min(i["id"] for i in p1["items"]))
 
+    print("[5b] 首頁、分類與 LINE 標示")
+    h = c.get("/home", headers=staff).json()
+    n = h["counts"]
+    check("四類加起來就是要處理的總數", n["todo"] == n["urgent"] + n["care"] + n["unanswered"] + n["check"] > 0)
+    check("每類的數字和清單筆數一致", all(len(get(view=v)["items"]) == n[v] for v in ("urgent", "care", "unanswered", "check")))
+    check("首頁的下一步就是清單第一筆", h["next"] == get()["items"][0] or h["next"]["id"] == get()["items"][0]["id"])
+    asyncio.run(chat_service.process_message("P005", "白血球低下要怎麼預防感染", channel="line"))
+    h2 = c.get("/home", headers=staff).json()
+    check("LINE 訊息馬上出現在最新訊息並標示 LINE", h2["latest"][0]["patient_code"] == "P005" and h2["latest"][0]["channel"] == "line")
+    check("近 7 天依管道計數", len(h2["trend"]) == 7 and h2["trend"][-1]["line"] == h["trend"][-1]["line"] + 1)
+    sent = []
+    async def spy(d): sent.append(d); return 0
+    real, main.manager.broadcast_alert = main.manager.broadcast_alert, spy
+    asyncio.run(chat_service.process_message("P005", "白血球低下可以運動嗎", channel="line"))
+    main.manager.broadcast_alert = real
+    check("一般訊息也即時推給工作台，且不含內容", [s["type"] for s in sent] == ["NEW_MESSAGE", "REPLY_DONE"]
+          and all(set(s) == {"type", "patient_id", "channel"} for s in sent))
+    check("病患看不到首頁資料", c.get("/home", headers=patient).status_code == 403)
+
     print("[6] 權限與稽核")
     check("病患不能看", c.get("/replies", headers=patient).status_code == 403
           and c.post(f"/replies/{good}/review", headers=patient, json={"verdict": "ok"}).status_code == 403)
@@ -183,8 +202,8 @@ o.executescript("DROP INDEX idx_messages_reply; ALTER TABLE messages DROP COLUMN
                 "('P002','patient','別人','2026-01-01T00:00:01+00:00'),('P001','bot','答1','2026-01-01T00:00:02+00:00');")
 o.close()
 db.init_db(); db.init_db()
-check("v9 → v10：舊回覆補上對應的提問", wb.get(1)["answer"] == "答1" and wb.get(2)["answer"] is None
-      and rows("SELECT MAX(version) v FROM schema_version")[0]["v"] == 10)
+check("舊版 → 最新版：舊回覆補上對應的提問", wb.get(1)["answer"] == "答1" and wb.get(2)["answer"] is None
+      and rows("SELECT MAX(version) v FROM schema_version")[0]["v"] == db.SCHEMA_VERSION)
 
 print(f"\n通過 {_pass} / {_pass + _fail}")
 if _fail:

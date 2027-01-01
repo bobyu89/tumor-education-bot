@@ -88,6 +88,14 @@ async def _notify(payload: dict, pid: str, trigger: str, level: str, msg_id: int
 
 
 async def process_message(pid: str, text: str, channel: Channel = "web") -> ChatResponse:
+    """處理一則病患訊息；系統回覆完成後，通知開著的工作台更新（網頁與 LINE 都一樣即時）。"""
+    try:
+        return await _process(pid, text, channel)
+    finally:
+        await manager.broadcast_event("REPLY_DONE", pid, channel)
+
+
+async def _process(pid: str, text: str, channel: Channel) -> ChatResponse:
     db.ensure_session(pid)
     dept = _dept_of(pid)      # 決定紅旗設定、症狀評估、知識庫範圍與緊急電話
 
@@ -96,7 +104,7 @@ async def process_message(pid: str, text: str, channel: Channel = "web") -> Chat
     pending = staff_chat.awaiting(pid)      # 要在存入這則訊息之前判斷
     msg_id = db.add_message(pid, "patient", text,
                             redflag_level=flag.severity,
-                            redflag_terms=flag.matched_keywords)
+                            redflag_terms=flag.matched_keywords, channel=channel)
     db.CURRENT_TURN.set((pid, msg_id))      # 之後存的機器人回覆都對應到這一則
 
     if pending:
@@ -119,6 +127,8 @@ async def process_message(pid: str, text: str, channel: Channel = "web") -> Chat
         reply = _emergency_reply(channel, flag.category, dept)
         db.add_message(pid, "bot", reply, answer_quality="redflag_shortcut")
         return _response(pid, reply, is_emergency=True, keywords=flag.matched_keywords)
+
+    await manager.broadcast_event("NEW_MESSAGE", pid, channel)      # 緊急的已經另外推播，不讓它多等這一步
 
     # MEDIUM：推播（非緊急）＋進入未確認清單，不論之後走評估或衛教路徑都只記一次
     await _record_medium_alert(pid, flag, msg_id, channel, text)
