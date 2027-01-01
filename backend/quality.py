@@ -14,6 +14,7 @@
   deflected_off_source    模型自己說「需請護理師」等，且沒有引用任何提供的單張（未照標記規則，但同樣是轉介）
   safety_escalation       回答是安全規則的緊急指引（例如請撥 119），沒有引用單張：遵守安全規則，不算缺少依據
   llm_emergency           紅旗規則漏接、由模型輸出緊急標記：系統改回固定就醫指引並建立 HIGH 警示
+  fixed_reply             問候、操作說明、想找真人等固定文字，未經 LLM（由 chat_service 標記）
   redflag_shortcut        紅旗短路，未經 LLM（由 chat_service 標記）
 
 注意：這仍不是逐句的語意 grounding 驗證；引用核對只能確認「標註的出處確實提供給模型」，

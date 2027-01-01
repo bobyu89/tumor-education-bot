@@ -6,6 +6,7 @@
      HIGH → 立刻推播 + 立刻回固定安全文字 + 落庫 → return
      研究人員傳過訊息、正在等回覆 → 這句話當成回覆（staff_chat），回固定文字 → return
   ② 症狀結構化追問（assessment）—— 進行中則推進；偵測到新症狀則開始
+     整則訊息就是問候、道謝、「使用說明」、「找研究人員」等 → 固定文字（fixed_reply），不經 AI
   ③ 一般 RAG 問答：品質前置 → LLM → 品質標記 → 落庫
 
 channel 決定給病患的求助指引：
@@ -27,9 +28,11 @@ import json
 import logging
 from datetime import datetime, timezone
 
+import ai_status
 import assessment
 import db
 import departments
+import fixed_reply
 import kb
 import pii
 import quality
@@ -41,8 +44,8 @@ from models import ChatResponse, PatientProfile
 from prompt import build_prompt, build_system_blocks
 from rag import retriever
 from redflag import screen as redflag_screen
-from safety_text import (deflect_reply, emergency_reply, escalation_reply, help_text, painkiller_note,
-                         staff_reply_ack)
+from safety_text import (ai_unavailable, deflect_reply, emergency_reply, escalation_reply, fixed_reply as fixed_text,
+                         help_text, painkiller_note, plain_text, staff_reply_ack)
 from websocket_manager import manager
 
 Channel = str   # "web" | "line"
@@ -111,7 +114,7 @@ async def _process(pid: str, text: str, channel: Channel) -> ChatResponse:
         await staff_chat.on_reply(pending, pid)
 
     # 評估正在問次數，病患回「拉了8次」：交給評估判為緊急，才會留下嚴重度與次數（通知一樣會送出）
-    state = None if pending else db.get_assessment_state(pid)
+    state = None if pending else assessment.current(pid)
     counted = bool(state and flag.matched_keywords) and all(k[-1] in "次回趟遍" for k in flag.matched_keywords) \
         and assessment.is_high_count(state, text, dept)
     if flag.severity == "high" and not counted:
@@ -130,6 +133,8 @@ async def _process(pid: str, text: str, channel: Channel) -> ChatResponse:
                       "category": flag.category})
         reply = _emergency_reply(channel, flag.category, dept)
         db.add_message(pid, "bot", reply, answer_quality="redflag_shortcut")
+        if state:       # 已經請病患就醫，接著的「好，我現在去醫院」不可以再被當成評估的答案
+            assessment.end(pid, state, "redflag")
         return _response(pid, reply, is_emergency=True, keywords=flag.matched_keywords)
 
     await manager.broadcast_event("NEW_MESSAGE", pid, channel)      # 緊急的已經另外推播，不讓它多等這一步
@@ -142,22 +147,32 @@ async def _process(pid: str, text: str, channel: Channel) -> ChatResponse:
         db.add_message(pid, "bot", reply, answer_quality="staff_reply_ack")
         return _response(pid, reply, keywords=flag.matched_keywords)
 
+    # 整則訊息是不是固定用語；有任何不舒服的跡象就不算
+    fixed = fixed_reply.match(text, _last_reply(pid)) if flag.severity == "none" else None
+
     # ② 症狀結構化追問
+    asked = None                            # 剛才問過、沒有問出結果的症狀，不要馬上再問一次
     if state:
-        ar = assessment.advance(pid, state, text, dept)
-        if not ar.done:
+        ar = assessment.advance(pid, state, text, dept, off_topic=bool(fixed))
+        if fixed in fixed_reply.TRIGGERS and ar.escalate:
+            fixed_reply.record_request(pid, fixed, msg_id)      # 照樣先處理嚴重症狀，但想找真人也要留下來
+        if ar.passed:
+            asked = ar.symptom
+        elif not ar.done:
             return _assess_reply(pid, ar, flag)
-        if ar.escalate:
+        elif ar.escalate:
             return await _escalate(pid, ar, msg_id, channel, dept)
-        if ar.educate:
-            lead = (f"了解了，您的「{_sym_name(ar.symptom, dept)}」嚴重度是 {ar.score}/10。"
-                    "以下提供一些照護建議：\n\n")
+        elif ar.educate and fixed not in fixed_reply.TRIGGERS:
+            lead = f"了解了，您的「{_sym_name(ar.symptom, dept)}」嚴重度是 {ar.score}/10。"
             return await _rag_answer(pid, _edu_query(ar, dept), flag, msg_id, channel, lead=lead,
                                      code=ar.doc_code, dept=dept)
-        return _assess_reply(pid, ar, flag)          # 病患中止評估
+        elif not ar.educate:
+            return _assess_reply(pid, ar, flag)          # 病患中止評估
+    if fixed:
+        return _fixed_reply(pid, fixed, msg_id, channel, dept)
     proto = assessment.detect_symptom(text, dept)
-    if proto is not None:
-        return _assess_reply(pid, assessment.start(pid, proto), flag)
+    if proto is not None and proto.key != asked:
+        return _assess_reply(pid, assessment.start(pid, proto, text), flag)
 
     # ③ 一般 RAG 問答
     return await _rag_answer(pid, text, flag, msg_id, channel, dept=dept)
@@ -168,6 +183,23 @@ def _response(pid: str, reply: str, *, sources=None, is_emergency=False, keyword
     return ChatResponse(response=reply, sources=sources or [], is_emergency=is_emergency,
                         emergency_keywords=keywords or [], session_id=pid,
                         timestamp=datetime.now(), quick_replies=quick_replies or [])
+
+
+def _last_reply(pid: str) -> dict | None:
+    """系統上一則回覆（研究人員的訊息另外存，不在這裡）。"""
+    with db.get_conn() as conn:
+        row = conn.execute("SELECT content, model_id FROM messages WHERE patient_code=? AND role='bot' "
+                           "ORDER BY id DESC LIMIT 1", (pid,)).fetchone()
+    return dict(row) if row else None
+
+
+def _fixed_reply(pid: str, kind: str, msg_id: int, channel: Channel, dept: str) -> ChatResponse:
+    """問候、操作說明、想找真人、想退出：回固定文字，不經 AI。"""
+    if kind in fixed_reply.TRIGGERS:
+        fixed_reply.record_request(pid, kind, msg_id)
+    reply = fixed_text(kind, channel, _contact(dept))
+    db.add_message(pid, "bot", reply, answer_quality="fixed_reply")
+    return _response(pid, reply, quick_replies=departments.get(dept).examples if kind == "help" else [])
 
 
 def _assess_reply(pid: str, ar, flag) -> ChatResponse:
@@ -197,8 +229,9 @@ def _sym_name(key: str, dept: str | None = None) -> str:
 
 
 def _edu_query(ar, dept: str | None = None) -> str:
-    """評估後衛教用的 RAG 查詢：用症狀名，命中對應的單張。"""
-    return f"{_sym_name(ar.symptom, dept)}的自我照顧與注意事項"
+    """評估後衛教用的提問：症狀名（命中對應的單張）＋病患的原話。只用症狀名的話，
+    「拉肚子可以喝牛奶嗎」問完嚴重度之後，就沒有人回答能不能喝牛奶了。"""
+    return f"{_sym_name(ar.symptom, dept)}的自我照顧與注意事項" + (f"。{ar.question}" if ar.question else "")
 
 
 async def _rag_answer(pid: str, query_text: str, flag, msg_id: int, channel: Channel,
@@ -222,6 +255,8 @@ async def _rag_answer(pid: str, query_text: str, flag, msg_id: int, channel: Cha
         db.add_alert(pid, f"知識庫外提問：{query_text[:40]}", "info", msg_id, notified_channels=[])
         return _response(pid, reply, keywords=flag.matched_keywords)
 
+    if channel == "line":
+        _show_waiting(pid)
     if cag:
         system_prompt = build_system_blocks(profile, rag_docs, channel=channel, emergency_contact=_contact(dept))
     else:
@@ -243,17 +278,12 @@ async def _rag_answer(pid: str, query_text: str, flag, msg_id: int, channel: Cha
         )
     except LLMError as e:
         logging.error(f"[LLM Error] {e}")
-        es = str(e)
-        if "429" in es or "RESOURCE_EXHAUSTED" in es:
-            reply = "⚠️ 目前諮詢人數較多，請稍後再試。"
-        elif "timeout" in es.lower():
-            reply = "⚠️ 回應逾時，請重新提問。"
-        else:
-            reply = "⚠️ 系統暫時無法回應，請稍後再試。"
-        reply += f"如有緊急狀況，{_help_text(channel, dept)}"
+        ai_status.failed(str(e))              # 連續失敗時通知研究人員，不然只有病患知道
+        reply = lead + ai_unavailable(channel, _contact(dept))
         db.add_message(pid, "bot", reply, rag_sources=sources, model_id=model_id,
                        provider=settings.LLM_PROVIDER, answer_quality="llm_error")
-        return _response(pid, lead + reply, sources=sources, keywords=flag.matched_keywords)
+        return _response(pid, reply, keywords=flag.matched_keywords)
+    ai_status.succeeded()
 
     if result.refused or not result.text.strip():
         label = "llm_refusal"
@@ -298,13 +328,24 @@ async def _rag_answer(pid: str, query_text: str, flag, msg_id: int, channel: Cha
         # 固定轉介文字不是依單張回答，不顯示來源（檢索結果仍記在 messages 供分析）
         return _response(pid, lead + reply, sources=[], keywords=flag.matched_keywords)
 
-    reply = result.text + painkiller_note(result.text, channel, _contact(dept))
+    if lead:
+        lead += "以下提供一些照護建議：\n\n"
+    # 先整理成純文字再存檔：存的內容與病患在 LINE、網頁上讀到的相同
+    text = plain_text(result.text, {d["code"]: d["source"] for d in rag_docs if d.get("code")})
+    reply = text + painkiller_note(text, channel, _contact(dept))
     db.add_message(pid, "bot", lead + reply, rag_sources=sources,
                    model_id=result.model_id, provider=result.provider,
                    prompt_tokens=result.prompt_tokens, completion_tokens=result.completion_tokens,
                    cache_read_tokens=result.cache_read_tokens, cache_write_tokens=result.cache_write_tokens,
                    answer_quality=label, rag_doc_versions=versions)
     return _response(pid, lead + reply, sources=sources, keywords=flag.matched_keywords)
+
+
+def _show_waiting(pid: str) -> None:
+    """LINE 顯示「輸入中」的動畫，讓病患知道系統正在查。在背景傳送，失敗也不影響回答。"""
+    import line_bot                          # 延遲載入：line_bot 也要用本模組
+    if line_bot.enabled():
+        staff_notify.run_in_background(line_bot.show_waiting(pid))
 
 
 async def _record_medium_alert(pid: str, flag, msg_id: int, channel: Channel, text: str):

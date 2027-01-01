@@ -461,6 +461,16 @@ def add_message(
         return cur.lastrowid
 
 
+def mark_undelivered(patient_code: str, reason: str) -> None:
+    """剛才那則系統回覆沒有送到 LINE：記下原因，工作台才會列出來。"""
+    with get_conn() as conn:
+        turn = CURRENT_TURN.get()
+        if turn and turn[0] == patient_code:
+            conn.execute("UPDATE messages SET delivery_error=? WHERE id=(SELECT MAX(id) FROM messages WHERE reply_to=?)",
+                         (reason, turn[1]))
+    log_event("reply_undelivered", patient_code, {"message_id": turn and turn[1], "error": reason})
+
+
 def get_history(patient_code: str, limit: int = 12) -> list[dict]:
     """回傳最近 N 則（時間正序），供組裝對話歷史。"""
     with get_conn() as conn:
@@ -583,7 +593,7 @@ def get_patient_messages(patient_code: str) -> list[dict]:
     """完整對話，含研究人員從後台傳的訊息（role=staff）。"""
     with get_conn() as conn:
         rows = [dict(r) for r in conn.execute(
-            "SELECT role, content, ts, channel, redflag_level, answer_quality "
+            "SELECT role, content, ts, channel, redflag_level, answer_quality, delivery_error "
             "FROM messages WHERE patient_code=? ORDER BY id", (patient_code,))]
         staff = [dict(r) for r in conn.execute(
             "SELECT 'staff' AS role, content, ts, account FROM staff_messages WHERE patient_code=? ORDER BY id",
@@ -595,12 +605,12 @@ def get_patient_messages(patient_code: str) -> list[dict]:
 def get_assessment_state(patient_code: str) -> dict | None:
     with get_conn() as conn:
         row = conn.execute(
-            "SELECT symptom, step, data FROM assessment_state WHERE patient_code=?",
+            "SELECT symptom, step, data, updated_at FROM assessment_state WHERE patient_code=?",
             (patient_code,),
         ).fetchone()
     if not row:
         return None
-    return {"symptom": row["symptom"], "step": row["step"],
+    return {"symptom": row["symptom"], "step": row["step"], "updated_at": row["updated_at"],
             "data": json.loads(row["data"] or "{}")}
 
 

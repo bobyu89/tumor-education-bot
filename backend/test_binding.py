@@ -23,15 +23,26 @@ import binding
 import line_bot
 import main
 import rag
+import staff_notify
 from config import settings
 
 rag.retriever.query = lambda *a, **k: []     # 不呼叫外部 LLM
 
 SENT: list[tuple[str, dict]] = []
-async def _fake_post(path, payload):          # 攔截送往 LINE 的請求
-    SENT.append((path, payload))
-    return True
-line_bot._post = _fake_post
+WAITING: list[dict] = []                      # 「輸入中」動畫
+REPLY_OK, PUSH_ERROR = [True], [None]
+async def _fake_call(url, payload):           # 攔截送往 LINE 的請求
+    if url == line_bot.LOADING:
+        WAITING.append(payload); return True
+    SENT.append((url.removeprefix(line_bot.API), payload))
+    return REPLY_OK[0]
+async def _fake_push(user_id, message, retry_key):      # 推播走 staff_notify（失敗會重試）
+    SENT.append(("/push", {"to": user_id, "messages": [message]}))
+    if PUSH_ERROR[0]:
+        raise staff_notify.NotifyError(*PUSH_ERROR[0])
+line_bot._call = _fake_call
+staff_notify._send_line = _fake_push
+staff_notify.RETRY_DELAYS = (0, 0)
 
 _pass = _fail = 0
 def check(name, cond):
@@ -42,7 +53,12 @@ def check(name, cond):
 
 def last_text() -> str:
     msg = SENT[-1][1]["messages"][0]
-    return msg["text"] if msg["type"] == "text" else msg["contents"]["body"]["contents"][0]["text"]
+    return msg["text"] if msg["type"] == "text" else "\n".join(t["text"] for t in msg["contents"]["body"]["contents"])
+
+
+def rows(sql, *a):
+    with db.get_conn() as conn:
+        return [dict(r) for r in conn.execute(sql, a)]
 
 
 with TestClient(main.app) as client:
@@ -81,6 +97,15 @@ with TestClient(main.app) as client:
     check("LINE userId 已對應 P002", binding.patient_for_line("U_alice") == "P002")
     check("同一組碼不能再用", binding.redeem("U_bob", code)["reason"] == "invalid")
     check("已綁定者再兌換 → already_bound", binding.redeem("U_alice", code)["reason"] == "already_bound")
+
+    print("\n=== 手打與貼上的各種寫法 ===")
+    for raw in ("通行碼：ABCD-2345", "abcd 2345", "ＡＢＣＤ－２３４５", "ABCD—2345", "我的碼是ABCD2345，謝謝", "「ABCD-2345」", "ABCD\n2345"):
+        check(f"{raw!r} → 找得到", binding.find_code(raw) == "ABCD2345")
+    for raw in ("你好", "我發燒39度", "0912345678", "血小板 23000", "ABCD-234"):
+        check(f"{raw!r} → 不當成通行碼", binding.find_code(raw) is None)
+    check("少一個字 → 說明要 8 個字", "8 個字" in binding.code_problem("ABCD-234"))
+    check("打成 0 或 O → 提醒沒有這些字", "不會有數字 0" in binding.code_problem("ABCD-2340"))
+    check("一般的話不提醒", binding.code_problem("你好") is None and binding.code_problem("0912345678") is None and binding.code_problem("我想問白血球") is None)
 
     print("\n=== 防暴力猜碼 ===")
     for _ in range(binding.MAX_FAILS):
@@ -140,7 +165,12 @@ with TestClient(main.app) as client:
     print("\n=== Webhook：病患完整流程 ===")
     hook([{"type": "follow", "webhookEventId": "e0", "replyToken": "rt0",
            "source": {"type": "user", "userId": "U_new"}}])
-    check("加好友 → 歡迎並請輸入通行碼", "通行碼" in last_text())
+    check("加好友 → 歡迎並請輸入通行碼，說明是 AI", "通行碼" in last_text() and "AI" in last_text())
+    hook([{"type": "message", "webhookEventId": "e0i", "replyToken": "rt", "source": {"type": "user", "userId": "U_new"},
+           "message": {"type": "image", "id": "1"}}])
+    check("未綁定傳照片 → 看不到，並請輸入通行碼", "看不到照片" in last_text() and "通行碼" in last_text())
+    hook([text_event("U_new", "ABCD-234", "e0c")])
+    check("少打一個字 → 提示，不算輸錯", "8 個字" in last_text() and binding._recent_failures("U_new") == 0)
 
     hook([text_event("U_new", "你好", "e1")])
     check("未綁定打招呼 → 請輸入通行碼（不算輸錯）",
@@ -151,8 +181,13 @@ with TestClient(main.app) as client:
     check("未綁定：沒有記錄也沒有通知，不可以說有", "提醒研究人員" not in last_text() and "不要等待" in last_text())
 
     line_code = client.post("/admin/patients/P002/binding-code", headers=A).json()["code"]
-    hook([text_event("U_new", line_code, "e3")])
+    hook([text_event("U_new", f"通行碼：{line_code.lower()}", "e3")])
     check("輸入通行碼 → 綁定完成", "綁定完成" in last_text() and binding.patient_for_line("U_new") == "P002")
+    check("綁定完成訊息：是 AI、不是 24 小時、不要寫個資、附範例問題",
+          all(w in last_text() for w in ("不是真人", "不是 24 小時", "119", line_bot.PRIVACY_NOTE))
+          and len(SENT[-1][1]["messages"][0]["quickReply"]["items"]) == 3)
+    hook([text_event("U_new", line_code, "e3b")])
+    check("再傳一次通行碼 → 說已經完成；不存檔", "已經綁定" in last_text() and not rows("SELECT 1 FROM messages WHERE patient_code='P002'"))
 
     SENT.clear()
     hook([text_event("U_new", "我突然胸痛喘不過氣", "e4")])
@@ -163,6 +198,25 @@ with TestClient(main.app) as client:
     with db.get_conn() as conn:
         alert = conn.execute("SELECT trigger, level FROM alerts WHERE patient_code='P002'").fetchone()
     check("紅旗記在 P002 名下", alert and alert["level"] == "high")
+    stored = rows("SELECT content FROM messages WHERE patient_code='P002' AND role='bot' ORDER BY id DESC LIMIT 1")[0]["content"]
+    check("存檔文字與病患讀到的相同，分段、字放大", last_text() == "\n".join(p for p in stored.split("\n") if p.strip())
+          and all(t["size"] == "lg" and t["scaling"] for t in msg["contents"]["body"]["contents"]))
+
+    print("\n=== 緊急回覆的撥打按鈕 ===")
+    def buttons(contact):
+        settings.EMERGENCY_CONTACT, keep = contact, settings.EMERGENCY_CONTACT
+        try:
+            m = line_bot.build_message(line_bot._emergency_reply("line", "chest_breath", None), private=True, urgent=True)
+        finally:
+            settings.EMERGENCY_CONTACT = keep
+        return [(b["action"]["label"], b["action"]["uri"]) for b in m["contents"]["footer"]["contents"]]
+    check("科室電話讀得到 → 兩個按鈕", buttons("請立即撥打 119，或聯絡血液腫瘤科 (02) 8792-7056")
+          == [("撥打 119", "tel:119"), ("撥打血液腫瘤科", "tel:0287927056")])
+    check("沒有寫科室電話 → 只有 119", buttons("若情況緊急請直接撥打 119") == [("撥打 119", "tel:119")])
+    check("分機寫在按鈕上", buttons("請撥打 119 或腫瘤科 02-2345-6789 轉 123")[1] == ("撥打腫瘤科（轉 123）", "tel:0223456789"))
+    m = line_bot.build_message("想找人談談請撥打安心專線 1925，或撥打 119。", private=True, urgent=True)
+    check("自傷訊息另有 1925 按鈕", m["contents"]["footer"]["contents"][0]["action"]["uri"] == "tel:1925")
+    check("一般回覆沒有撥打按鈕", "footer" not in line_bot.build_message("多喝水", private=True)["contents"])
 
     print("\n=== Webhook：重送去重、群組忽略 ===")
     n_before = len(SENT)
@@ -174,14 +228,68 @@ with TestClient(main.app) as client:
     check("群組訊息不處理", len(SENT) == n_before)
 
     print("\n=== Reply token 失效時改用 Push ===")
-    async def _reply_fails(path, payload):
-        SENT.append((path, payload))
-        return path != "/reply"
-    line_bot._post = _reply_fails
+    REPLY_OK[0] = False
     SENT.clear()
     hook([text_event("U_new", "我胸痛", "e5")])
-    check("先試 reply，失敗後 push", [p for p, _ in SENT] == ["/reply", "/push"])
-    line_bot._post = _fake_post
+    err = lambda: rows("SELECT delivery_error FROM messages WHERE patient_code='P002' AND role='bot' ORDER BY id DESC LIMIT 1")[0]["delivery_error"]
+    check("先試 reply，失敗後 push", [p for p, _ in SENT] == ["/reply", "/push"] and err() is None)
+
+    print("\n=== 沒有送到病患 ===")
+    R_get = lambda path: client.get(path, headers=R).json()
+    PUSH_ERROR[0] = ("LINE 沒有回應", True)
+    SENT.clear()
+    hook([text_event("U_new", "我胸痛", "f1")])
+    check("推播失敗會重試，共 3 次", [p for p, _ in SENT] == ["/reply"] + ["/push"] * 3)
+    check("記下原因", err() == "LINE 沒有回應")
+    top = next(i for i in R_get("/replies")["items"] if i["delivery_error"])
+    check("病患沒收到就醫指引 → 警示直接請研究人員打電話", top["kind"] == "high" and top["alerts"][0]["contact"]["state"] == "call")
+    with db.get_conn() as conn:
+        conn.execute("UPDATE alerts SET ack_at='2020-01-01', ack_by='R001'")
+    it = [i for i in R_get("/replies?view=check")["items"] if i["delivery_error"]]
+    check("警示結案了，仍要有人看過一次", len(it) == 1 and it[0]["kind"] == "undelivered")
+    client.post(f"/replies/{it[0]['id']}/review", json={"verdict": "ok"}, headers=R)
+    check("看過就不再列出", not [i for i in R_get("/replies")["items"] if i["delivery_error"]])
+    PUSH_ERROR[0], REPLY_OK[0] = None, True
+
+    print("\n=== 照片、語音、貼圖 ===")
+    def media(kind, eid):
+        hook([{"type": "message", "webhookEventId": eid, "replyToken": "rt", "source": {"type": "user", "userId": "U_new"},
+               "message": {"type": kind, "id": "9", "fileName": "王小明.pdf"}}])
+        return last_text()
+    n_msg = len(rows("SELECT 1 FROM messages"))
+    check("照片 → 看不到、研究人員也收不到、請打字、緊急找 119", all(w in media("image", "m1") for w in ("看不到照片", "研究人員也不會收到", "文字", "119")))
+    check("語音 → 教他用鍵盤麥克風", "麥克風" in media("audio", "m2"))
+    check("貼圖、檔案、沒看過的類型都有回覆", "貼圖" in media("sticker", "m3") and "看不到檔案" in media("file", "m4") and "看不到" in media("xyz", "m5"))
+    ev = rows("SELECT payload FROM events WHERE event_type='line_unreadable' ORDER BY id")
+    check("只記類型，不存內容與檔名", [json.loads(e["payload"])["type"] for e in ev] == ["image", "audio", "sticker", "file", "other"]
+          and "王小明" not in json.dumps(ev, ensure_ascii=False) and len(rows("SELECT 1 FROM messages")) == n_msg)
+
+    print("\n=== 封鎖與解除封鎖 ===")
+    other = lambda kind, eid: hook([{"type": kind, "webhookEventId": eid, "replyToken": "rt", "source": {"type": "user", "userId": "U_new"}}])
+    listed = lambda: next(p for p in client.get("/admin/patients", headers=A).json() if p["pseudonym"] == "P002")
+    other("unfollow", "b1")
+    check("封鎖 → 綁定保留，清單標示", binding.is_blocked("U_new") and listed()["blocked_at"] and listed()["bound_at"])
+    other("follow", "b2")
+    check("解除封鎖 → 歡迎回來，不用再輸入通行碼", "歡迎回來" in last_text() and not listed()["blocked_at"])
+    _orig_pm = line_bot.process_message
+    async def _blocks_midway(*a, **k):
+        out = await _orig_pm(*a, **k); binding.set_blocked("U_new", True); return out
+    line_bot.process_message = _blocks_midway
+    hook([text_event("U_new", "你好", "b3")]); line_bot.process_message = _orig_pm
+    check("回答還沒送出就封鎖 → 算沒送到（LINE 仍會回成功）", err() == binding.BLOCKED)
+    hook([text_event("U_new", "謝謝", "b4")])
+    check("又傳訊息來 → 視為已解除封鎖", not binding.is_blocked("U_new") and "不客氣" in last_text())
+
+    print("\n=== 等待 AI 時顯示「輸入中」===")
+    WAITING.clear()
+    hook([text_event("U_new", "謝謝", "w1")])
+    check("固定回覆很快，不顯示", not WAITING)
+    import chat_service
+    rag.retriever.query, rq = (lambda *a, **k: [{"text": "x", "code": "ONC-25", "source": "ONC-25 白血球低下", "section": "s", "version": "1", "score": .9}]), rag.retriever.query
+    settings.LLM_PROVIDER, prov = "mock", settings.LLM_PROVIDER
+    hook([text_event("U_new", "白血球低可以運動嗎", "w2")])
+    check("要問 AI 時顯示，對象是這位病患", WAITING == [{"chatId": "U_new", "loadingSeconds": 60}])
+    rag.retriever.query, settings.LLM_PROVIDER = rq, prov
 
     print("\n=== 症狀評估附 Quick Reply 按鈕 ===")
     SENT.clear()

@@ -4,6 +4,7 @@
   "name": "血液腫瘤科",
   "source_dir": "Obsidian_Vault/衛教知識庫",
   "emergency_contact": "",
+  "examples": ["白血球低要注意什麼", "化療後掉頭髮會長回來嗎", "血小板低可以刷牙嗎"],
   "redflag": {
     "_說明": "化療後白血球低下期間發燒可能是 febrile neutropenia（Taplitz et al., 2018），故發燒升為 HIGH；體溫門檻對齊單張 ONC-22、ONC-25。",
     "fever_level": "high",

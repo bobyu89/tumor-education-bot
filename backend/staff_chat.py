@@ -67,7 +67,9 @@ async def send(alert_id: int, text: str, account: str) -> dict:
 
     via, error = "web", None
     line_user = binding.line_for_patient(pid)
-    if line_user and staff_notify.line_ready():
+    if line_user and binding.is_blocked(line_user):
+        error = binding.BLOCKED               # LINE 對封鎖的帳號仍會回「已收下」，傳了也不會到
+    elif line_user and staff_notify.line_ready():
         error = await staff_notify.deliver_line(line_user, _line_message(pid, text, level))
         via = "web" if error else "line"
     with db.get_conn() as conn:
@@ -109,6 +111,15 @@ async def on_reply(pending: dict, pid: str) -> None:
     if not delivered and pending["level"] == "high":
         staff_notify.run_in_background(staff_notify.notify_text(
             pending["alert_id"], pid, "病人已回覆", "研究對象已回覆您的訊息，請登入管理系統查看。"))
+
+
+async def on_unreadable(pending: dict, pid: str) -> None:
+    """正在等病患回覆時，他傳了照片、語音等系統讀不到的訊息：更新後台畫面；緊急警示沒人在線上就通知。"""
+    delivered = await manager.broadcast_alert(
+        {"type": "UNREADABLE", "severity": pending["level"], "patient_id": pid, "alert_id": pending["alert_id"]})
+    if not delivered and pending["level"] == "high":
+        staff_notify.run_in_background(staff_notify.notify_text(
+            pending["alert_id"], pid, "請改用電話聯絡", "研究對象傳了系統無法讀取的訊息，請登入管理系統查看，並以電話聯絡。"))
 
 
 def inbox(pid: str, after: int = 0) -> list[dict]:

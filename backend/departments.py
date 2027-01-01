@@ -42,6 +42,7 @@ class Department:
     redflag: dict = field(default_factory=dict)
     safety_text: dict = field(default_factory=dict)
     assessment: list[dict] = field(default_factory=list)
+    examples: list[str] = field(default_factory=list)      # 「使用說明」附的範例問題按鈕，每句 20 字內
 
 
 _cache: dict[str, Department] | None = None
@@ -71,12 +72,14 @@ def _load_one(path: Path) -> Department:
         keys.add(p["key"])
         if p.get("field") not in (None, "count", "days"):
             raise ManifestError(f"{path}：assessment.field 只能是 count、days 或省略：{p['key']}")
+    if any(not isinstance(x, str) or not 0 < len(x) <= 20 for x in m.get("examples") or []):
+        raise ManifestError(f"{path}：examples 每一句要在 20 字以內（LINE 按鈕的上限）")
     return Department(
         id=m["id"], name=m["name"], source_dir=src,
         emergency_contact=m.get("emergency_contact") or "",
         redflag={k: v for k, v in (m.get("redflag") or {}).items() if not k.startswith("_")},
         safety_text={k: v for k, v in (m.get("safety_text") or {}).items() if not k.startswith("_")},
-        assessment=m.get("assessment") or [],
+        assessment=m.get("assessment") or [], examples=list(m.get("examples") or [])[:3],
     )
 
 

@@ -219,19 +219,26 @@
     return extractNumber(text);
   }
   function has(text, words) { return words.some(function (w) { return text.indexOf(w) !== -1; }); }
-  function parseSeverity(text) {
+  function severityNumber(text) {
     var n = extractNumber(text);
     if (n === null) {
       var m = text.match(/([零一二兩三四五六七八九十]+)\s*分(?!鐘)/);
       if (m) n = cnToInt(m[1]);
     }
-    if (n !== null) return Math.max(0, Math.min(10, n));
-    if (has(text, ['受不了', '非常', '超級', '最嚴重', '太痛', '崩潰', '撐不住'])) return 9;
-    if (has(text, ['很', '蠻', '挺', '滿', '厲害', '難受'])) return 7;
-    if (has(text, ['有點', '一點', '普通', '還好', '普普'])) return 4;
-    if (has(text, ['輕微', '不太', '不會很', '還好啦', '沒很'])) return 2;
-    if (has(text, ['不會', '沒有', '還好沒事', '不痛'])) return 0;
-    return null;
+    return n === null ? null : Math.max(0, Math.min(10, n));
+  }
+  // 程度詞對照來自 data.assessmentCues.degree（assessment.DEGREE 匯出）：逐句由上往下先中先贏，取最嚴重的一句
+  function severityWords(text, data) {
+    var C = data.assessmentCues, max = null;
+    text.split(new RegExp(C.clause)).forEach(function (c) {
+      var hit = c && C.degree.find(function (d) { return new RegExp(d[1]).test(c); });
+      if (hit && hit[0] !== null && (max === null || hit[0] > max)) max = hit[0];
+    });
+    return max;
+  }
+  function parseSeverity(text, data) {
+    var n = severityNumber(text);
+    return n === null ? severityWords(text, data) : n;
   }
 
   // ── 檢索（rag.py 的靜態替代）─────────────────────────────────
@@ -320,6 +327,7 @@
     if (flag.severity === 'high' && !counted) {
       s.alerts.push({ ts: now(), level: 'high', trigger: flag.keywords.join('；'), type: 'EMERGENCY_ALERT', message: text });
       log(s, 'redflag_high', { terms: flag.keywords });
+      if (s.assessment) { s.assessment = null; log(s, 'assessment_abort', { by: 'redflag' }); }
       trace.push({ step: '短路', result: '立刻通知研究人員 + 固定安全回覆，不進 RAG／LLM' });
       resp = { reply: highReply(data, flag.category), sources: [], emergency: true, level: 'high', keywords: flag.keywords, quality: 'redflag_shortcut', trace: trace };
       s.messages.push({ role: 'bot', text: resp.reply, ts: now(), resp: resp });
@@ -329,7 +337,10 @@
       if (flag.severity === 'medium') s.alerts.push({ ts: now(), level: 'medium', trigger: flag.keywords.join('；'), type: 'MEDIUM_FLAG', message: text });   // v2：MEDIUM 也推播、進未確認清單
     };
 
-    // ② 症狀評估
+    // ② 症狀評估（流程同 assessment.advance：只說「很痛」先確認一次；聽不懂只重問一次，再聽不懂就照一般提問回答）
+    var skip = null;
+    if (s.assessment && Date.now() - s.assessment.at > 2 * 3600 * 1000) { s.assessment = null; log(s, 'assessment_abort', { by: 'expired' }); }
+    if (s.assessment) s.assessment.at = Date.now();
     if (s.assessment) {
       var st = s.assessment, proto = protocolByKey(data, st.symptom);
       if (has(text, ABORT)) {
@@ -337,12 +348,34 @@
         trace.push({ step: '② 症狀評估', result: '病患中止，清除狀態' });
         return finish(s, '好的，那我們先不談這個。您有其他想了解的嗎？', [], 'assessment', trace, flag, mediumAlert);
       }
-      if (st.step === 'ask_severity') {
-        var sc = parseSeverity(text);
-        if (sc === null) {
-          trace.push({ step: '② 症狀評估', result: '解析不出 0–10 分 → 重問' });
+      var step = st.step, sc = null;
+      if (step !== 'ask_field') {
+        sc = severityNumber(text);
+        var words = sc === null, bareNo = /^\s*(不是|不對|不會|沒有|不|沒)(的|啦|喔|啊|吧)*[，。！!\s]*$/.test(text);
+        if (words) sc = severityWords(text, data);
+        if (step === 'confirm_severe' && words && (bareNo || sc === null || sc >= ESAS_SEVERE)) {
+          if (bareNo || /^\s*(不是|不對)/.test(text)) {
+            st.step = 'ask_severity';
+            trace.push({ step: '② 症狀評估', result: '病患說不是 7 分以上 → 請他直接給分數' });
+            return finish(s, '好的，那您會給幾分呢？（0＝完全不會，10＝最嚴重）', [], 'assessment', trace, flag, mediumAlert);
+          }
+          sc = st.data.said;
+        } else if (words && sc !== null && sc >= ESAS_SEVERE && st.data.said === undefined) {
+          st.data.said = sc; st.step = 'confirm_severe';
+          trace.push({ step: '② 症狀評估', result: '只有「很、受不了」這類說法 → 先確認是不是 7 分以上' });
+          return finish(s, '您的意思是 7 分以上、比較嚴重嗎？', [], 'assessment', trace, flag, mediumAlert);
+        }
+        if (sc === null && st.data.retried) {
+          s.assessment = null; skip = proto.key; log(s, 'assessment_abort', { symptom: proto.key, by: 'unclear' });
+          trace.push({ step: '② 症狀評估', result: '重問後仍沒有分數 → 結束評估，照一般提問回答' });
+          step = '';
+        } else if (sc === null) {
+          st.step = 'ask_severity'; st.data.retried = true; st.data.question = st.data.question + '。' + text;
+          trace.push({ step: '② 症狀評估', result: '解析不出 0–10 分 → 重問一次' });
           return finish(s, '方便用 0 到 10 的數字告訴我嗎？（0＝完全不會，10＝最嚴重）', [], 'assessment', trace, flag, mediumAlert);
         }
+      }
+      if (sc !== null) {
         st.data.score = sc;
         if (proto.field) {
           st.step = 'ask_field';
@@ -351,20 +384,21 @@
         }
         return complete(s, proto, st.data, trace, flag, data, mediumAlert);
       }
-      if (st.step === 'ask_field') {
+      if (step === 'ask_field') {
         var cnt = extractCount(text, proto.field === 'count' ? '次回趟遍' : '天日');
-        if (cnt !== null) st.data[proto.field] = cnt;
+        if (cnt !== null) st.data[proto.field] = cnt; else st.data.question += '。' + text;
         return complete(s, proto, st.data, trace, flag, data, mediumAlert);
       }
-    } else {
+    }
+    if (!s.assessment) {
       var p = detectSymptom(text, data);
-      if (p) {
-        s.assessment = { symptom: p.key, step: 'ask_severity', data: {} };
+      if (p && p.key !== skip) {
+        s.assessment = { symptom: p.key, step: 'ask_severity', data: { question: text }, at: Date.now() };
         log(s, 'assessment_start', { symptom: p.key });
         trace.push({ step: '② 症狀評估', result: '偵測到「' + p.name + '」→ 開始 ESAS-r 0–10 追問（不進 RAG／LLM）' });
         return finish(s, '聽起來您有「' + p.name + '」的不舒服，我先簡單了解一下狀況。如果 0 分是完全不會、10 分是最嚴重，您會給幾分呢？', [], 'assessment', trace, flag, mediumAlert);
       }
-      trace.push({ step: '② 症狀評估', result: '未偵測到症狀關鍵字' });
+      if (!skip) trace.push({ step: '② 症狀評估', result: '未偵測到症狀關鍵字' });
     }
 
     // ③ RAG
@@ -373,7 +407,7 @@
 
   function complete(s, proto, d, trace, flag, data, mediumAlert) {
     var score = d.score, extra = {};
-    for (var k in d) if (k !== 'score') extra[k] = d[k];
+    if (proto.field && d[proto.field] !== undefined) extra[proto.field] = d[proto.field];
     s.scores.push({ ts: now(), symptom: proto.key, name: proto.name, score: score, extra: extra });
     s.assessment = null;
     var overScore = score !== null && score >= ESAS_SEVERE;
@@ -394,7 +428,7 @@
     if (!proto.escalates) trace.push({ step: '② 症狀評估', result: proto.name + ' ' + score + '/10；此症狀永不升級（心理支持）→ 衛教' });
     else trace.push({ step: '② 症狀評估', result: proto.name + ' ' + score + '/10' + fieldTxt + '，未達門檻 → 衛教' });
     var lead = '了解了，您的「' + proto.name + '」嚴重度是 ' + score + '/10。以下提供一些照護建議：\n\n';
-    return ragAnswer(s, proto.name + '的自我照顧與注意事項', proto.onc, lead, trace, flag, data, mediumAlert);
+    return ragAnswer(s, proto.name + '的自我照顧與注意事項。' + d.question, proto.onc, lead, trace, flag, data, mediumAlert);
   }
 
   function ragAnswer(s, query, code, lead, trace, flag, data, mediumAlert) {

@@ -7,6 +7,7 @@
   1. 有未結案的警示（緊急、注意、答不出來、研究人員標記）。
   2. 回覆本身要人核對：沒標依據、依據對不上、AI 自行轉介、系統錯誤、根本沒有回覆。
      這些原本只記在 messages.answer_quality，沒有任何畫面會列出來。
+  3. 回覆沒有送到病人的 LINE（messages.delivery_error）：警示結案了也要有人看過一次。
 
 核對結果存 reply_reviews。判為「有問題」時另建立一筆 level=review 的警示，沿用同一套傳訊息／等待回覆／
 已處理流程（staff_chat.py）；review 不是紅旗，不計入 stats 的 high／medium 統計。
@@ -24,6 +25,7 @@ from config import settings
 VIEWS = ("todo", "urgent", "care", "unanswered", "check", "all")
 # safety_escalation：AI 請病人撥 119／1925，卻沒有標成緊急，所以沒有人收到通知，要有人看一眼
 PROBLEM = ("uncited", "citation_mismatch", "deflected_off_source", "llm_error", "safety_escalation")
+NOT_RECEIVED = "LINE 沒有送到病人，要聯絡病患"   # 研究人員判斷要聯絡時，警示上的原因
 NO_ANSWER_AFTER = timedelta(minutes=2)       # 超過這個時間還沒有回覆，才算「沒有回覆」（AI 可能還在回答）
 AUDIT_EVERY = timedelta(minutes=10)          # 畫面每 20 秒自動更新，同一人看同一範圍不重複記稽核
 _last_audit: dict[tuple, datetime] = {}
@@ -42,15 +44,15 @@ rv AS (
   SELECT * FROM reply_reviews WHERE id IN (SELECT MAX(id) FROM reply_reviews GROUP BY message_id)),
 t AS (
   SELECT p.id, p.patient_code, p.content AS question, p.ts, p.redflag_level, p.channel,
-         b.content AS answer, b.ts AS answer_ts, b.answer_quality AS quality, b.rag_sources, b.rag_doc_versions,
+         b.content AS answer, b.ts AS answer_ts, b.answer_quality AS quality, b.rag_sources, b.rag_doc_versions, b.delivery_error,
          rv.id AS review_id, rv.verdict, rv.note AS review_note, rv.account AS review_by, rv.ts AS review_ts,
          COALESCE(al.high_open, 0) AS urgent, COALESCE(al.medium_open, 0) AS medium, COALESCE(al.info_open, 0) AS info,
          COALESCE(al.open, 0) AS open, COALESCE(al.rank, 9) AS rank,
-         ((COALESCE(b.answer_quality, '') IN {_IN} AND (rv.id IS NULL OR rv.ts < b.ts))
+         (((COALESCE(b.answer_quality, '') IN {_IN} OR b.delivery_error IS NOT NULL) AND (rv.id IS NULL OR rv.ts < b.ts))
           OR (b.id IS NULL AND rv.id IS NULL AND p.channel IS NOT NULL AND p.ts < ?)) AS chk
   FROM messages p
   LEFT JOIN messages b ON b.id = (SELECT id FROM messages WHERE reply_to = p.id
-                                  ORDER BY COALESCE(answer_quality, '') NOT IN {_IN}, id LIMIT 1)
+                                  ORDER BY delivery_error IS NULL, COALESCE(answer_quality, '') NOT IN {_IN}, id LIMIT 1)
   LEFT JOIN al ON al.sid = p.id
   LEFT JOIN rv ON rv.message_id = p.id
   WHERE p.role = 'patient')
@@ -77,11 +79,35 @@ def decorate(alerts: list[dict]) -> list[dict]:
     """加上往返訊息、聯絡狀態與是否逾時（超過時限仍沒有人確認、也沒有人聯絡病患）。"""
     now = datetime.now(timezone.utc)
     staff_chat.annotate(alerts)
+    _not_reached(alerts)
     for a in alerts:
         age = (now - datetime.fromisoformat(a["ts"])).total_seconds() / 60
         a["age_min"], a["sla_min"] = int(age), sla_minutes(a["level"])
         a["overdue"] = a["ack_at"] is None and not a["contacted"] and age > a["sla_min"]
     return alerts
+
+
+def _not_reached(alerts: list[dict]) -> None:
+    """緊急警示裡，病患其實沒收到就醫指引（LINE 沒送到），或只傳來系統讀不到的照片、語音：
+    等不到有用的文字，狀態直接改成「該打電話了」。之後已經打過電話就不再催。讀不到的訊息也放進往返紀錄。"""
+    with db.get_conn() as conn:
+        for a in alerts:
+            unread = [{"who": "patient", "content": "", "ts": r["ts"], "unreadable": json.loads(r["payload"])["type"]}
+                      for r in conn.execute(
+                          "SELECT ts, payload FROM events WHERE event_type='line_unreadable' AND patient_code=? AND ts>=? "
+                          "AND json_extract(payload, '$.alert_id')=? ORDER BY id", (a["patient_code"], a["ts"], a["id"]))]
+            a["thread"] = sorted(a["thread"] + unread, key=lambda m: m["ts"])[-6:]
+            if a["level"] != "high" or a["ack_at"]:
+                continue
+            state, since = a["contact"]["state"], None
+            if state == "none":
+                row = conn.execute("SELECT ts FROM messages WHERE delivery_error IS NOT NULL AND reply_to="
+                                   "(SELECT source_message_id FROM alerts WHERE id=?) ORDER BY id DESC", (a["id"],)).fetchone()
+                since = row and row["ts"]
+            elif state == "waiting" and a["thread"][-1].get("unreadable"):
+                since = a["thread"][-1]["ts"]
+            if since and not conn.execute("SELECT 1 FROM contact_log WHERE alert_id=? AND ts>=?", (a["id"], since)).fetchone():
+                a["contact"] = {"state": "call", "wait_min": 0}
 
 
 def _alerts(conn, where: str, args: list) -> list[dict]:
@@ -98,7 +124,7 @@ def _kind(t: dict, alerts: list[dict]) -> str:
         if level in open_levels:
             return level
     if t["chk"]:
-        return "check" if t["answer"] else "no_answer"
+        return "undelivered" if t["delivery_error"] else "check" if t["answer"] else "no_answer"
     levels = open_levels or {a["level"] for a in alerts}
     for level in ("high", "medium", "review", "info"):
         if level in levels:
@@ -109,13 +135,16 @@ def _kind(t: dict, alerts: list[dict]) -> str:
         return "assessment"
     if t["quality"] == "staff_reply_ack":
         return "to_staff"
+    if t["quality"] == "fixed_reply":
+        return "fixed"
     return "ok" if t["answer"] else "pending"
 
 
 def _item(t: dict, alerts: list[dict]) -> dict:
     review = {"id": t["review_id"], "verdict": t["verdict"], "note": t["review_note"], "account": t["review_by"],
               "ts": t["review_ts"]} if t["verdict"] else None
-    return {**{k: t[k] for k in ("id", "patient_code", "question", "ts", "channel", "answer", "answer_ts", "quality")},
+    return {**{k: t[k] for k in ("id", "patient_code", "question", "ts", "channel", "answer", "answer_ts", "quality",
+                                "delivery_error")},
             "sources": json.loads(t["rag_sources"] or "[]"), "doc_versions": json.loads(t["rag_doc_versions"] or "{}"),
             "needs_check": bool(t["chk"]), "todo": bool(t["open"] or t["chk"]), "review": review,
             "alerts": alerts, "kind": _kind(t, alerts)}
@@ -123,7 +152,7 @@ def _item(t: dict, alerts: list[dict]) -> dict:
 
 def _orphan_item(a: dict) -> dict:
     return {"id": None, "patient_code": a["patient_code"], "question": "", "ts": a["ts"], "channel": None, "answer": None,
-            "answer_ts": None, "quality": None, "sources": [], "doc_versions": {}, "needs_check": False,
+            "answer_ts": None, "quality": None, "delivery_error": None, "sources": [], "doc_versions": {}, "needs_check": False,
             "todo": not a["ack_at"], "review": None, "alerts": [a], "kind": a["level"]}
 
 
@@ -152,6 +181,8 @@ def _waiting(item: dict) -> bool:
             return False
         if a["level"] == "high":
             return a["contact"]["wait_min"] is not None
+        if a["thread"][-1].get("unreadable"):       # 傳了照片、語音：要有人去問，不是還在等
+            return False
         last = [m for m in a["thread"] if m["who"] == "staff"][-1]
         age = datetime.now(timezone.utc) - datetime.fromisoformat(last["ts"])
         return (last["via"] == "line" or bool(last["read_at"])) and age < timedelta(minutes=a["sla_min"])
@@ -207,7 +238,7 @@ def home() -> dict:
     days = [today - timedelta(days=i) for i in range(DAYS - 1, -1, -1)]
     since = datetime(days[0].year, days[0].month, days[0].day, tzinfo=TW).astimezone(timezone.utc).isoformat()
     trend = {d.isoformat(): {"web": 0, "line": 0, "other": 0} for d in days}
-    outcome = dict.fromkeys(("answered", "urgent", "unanswered", "check", "asking"), 0)
+    outcome = dict.fromkeys(("answered", "urgent", "unanswered", "check", "asking", "fixed"), 0)
     with db.get_conn() as conn:
         rows = conn.execute(f"{_TURNS} SELECT ts, channel, answer, quality, redflag_level FROM t WHERE ts >= ?",
                             [*_args(), since]).fetchall()
@@ -234,7 +265,7 @@ def home() -> dict:
 OUTCOME = {"grounded": "answered",
            "redflag_shortcut": "urgent", "llm_emergency": "urgent", "assessment_escalated": "urgent",
            "deflected_no_source": "unanswered", "deflected_unanswerable": "unanswered", "llm_refusal": "unanswered",
-           **dict.fromkeys(PROBLEM, "check"), "assessment": "asking"}
+           **dict.fromkeys(PROBLEM, "check"), "assessment": "asking", "fixed_reply": "fixed"}
 
 
 def get(message_id: int) -> dict | None:
@@ -264,13 +295,15 @@ def review(message_id: int, verdict: str, note: str, account: str, seen: int | N
         last = conn.execute("SELECT MAX(id) AS id FROM reply_reviews WHERE message_id=?", (message_id,)).fetchone()["id"]
         if seen is not None and (last or 0) > seen:
             raise Conflict
-        answered = conn.execute("SELECT 1 FROM messages WHERE reply_to=? LIMIT 1", (message_id,)).fetchone()
+        answered = conn.execute("SELECT delivery_error FROM messages WHERE reply_to=? ORDER BY delivery_error IS NULL LIMIT 1",
+                                (message_id,)).fetchone()
         conn.execute("INSERT INTO reply_reviews(message_id, patient_code, verdict, note, account, ts) VALUES (?,?,?,?,?,?)",
                      (message_id, m["patient_code"], verdict, note or None, account, db._now()))
         opened = conn.execute("SELECT id FROM alerts WHERE source_message_id=? AND ack_at IS NULL LIMIT 1",
                               (message_id,)).fetchone()
     if verdict == "issue" and opened is None:
-        db.add_alert(m["patient_code"], ("研究人員標記回答有問題" if answered else "系統沒有回覆，要聯絡病患")
+        db.add_alert(m["patient_code"], ("系統沒有回覆，要聯絡病患" if not answered else
+                                         NOT_RECEIVED if answered["delivery_error"] else "研究人員標記回答有問題")
                      + (f"：{note}" if note else ""), "review", message_id)
     db.log_event("reply_reviewed", m["patient_code"], {"message_id": message_id, "verdict": verdict}, actor=account)
     return get(message_id)

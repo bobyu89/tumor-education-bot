@@ -551,6 +551,8 @@
   .wb-live { display: flex; align-items: center; gap: 12px; padding: 12px 24px; background: var(--c-urgent); color: #fff; font-size: 18px; }
   .wb-live span { flex: 1; min-width: 0; }
   .wb-live button { min-height: 44px; border: 0; border-radius: 10px; padding: 0 18px; background: #fff; color: #8f0e13; font-size: 16px; font-weight: 600; cursor: pointer; }
+  .wb-ai { display: flex; align-items: center; gap: 12px; padding: 10px 24px; background: #fdf0c8; color: #4a3200; border-bottom: 2px solid #8a6500; font-size: 16px; }
+  .wb-ai:empty { display: none; }
   .wb-live button.plain { background: none; color: #fff; padding: 0 12px; text-decoration: underline; text-underline-offset: 3px; }
   .wb-view { flex: 1; min-height: 0; display: flex; }
   .wb-page { display: block; overflow-y: auto; padding: 24px 28px 40px; }
@@ -590,7 +592,7 @@
   #researcher-screen .s-high, #researcher-screen .s-urgent { background: var(--c-urgent); color: #fff; }
   #researcher-screen .s-medium, #researcher-screen .s-care { background: var(--c-care); color: var(--ink); }
   #researcher-screen .s-info, #researcher-screen .s-unanswered { background: var(--c-unanswered); color: #fff; }
-  #researcher-screen .s-check, #researcher-screen .s-no_answer, #researcher-screen .s-review { background: var(--c-check); color: #fff; }
+  #researcher-screen .s-check, #researcher-screen .s-no_answer, #researcher-screen .s-undelivered, #researcher-screen .s-review { background: var(--c-check); color: #fff; }
   .hm-next .s-done { background: var(--c-done); color: #fff; }
   .hm-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
   .hm-tile { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: start; border: 0; border-radius: 18px; padding: 18px 20px; text-align: left; cursor: pointer; min-height: 148px; }
@@ -862,7 +864,7 @@
     <div class="msg-row ai">
       <div class="msg-avatar">🤖</div>
       <div class="msg-meta">
-        <div class="msg-bubble ai">您好！我是您的衛教助理。請問今天有什麼需要了解的嗎？</div>
+        <div class="msg-bubble ai">您好，我是 AI 衛教小幫手，不是真人。想問化療的照護問題，直接打字就可以。想找真人，請輸入「找研究人員」。</div>
         <div class="msg-time" id="init-time"></div>
       </div>
     </div>
@@ -940,6 +942,7 @@
       <svg class="wb-i" aria-hidden="true"><use href="#i-urgent"/></svg><b>緊急</b><span id="live-text"></span>
       <button onclick="openLive()">現在處理</button><button class="plain" onclick="hideLive()">稍後</button>
     </div>
+    <div class="wb-ai" id="ai-state" role="status"></div>
 
     <!-- 首頁：現在要做什麼 -->
     <section class="wb-view wb-page" id="view-home">
@@ -1102,15 +1105,15 @@
             <table class="wb-table"><tr><th>標示</th><th>意思</th><th>您要做什麼</th><th>多久內</th></tr>
               <tr><td><span class="wb-tag s-urgent"><svg class="wb-i" aria-hidden="true"><use href="#i-urgent"/></svg>緊急</span></td><td>病人說的話符合急症，例如發燒、喘不過氣</td><td>確認病人是否已就醫</td><td>1 小時</td></tr>
               <tr><td><span class="wb-tag s-care"><svg class="wb-i" aria-hidden="true"><use href="#i-care"/></svg>不舒服</span></td><td>有症狀，但還不到急症</td><td>傳訊息關心</td><td>4 小時</td></tr>
-              <tr><td><span class="wb-tag s-unanswered"><svg class="wb-i" aria-hidden="true"><use href="#i-help"/></svg>沒答到</span></td><td>衛教資料裡沒有答案，AI 沒有回答</td><td>由您回答，或告訴病人該問誰</td><td>1 個工作日</td></tr>
-              <tr><td><span class="wb-tag s-check"><svg class="wb-i" aria-hidden="true"><use href="#i-check"/></svg>要檢查</span></td><td>AI 回答了，但沒有寫依據或對不上；或病人沒收到回覆</td><td>看一下對不對，或決定要不要聯絡病人</td><td>1 個工作日</td></tr></table>
+              <tr><td><span class="wb-tag s-unanswered"><svg class="wb-i" aria-hidden="true"><use href="#i-help"/></svg>沒答到</span></td><td>衛教資料裡沒有答案，AI 沒有回答；或病人想找您、想退出研究</td><td>由您回答或聯絡病人</td><td>1 個工作日</td></tr>
+              <tr><td><span class="wb-tag s-check"><svg class="wb-i" aria-hidden="true"><use href="#i-check"/></svg>要檢查</span></td><td>AI 回答了，但沒有寫依據或對不上；或病人沒收到回覆、LINE 沒送到</td><td>看一下對不對，或決定要不要聯絡病人</td><td>1 個工作日</td></tr></table>
             <p>每種都有自己的顏色、圖示和文字，看不清楚顏色也能分辨。</p></article>
 
           <article id="hp-urgent"><h3>收到緊急警示</h3>
             <p>病人已經先收到固定的就醫文字：請他撥打 119 或聯絡科室（住院中按呼叫鈴）。您要確認病人真的有得到幫忙。</p>
             <ol class="steps"><li><span>畫面上方出現紅色橫條，按 <kbd>現在處理</kbd>。</span></li>
               <li><span>按 <kbd>傳訊息給病人</kbd>，內容已經幫您打好，可以直接送出。</span></li>
-              <li><span>病人 60 分鐘沒回覆，或訊息沒送到，畫面會寫「請改打電話」。電話在您保管的病人代號對照表。</span></li>
+              <li><span>病人 60 分鐘沒回覆、訊息沒送到，或只傳來照片、語音，畫面會寫「請改打電話」。電話在您保管的病人代號對照表。</span></li>
               <li><span>確定病人已就醫或安全後，按 <kbd>已處理好了</kbd>。</span></li></ol>
             <p>沒有人開著這個網頁時，系統會用 LINE 或 email 通知設定好的研究人員。</p></article>
 
@@ -1119,6 +1122,8 @@
               <li><span>按 <kbd>傳訊息給病人</kbd>，寫下回答，或告訴病人可以問誰。</span></li>
               <li><span>按 <kbd>傳送</kbd>。有綁定 LINE 的病人，這件事就完成了。</span></li>
               <li><span>沒有綁定 LINE 的病人可能看不到，所以這件事會留著。請打電話告訴病人，再按 <kbd>已處理好了</kbd>。</span></li></ol>
+            <p>標示「要聯絡」的，是病人輸入了「找研究人員」或「退出研究」。請傳訊息或打電話。之後病人再傳來的訊息仍由 AI 回答，要談細節請打電話。</p>
+            <p>問候、道謝和「使用說明」由系統回固定文字，不經過 AI，也不需要您處理。</p>
             <p>訊息只用來關心、協助就醫和說明衛教內容。不要下診斷、不要請病人調整用藥，也不要寫病人姓名。</p></article>
 
           <article id="hp-check"><h3>檢查 AI 的回答</h3>
@@ -1126,14 +1131,16 @@
               <li><span>正確：按 <kbd>沒有問題</kbd>。</span></li>
               <li><span>有錯：按 <kbd>有錯，要更正</kbd>，寫下哪裡錯，再傳一則正確的說明給病人。病人已經收到的回答收不回來。</span></li></ol>
             <p>其他看起來正常的回答，如果發現有錯，也可以在該則下面按「這則回答有問題」。</p>
-            <p>標示「沒回覆」的，是病人傳了訊息卻沒收到任何回覆，通常是當時系統出錯。要聯絡就按 <kbd>要聯絡病人</kbd>，不用就按 <kbd>不用處理</kbd>。</p></article>
+            <p>標示「沒回覆」的，是病人傳了訊息卻沒收到任何回覆，通常是當時系統出錯。要聯絡就按 <kbd>要聯絡病人</kbd>，不用就按 <kbd>不用處理</kbd>。</p>
+            <p>標示「沒送到」的，是系統回覆了，但 LINE 試了幾次都沒有送出去，或病人封鎖了官方帳號，所以病人看不到。重要的內容請打電話。</p></article>
 
           <article id="hp-line"><h3>LINE 訊息</h3>
             <p>LINE 接好後，病人在 LINE 說的話和 AI 的回覆會立刻出現在這裡，標示 <span class="wb-ch line">LINE</span>。不用另外打開 LINE 官方帳號。</p>
             <ul><li><b>請都在這裡回覆病人。</b>在 LINE 官方帳號後台打的字，這裡看不到，也不會留下研究紀錄。</li>
               <li>病人要先輸入通行碼完成綁定，系統才知道是哪一位。還沒綁定的人說的話不會出現在這裡。</li>
-              <li>貼圖、照片、語音不會出現在這裡，系統會請病人改用文字。</li>
-              <li>LINE 不提供「已讀」，系統只知道 LINE 收下了訊息。病人封鎖官方帳號時也看不出來，所以緊急時沒回覆就要打電話。</li></ul></article>
+              <li>系統看不到照片、聽不到語音，會請病人改用文字。如果您正在等病人回覆，這裡會寫「傳了照片」，請打電話問清楚。</li>
+              <li>LINE 不提供「已讀」，系統只知道 LINE 收下了訊息。緊急時沒回覆就要打電話。</li>
+              <li>病人封鎖官方帳號後，LINE 訊息送不到。傳訊息時畫面會提醒您，請改打電話。</li></ul></article>
 
           <article id="hp-data"><h3>查紀錄與下載</h3>
             <ul><li><b>找一句話：</b>「病人訊息」上方可以搜尋內容或病人代號。</li>
@@ -1156,10 +1163,12 @@
             <ol class="steps"><li><span>到「帳號與通知」，按「新增病人」，填代號（例如 P012），不要填姓名。</span></li>
               <li><span>按 <kbd>發通行碼</kbd>，把畫面上的代碼交給病人。代碼只顯示一次。</span></li>
               <li><span>病人加入 LINE 官方帳號，把代碼傳過去，就完成綁定。</span></li></ol>
+            <p>狀態寫「已封鎖 LINE」的病人收不到任何 LINE 訊息。請他在 LINE 解除封鎖，不用重新發碼。</p>
             <p>緊急通知：在同一頁「新增通知對象」，再按「傳送測試訊息」，確認真的收得到。建議至少設定兩個人。</p></article>
 
           <article id="hp-faq"><h3>常見問題</h3>
             <p><b>左下角寫「即時連線中斷」怎麼辦？</b><br>等幾秒，系統會自己重新連線。一直沒恢復，先檢查網路，再重新整理。</p>
+            <p><b>上方寫「AI 暫時無法回答」怎麼辦？</b><br>危險症狀的篩檢和緊急通知仍然正常。病人會收到「目前無法回答」，問題會列在「要檢查」。畫面寫要檢查金鑰與額度時，請聯絡系統管理者；恢復後這一行會自己消失。</p>
             <p><b>兩個人同時在處理會怎樣？</b><br>先完成的人會留下紀錄，另一人的畫面會顯示「已由其他人處理」。</p>
             <p><b>打到一半離開會不見嗎？</b><br>畫面更新不會吃掉打到一半的字。換到別則或登出前，系統會先問您。</p>
             <p><b>按錯「已處理好了」怎麼辦？</b><br>到「病人訊息」的「所有訊息」找到那一則，按「按錯了，重新列入要處理」，會恢復成原來的狀態。</p></article>
@@ -1542,17 +1551,27 @@ function toast(text) {
 const STATE = {
   urgent: { name: '緊急', icon: 'urgent', desc: '病人可能是急症' },
   care: { name: '不舒服', icon: 'care', desc: '有症狀，需要關心' },
-  unanswered: { name: '沒答到', icon: 'help', desc: '衛教資料裡沒有答案' },
+  unanswered: { name: '沒答到', icon: 'help', desc: '衛教資料裡沒有答案，或病人想找您' },
   check: { name: '要檢查', icon: 'check', desc: 'AI 的回答沒有寫清楚依據，或病人沒收到回覆' },
 };
-const KIND = { high: '緊急', medium: '不舒服', info: '沒答到', check: '要檢查', no_answer: '沒回覆', review: '要更正',
-               assessment: '症狀詢問', to_staff: '回覆您', ok: '正常', pending: '回答中' };
-const KIND_ICON = { high: 'urgent', medium: 'care', info: 'help', check: 'check', no_answer: 'check', review: 'check', done: 'done', ok: 'done' };
+const KIND = { high: '緊急', medium: '不舒服', info: '沒答到', check: '要檢查', no_answer: '沒回覆', undelivered: '沒送到', review: '要更正',
+               assessment: '症狀詢問', to_staff: '回覆您', fixed: '固定回覆', ok: '正常', pending: '回答中' };
+const KIND_ICON = { high: 'urgent', medium: 'care', info: 'help', check: 'check', no_answer: 'check', undelivered: 'check', review: 'check', done: 'done', ok: 'done' };
 const TODO_TEXT = { high: '確認病人是否已經就醫', medium: '傳訊息關心病人的狀況', info: '回答病人，或告訴病人該問誰',
-                    check: '看一下 AI 的回答對不對', no_answer: '病人沒有收到回覆，確認要不要聯絡', review: '傳訊息向病人更正' };
+                    check: '看一下 AI 的回答對不對', no_answer: '病人沒有收到回覆，確認要不要聯絡',
+                    undelivered: 'LINE 沒有送到病人，確認要不要聯絡', review: '傳訊息向病人更正' };
 const icon = (n) => `<svg class="wb-i" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const kindTag = (k, text) => `<span class="wb-tag s-${escHtml(k)} ${escHtml(k)}">${KIND_ICON[k] ? icon(KIND_ICON[k]) : ''}${escHtml(text || KIND[k] || '')}</span>`;
-const kindName = (i) => i.kind === 'review' && !i.answer ? '要聯絡' : KIND[i.kind];
+// 病人自己要求的事（backend/safety_text.py 的 CONTACT_TRIGGER、WITHDRAW_TRIGGER）：不是沒答到，處理方式也不同
+const ASK = {
+  '想聯絡研究人員': { title: '聯絡這位病人', todo: '病人想找您，傳訊息或打電話聯絡',
+    how: '傳訊息或打電話問病人有什麼事。病人之後傳來的訊息仍由 AI 回答，要談細節請打電話。聯絡後按「已處理好了」。' },
+  '想退出研究': { title: '確認病人是否要退出研究', todo: '病人想退出研究，聯絡病人確認',
+    how: '聯絡病人確認，再依研究計畫的退出程序處理。退出不影響原本的醫療照護。完成後按「已處理好了」。' },
+};
+const askOf = (i) => i.alerts.filter(a => !a.ack_at || !i.todo).map(a => ASK[a.trigger]).find(Boolean);
+const notReceived = (i) => !i.answer || !!i.delivery_error;          // 病人沒有看到系統的回覆
+const kindName = (i) => i.kind === 'review' && notReceived(i) || i.kind === 'info' && askOf(i) ? '要聯絡' : KIND[i.kind];
 const channelTag = (c) => c === 'line' ? '<span class="wb-ch line">LINE</span>' : c === 'web' ? '<span class="wb-ch">網頁</span>' : '';
 
 async function loadHome() {
@@ -1562,7 +1581,7 @@ async function loadHome() {
     if (!res.ok) throw new Error();
     const d = await res.json();
     WB.counts = d.counts;
-    renderNotifyState(d.notify); renderNavCount(); renderHome(d);
+    renderNotifyState(d.notify); renderAiState(d.ai); renderNavCount(); renderHome(d);
   } catch {
     const box = document.getElementById('home-next');
     if (box.querySelector('.wb-empty')) box.innerHTML = '<div class="wb-empty">無法載入，請檢查網路後重新整理</div>';
@@ -1571,11 +1590,11 @@ async function loadHome() {
 
 function nextAction(i) {
   const open = i.alerts.filter(a => !a.ack_at);
-  if (open.some(a => a.contact.state === 'call')) return '病人沒有回覆，請改打電話';
+  if (open.some(a => a.contact.state === 'call')) return '病人沒有回覆或沒收到訊息，請改打電話';
   if (open.some(a => a.contact.state === 'replied')) return '病人回覆了，看一下內容';
   if (open.some(a => a.contact.state === 'waiting' && ONE_WAY.includes(a.level))) return '已經傳訊息，確認病人看到後就可以結案';
   if (open.some(a => a.contact.state === 'waiting')) return '已經傳訊息，等病人回覆';
-  return TODO_TEXT[i.kind] || '看一下這則訊息';
+  return i.kind === 'info' && askOf(i)?.todo || TODO_TEXT[i.kind] || '看一下這則訊息';
 }
 
 function renderHome(d) {
@@ -1583,7 +1602,7 @@ function renderHome(d) {
   document.getElementById('home-guide').hidden = guideDone();
   const n = d.next, c = d.counts;
   setHtml('home-next', n ? `<div class="hm-next">
-      <div class="st s-${escHtml(n.kind)}">${icon(KIND_ICON[n.kind] || 'check')}${KIND[n.kind]}<small>${ago(minutesSince(n.ts))}</small></div>
+      <div class="st s-${escHtml(n.kind)}">${icon(KIND_ICON[n.kind] || 'check')}${kindName(n)}<small>${ago(minutesSince(n.ts))}</small></div>
       <div class="bd"><p>${alertNo(n)}${escHtml(n.patient_code)} ${channelTag(n.channel)}</p>
         <strong>${escHtml(oneLine(n.question || n.alerts[0].trigger).slice(0, 90))}</strong><p>要做的事：${nextAction(n)}</p></div>
       <div class="go"><button class="wb-btn big" onclick="startTodo('todo')">開始處理</button></div></div>`
@@ -1594,7 +1613,7 @@ function renderHome(d) {
     ? `<button class="hm-tile s-${k}" data-k="${k}" onclick="startTodo(this.dataset.k)"><span class="n">${Number(c[k])}</span>${icon(s.icon)}<span class="l">${s.name}</span><span class="d">${s.desc}</span></button>`
     : `<div class="hm-tile zero"><span class="n">0</span>${icon('done')}<span class="l">${s.name}</span><span class="d">目前沒有</span></div>`).join(''));
   setHtml('home-feed', d.latest.map(i => `<li><button data-id="${Number(i.id)}" onclick="openMessage(+this.dataset.id)">
-      ${i.todo ? kindTag(i.kind) : kindTag('done', i.review || i.alerts.length ? '已處理' : i.answer ? '已回答' : '回答中')}
+      ${i.todo ? kindTag(i.kind, kindName(i)) : kindTag('done', i.review || i.alerts.length ? '已處理' : i.answer ? '已回答' : '回答中')}
       <span class="q">${escHtml(oneLine(i.question))}</span>
       <span class="m">${channelTag(i.channel)} ${escHtml(i.patient_code)}・${escHtml(shortTime(i.ts))}</span></button></li>`).join('')
     || '<li class="wb-empty">還沒有病人傳訊息</li>');
@@ -1639,7 +1658,8 @@ function outcomeChart(d) {
   const all = Object.values(d.outcome).reduce((a, b) => a + b, 0);
   if (!all) return '';
   const rows = [['answered', '依單張回答', 'done', 'var(--c-done)'], ['urgent', '請病人就醫或聯絡團隊', 'urgent', 'var(--c-urgent)'],
-                ['unanswered', '沒答到', 'help', 'var(--c-unanswered)'], ['check', '要檢查', 'check', 'var(--c-check)'], ['asking', '詢問症狀', 'care', 'var(--c-care)']]
+                ['unanswered', '沒答到', 'help', 'var(--c-unanswered)'], ['check', '要檢查', 'check', 'var(--c-check)'], ['asking', '詢問症狀', 'care', 'var(--c-care)'],
+                ...(d.outcome.fixed ? [['fixed', '問候、使用說明等固定回覆', 'done', '#6f86b5']] : [])]
     .map(([k, name, ic, color]) => { const n = d.outcome[k], pct = Math.round(n / all * 100); return { name, icon: ic, color, n, tip: `${n} 則，占 ${pct}%`, cells: [name, n, pct + '%'] }; });
   return barChart('系統怎麼回應', '近 7 天，每則訊息算一次', rows, ['回應', '則數', '占比']);
 }
@@ -1718,13 +1738,14 @@ const QUALITY_WHY = {
   uncited: '回答沒有標出依據哪一份單張，請核對內容是否正確。',
   citation_mismatch: '回答標註的單張不在這次提供給 AI 的資料裡，請核對內容是否正確。',
   deflected_off_source: 'AI 請病人改問醫護人員，沒有依單張回答。請確認是否需要補充說明。',
-  llm_error: '當時無法取得 AI 回答，病人收到的是「請稍後再試」。',
+  llm_error: '當時 AI 無法回答。病人收到「目前無法回答，研究人員會在服務時段查看」，請看是否需要聯絡病人。',
   llm_emergency: '固定規則沒有抓到，由 AI 判斷可能是急症，病人已收到就醫指引。',
   redflag_shortcut: '符合緊急症狀，病人已收到固定的就醫指引，沒有使用 AI 回答。',
   safety_escalation: 'AI 請病人撥打 119 或 1925，但系統沒有判為緊急，也沒有通知研究人員。請看病人說了什麼，需要時聯絡病人。',
   assessment: '系統正在詢問症狀嚴重度。',
   assessment_escalated: '症狀評估達到門檻，病人已收到就醫或聯絡醫療團隊的建議。',
   staff_reply_ack: '病人在回覆研究人員，AI 沒有回答。',
+  fixed_reply: '系統回的是固定文字，沒有使用 AI。',
 };
 const UNANSWERED_WHY = '單張沒有涵蓋這個問題，病人收到的是固定轉介文字。';
 const ONE_WAY = ['info', 'review'];        // 回答或更正：送到就結束，不用等病人回覆（staff_chat.ONE_WAY）
@@ -1735,7 +1756,7 @@ const STAFF_TEMPLATE = {
   info: '',
 };
 // 沒收到回覆的病人：不是更正，訊息由研究人員自己寫
-const templateFor = (level) => level === 'review' && !WB.cur?.answer ? '您好，我是研究人員。您剛才的訊息系統沒有回覆到，' : STAFF_TEMPLATE[level] || '';
+const templateFor = (level) => level === 'review' && WB.cur && notReceived(WB.cur) ? '您好，我是研究人員。您剛才的訊息系統沒有回覆到，' : STAFF_TEMPLATE[level] || '';
 const itemKey = (i) => i.id ? `m${i.id}` : `a${i.alerts[0].id}`;
 
 async function loadReplies({ more = false } = {}) {
@@ -1758,7 +1779,7 @@ async function loadReplies({ more = false } = {}) {
     WB.items = more ? WB.items.concat(d.items) : d.items.concat(older);
     WB.counts = d.counts;
     if (more || !older.length) WB.more = d.more;
-    renderNotifyState(d.notify);
+    renderNotifyState(d.notify); renderAiState(d.ai);
     if (WB.cur) {
       const fresh = d.items.find(i => itemKey(i) === itemKey(WB.cur));
       if (fresh) WB.cur = fresh;
@@ -1867,7 +1888,8 @@ function renderDetail() {
   const old = document.getElementById('staff-text');
   const caret = old && document.activeElement === old ? [old.selectionStart, old.selectionEnd] : null;
   const open = i.alerts.filter(a => !a.ack_at), closed = i.alerts.filter(a => a.ack_at);
-  const why = i.id && (i.alerts.some(a => a.level === 'info') ? UNANSWERED_WHY
+  const why = i.id && (i.delivery_error ? `<span class="overdue-tag">LINE 沒有送到病人（${escHtml(i.delivery_error)}），病人看不到這則回覆。</span>`
+    : askOf(i) ? QUALITY_WHY.fixed_reply : i.alerts.some(a => a.level === 'info') ? UNANSWERED_WHY
     : i.answer ? QUALITY_WHY[i.quality] || '' : i.needs_check ? '病人送出這則訊息後沒有收到任何回覆。' : '');
   const src = [...new Set(i.sources)].map(s => {
     const code = s.split(' ')[0], label = escHtml(s) + (i.doc_versions[code] ? `・${escHtml(i.doc_versions[code])}` : '');
@@ -1898,7 +1920,7 @@ function renderDetail() {
   }
 }
 
-const HELP_FOR = { high: 'hp-urgent', medium: 'hp-color', info: 'hp-answer', check: 'hp-check', no_answer: 'hp-check', review: 'hp-check' };
+const HELP_FOR = { high: 'hp-urgent', medium: 'hp-color', info: 'hp-answer', check: 'hp-check', no_answer: 'hp-check', undelivered: 'hp-check', review: 'hp-check' };
 const HOW = {
   high: '先傳訊息問病人是否已就醫。一直沒回覆時，系統會提醒您改打電話。',
   medium: '傳訊息問病人現在好一點了嗎。需要時請病人聯絡醫療團隊。',
@@ -1909,11 +1931,11 @@ const HOW = {
 // 一筆未結案的警示：聯絡狀態、傳訊息、已處理
 function alertHtml(a, key) {
   const composing = staffDraft && staffDraft.type === 'message' && staffDraft.id === a.id;
-  const noReply = a.level === 'review' && !WB.cur.answer;
-  const title = { high: '確認病人是否已經就醫', medium: '關心病人的狀況', info: '回答病人的問題', review: noReply ? '聯絡病人' : '向病人更正' }[a.level] || '處理';
+  const noReply = a.level === 'review' && notReceived(WB.cur), ask = ASK[a.trigger];
+  const title = ask?.title || { high: '確認病人是否已經就醫', medium: '關心病人的狀況', info: '回答病人的問題', review: noReply ? '聯絡病人' : '向病人更正' }[a.level] || '處理';
   return `<div class="wb-act ${escHtml(a.level)}">
       <h4>${title}</h4>
-      ${(a.contact && a.contact.state !== 'none') ? '' : `<div class="how">${noReply ? '病人沒有收到任何回覆。寫訊息回答或說明。用 LINE 送出後，這件事就完成了。' : HOW[a.level] || ''}</div>`}
+      ${(a.contact && a.contact.state !== 'none') ? '' : `<div class="how">${noReply ? '病人沒有收到任何回覆。寫訊息回答或說明。用 LINE 送出後，這件事就完成了。' : ask?.how || HOW[a.level] || ''}</div>`}
       <div class="meta">${escHtml(a.trigger || '')}<br>警示編號 ${Number(a.id)}・${ago(a.age_min)}${a.overdue ? `・<span class="overdue-tag">超過 ${ago(a.sla_min, true)}時限</span>` : ''}${deliveryTag(a)}</div>
       ${contactHtml(a)}
       ${composing ? composeHtml(a) : `<div class="wb-btns">
@@ -1934,10 +1956,12 @@ function checkHtml(i, key) {
         <div class="wb-btns"><button class="wb-btn" onclick="sendReview('issue')" ${d.sending ? 'disabled' : ''}>下一步</button>
           <button class="wb-btn line" onclick="closeCompose()" ${d.sending ? 'disabled' : ''}>取消</button></div></div>`;
   }
-  const rv = i.review && `${escHtml(i.review.account)} 已於 ${escHtml(fmtTime(i.review.ts))} ${i.review.verdict === 'ok' ? (i.answer ? '核對，沒有問題' : '標記不用處理') : `${i.answer ? '標記有問題' : '標記要聯絡病人'}${i.review.note ? '：' + escHtml(i.review.note) : ''}`}`;
-  if (i.needs_check) return `<div class="wb-act"><h4>${i.answer ? 'AI 這樣回答，對嗎？' : '要聯絡這位病人嗎？'}</h4>
-      <div class="wb-btns"><button class="wb-btn" onclick="sendReview('ok')">${i.answer ? '沒有問題' : '不用處理'}</button>
-        <button class="wb-btn line" data-key="${key}" onclick="${i.answer ? 'openIssue(this.dataset.key)' : "sendReview('issue')"}">${i.answer ? '有錯，要更正' : '要聯絡病人'}</button></div></div>`;
+  const rv = i.review && `${escHtml(i.review.account)} 已於 ${escHtml(fmtTime(i.review.ts))} ${i.review.verdict === 'ok' ? (notReceived(i) ? '標記不用處理' : '核對，沒有問題') : `${notReceived(i) ? '標記要聯絡病人' : '標記有問題'}${i.review.note ? '：' + escHtml(i.review.note) : ''}`}`;
+  const nr = notReceived(i), opened = i.alerts.some(a => !a.ack_at);
+  if (i.needs_check && nr && opened) return '';          // 上面已經有「聯絡病人」要做，做完再確認這一項
+  if (i.needs_check) return `<div class="wb-act"><h4>${nr ? '要聯絡這位病人嗎？' : 'AI 這樣回答，對嗎？'}</h4>
+      <div class="wb-btns"><button class="wb-btn" onclick="sendReview('ok')">${nr ? '不用處理' : '沒有問題'}</button>
+        <button class="wb-btn line" data-key="${key}" onclick="${nr ? "sendReview('issue')" : 'openIssue(this.dataset.key)'}">${nr ? '要聯絡病人' : '有錯，要更正'}</button></div></div>`;
   return (rv ? `<div class="wb-done">${rv}</div>` : '') + (i.answer && !i.alerts.some(a => !a.ack_at)
     ? `<button class="wb-link wb-issue" style="align-self:flex-start" data-key="${key}" onclick="openIssue(this.dataset.key)">這則回答有問題</button>` : '');
 }
@@ -2038,7 +2062,7 @@ async function sendStaffMessage() {
       if (staffDraft === d) staffDraft = null;
       if (out.error) alert(`LINE 沒有傳成功：${out.error}。\n病人可能看不到這則訊息，請直接打電話。`);
       else if (out.via !== 'line') toast('病人沒有綁定 LINE，可能看不到，請打電話告訴病人');       // 病人可能看不到，不自動結案
-      else if (ONE_WAY.includes(d.level)) {
+      else if (ONE_WAY.includes(d.level) && !WB.cur?.alerts.some(a => a.id === d.id && ASK[a.trigger])) {
         const ack = await apiFetch(`/alerts/${d.id}/ack`, { method: 'POST' });
         toast(ack.ok || ack.status === 409 ? '已交給 LINE 傳送，這件事完成了' : '訊息已交給 LINE 傳送，請再按「已處理好了」');
         await nextTodo(d.key); return;
@@ -2056,16 +2080,19 @@ function sentLabel(m) {
   return m.error ? `LINE 傳送失敗：${m.error}` : '未綁定 LINE，病人可能看不到';
 }
 
+const UNREADABLE = { image: '照片', video: '影片', audio: '語音', sticker: '貼圖', file: '檔案', location: '位置' };
 function contactHtml(a, closed = false) {
   const thread = (a.thread || []).map((m) => `<div class="ack-line ${m.who}"><b>${m.who === 'staff'
       ? `研究人員 ${escHtml(m.account)}・${escHtml(fmtTime(m.ts))}・${escHtml(sentLabel(m))}`
-      : `病人・${escHtml(fmtTime(m.ts))}`}</b>${escHtml(m.content.slice(0, 300))}</div>`).join('');
+      : `病人・${escHtml(fmtTime(m.ts))}`}</b>${m.unreadable ? `（傳了${UNREADABLE[m.unreadable] || '系統讀不到的訊息'}，系統無法顯示）` : escHtml(m.content.slice(0, 300))}</div>`).join('');
   const c = a.contact || {}, last = (a.thread || []).filter(m => m.who === 'staff').pop();
-  const text = closed ? '' : { call: '病人沒有回覆或沒收到訊息，請改打電話',
+  const unread = (a.thread || []).at(-1)?.unreadable;
+  const text = closed ? '' : { call: unread ? '病人傳來的內容系統讀不到，請打電話問清楚' : '病人沒有回覆或沒收到訊息，請改打電話',
                  replied: '病人已回覆，請查看內容。還需要協助就再傳訊息或打電話，完成後按「已處理好了」',
                  waiting: ONE_WAY.includes(a.level) ? (last && (last.read_at || last.via === 'line') ? '訊息已送出，請按「已處理好了」'
                      : last && last.error ? 'LINE 沒有傳成功。請打電話告訴病人，或稍後再傳一次，完成後按「已處理好了」'
                      : '病人還沒看到這則訊息。請打電話告訴病人；或請管理者發通行碼，病人綁定 LINE 後再傳一次')
+                   : unread ? '病人傳來的內容系統讀不到，已請他改用文字。也可以打電話問清楚'
                    : c.wait_min ? `等待病人回覆，${c.wait_min} 分鐘後沒回覆請打電話` : '等待病人回覆' }[c.state];
   return (thread ? `<div class="ack-thread">${thread}</div>` : '')
     + (text ? `<div class="ack-contact ${escHtml(c.state)}">${text}</div>` : '');
@@ -2188,6 +2215,7 @@ function renderTimeline(msgs) {
         <div class="t-role">
           <span class="role-tag ${tagCls}">${roleLabel}</span>
           ${isPatient ? channelTag(msg.channel) : ''}${isFlag ? `<span style="color:#8f0e13">${msg.redflag_level === 'high' ? '緊急症狀' : '不舒服'}</span>` : ''}<span style="font-weight:400">${escHtml(fmtTime(msg.ts))}</span>
+          ${msg.delivery_error ? '<span class="overdue-tag">沒有送到 LINE</span>' : ''}
         </div>
         <div class="t-content">${escHtml(msg.content)}</div>
       </div>
@@ -2260,7 +2288,8 @@ async function loadAdminPatients() {
     const list = await (await apiFetch('/admin/patients')).json();
     if (!list.length) { box.textContent = '尚無病患，請先新增'; return; }
     box.innerHTML = list.map(p => {
-      const status = p.bound_at ? '已綁定 LINE'
+      const status = p.blocked_at ? `<span class="overdue-tag">已封鎖 LINE</span>，訊息送不到（${escHtml(fmtTime(p.blocked_at))}）`
+                   : p.bound_at ? '已綁定 LINE'
                    : p.pending_code_expires_at ? '已發碼，等病人輸入' : '未綁定 LINE';
       const meta = [DEPT_NAMES[p.department] || p.department, p.cancer_type, p.age && `${p.age} 歲`, p.gender]
                    .filter(Boolean).join('・');
@@ -2723,6 +2752,8 @@ async function connectNurseWS() {
         showLive({ patient: data.patient_id, alertId: data.alert_id, text: `${data.patient_id} 沒有回覆訊息，請改打電話` });
       } else if (data.type === 'PATIENT_REPLY') {
         toast(`${data.patient_id} 回覆您的訊息了`); beep();
+      } else if (data.type === 'UNREADABLE') {
+        toast(`${data.patient_id} 傳了系統讀不到的訊息，請打電話`); beep();
       } else if (data.severity === 'high') {
         showLive({ patient: data.patient_id, text: `${data.patient_id}${data.channel === 'line' ? '（LINE）' : ''}：${(data.keywords || []).join('、') || 'AI 判斷可能是急症'}` });
       }
@@ -2740,6 +2771,12 @@ function renderNotifyState(n) {
   el.textContent = !n.recipients ? '尚未設定自動通知：沒開這個網頁時，不會有人收到緊急警示'
     : n.last_failed_at ? `最近一次自動通知有人沒收到（${fmtTime(n.last_failed_at)}）：${n.last_errors.join('；')}`
     : `緊急警示會自動傳到 ${n.recipients} 個通知帳號`;
+}
+
+// AI 連續失敗時的橫條（backend/ai_status.py）；正常時是空的，不佔位置
+function renderAiState(s) {
+  setHtml('ai-state', s ? `${icon('check')}<span><b>AI 暫時無法回答</b>（${escHtml(shortTime(s.since))} 起）。危險症狀篩檢和緊急通知仍正常。${
+    s.account ? '請聯絡系統管理者，檢查 AI 服務的金鑰與額度。' : '系統恢復後這一行會自己消失。'}</span>` : '');
 }
 
 // 沒有人開著網頁時發生的警示：標出有沒有改用 LINE／email 傳出去

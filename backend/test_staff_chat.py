@@ -56,6 +56,13 @@ async def fake_line(user_id, message, retry_key):
 sn._send_line = fake_line
 
 
+async def no_line(url, payload):      # 回覆與「輸入中」動畫：不連外
+    return True
+
+
+line_bot._call = no_line
+
+
 def rows(sql, *a):
     with db.get_conn() as conn:
         return [dict(r) for r in conn.execute(sql, a).fetchall()]
@@ -182,7 +189,7 @@ with TestClient(main.app) as client:
     r = send(a2["id"], "請問就醫了嗎？").json()
     uid, msg = line_calls[-1]
     check("傳到這位病患的 LINE", uid == "Upat" and r["via"] == "line")
-    body = msg["contents"]["body"]["contents"][0]["text"]
+    body = "\n".join(t["text"] for t in msg["contents"]["body"]["contents"])
     check("內容標明研究人員、附 119、有按鈕", "【研究人員訊息】" in body and "119" in body and len(msg["quickReply"]["items"]) == 4)
     check("手機通知預覽不露出內容", msg["altText"] == line_bot.STAFF_ALT and "就醫" not in msg["altText"])
     check("等待回覆 60 分鐘", item(a2["id"])["contact"] == {"state": "waiting", "wait_min": 60})
@@ -204,6 +211,29 @@ with TestClient(main.app) as client:
     check("後台顯示應改打電話與原因", it["contact"]["state"] == "call" and "額度" in it["thread"][0]["error"])
     line_fail[0] = None; ack_all()
 
+    print("\n=== 病患封鎖 LINE ===")
+    chat("我發燒39度", P2); a2 = alert_of("P002")
+    line_calls.clear(); binding.set_blocked("Upat", True)
+    r = send(a2["id"]).json()
+    check("不當成已送達，說明原因", r["via"] == "web" and "封鎖" in r["error"] and not line_calls)
+    check("狀態改為請打電話", item(a2["id"])["contact"]["state"] == "call")
+    binding.set_blocked("Upat", False); ack_all()
+
+    print("\n=== 等回覆時收到照片 ===")
+    async def _photo():
+        await line_bot._handle_event({"type": "message", "source": {"type": "user", "userId": "Upat"}, "replyToken": "t",
+                                      "message": {"type": "image", "id": "1"}})
+        await asyncio.gather(*sn._tasks)          # 等背景通知送完
+    photo = lambda: asyncio.run(_photo())
+    chat("我發燒39度", P2); a2 = alert_of("P002"); send(a2["id"]); photo()
+    it = item(a2["id"])
+    check("後台看得到傳了照片，請打電話問清楚", it["thread"][-1]["unreadable"] == "image" and it["contact"]["state"] == "call")
+    check("沒有當成病患的文字回覆", sc.awaiting("P002") is not None and "看不到照片" in replies[-1])
+    run_sql("INSERT INTO contact_log(alert_id, patient_code, account, ts, result) VALUES (?,?,?,?,'no_answer')", a2["id"], "P002", "R001", db._now())
+    check("打過電話後不再催", item(a2["id"])["contact"]["state"] == "waiting")
+    ack_all(); photo()
+    check("沒有在等回覆 → 不影響任何警示", item(a2["id"])["thread"][-1]["ts"] == it["thread"][-1]["ts"])
+
     print("\n=== 1 小時沒回覆 → 提醒打電話 ===")
     client.post("/admin/notify/contacts", json={"label": "護理師", "channel": "line"}, headers=A)
     run_sql("UPDATE staff_contacts SET address='Ustaff', bound_at='x'")
@@ -218,6 +248,9 @@ with TestClient(main.app) as client:
     check("提醒內容：編號、改打電話；不含代號、症狀、訊息", f"編號 {a2['id']}" in t and "電話" in t
           and not any(w in t for w in ("P002", "發燒", "39", "就醫了嗎")))
     check("不重複提醒", asyncio.run(sc.remind_due()) == 0 and len(line_calls) == 1)
+    line_calls.clear(); photo(); settle()
+    check("沒人在線時收到照片 → 通知研究人員打電話，不含代號", [u for u, _ in line_calls] == ["Ustaff"] and "電話" in line_calls[0][1]["text"]
+          and "P002" not in line_calls[0][1]["text"])
     line_calls.clear(); chat("我正要去醫院", P2)
     check("沒人在線時，病患回覆以 LINE 通知研究人員，不含內容", len(line_calls) == 1 and "已回覆" in line_calls[0][1]["text"]
           and not any(w in line_calls[0][1]["text"] for w in ("P002", "醫院")))

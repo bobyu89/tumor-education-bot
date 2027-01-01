@@ -16,31 +16,37 @@ import base64
 import hashlib
 import hmac
 import logging
+import re
 import sqlite3
 
 import httpx
 
 import binding
 import db
+import departments
+import staff_chat
 import staff_notify
-from chat_service import _emergency_reply, process_message
+from chat_service import _contact, _dept_of, _emergency_reply, process_message
 from config import settings
 from db import _now, get_conn
 from redflag import screen as redflag_screen
+from safety_text import UNREADABLE, intro, phone_in, unreadable_reply
+from websocket_manager import manager
 
 API = "https://api.line.me/v2/bot/message"
+LOADING = "https://api.line.me/v2/bot/chat/loading/start"
 MAX_TEXT = 4900   # LINE 單則上限 5000 字
 
-WELCOME = ("您好，這裡是腫瘤衛教小幫手。\n"
+WELCOME = ("您好，這裡是腫瘤衛教小幫手，由 AI 自動回覆，不是真人。\n"
            "請輸入護理師提供的 8 碼通行碼完成綁定（例如 ABCD-EFGH）。")
 ASK_CODE = "請先輸入護理師提供的 8 碼通行碼完成綁定（例如 ABCD-EFGH）。"
 PRIVACY_NOTE = "為保護您的隱私，請不要在對話中輸入姓名、身分證字號、病歷號碼、電話或地址。"
-BOUND = f"綁定完成！之後可以直接在這裡詢問化療相關的照護問題。\n{PRIVACY_NOTE}"
+WELCOME_BACK = "歡迎回來。您已經完成設定，可以直接提問。"
+ALREADY_BOUND = "您已經綁定過了，不用再輸入通行碼，可以直接提問。如果換了手機或要改綁定，請聯絡研究人員。"
 INVALID = "通行碼不正確或已過期，請確認後重新輸入，或向護理師索取新的通行碼。"
 RATE_LIMITED = "通行碼輸入錯誤次數過多，請 15 分鐘後再試，或聯絡護理師重新取得通行碼。"
 STAFF_BOUND = "設定完成！有緊急警示時，這個帳號會收到通知。請不要封鎖本帳號，否則會收不到。"
 STAFF_ONLY = "這個帳號用來接收緊急警示通知，無法在這裡提問或處理警示。請登入管理系統查看。"
-TEXT_ONLY = "目前只能處理文字訊息喔。"
 STAFF_ALT = "研究人員傳了一則訊息給您，請開啟查看"      # 手機通知預覽只顯示這句，不露出內容
 
 
@@ -101,28 +107,56 @@ async def _handle_event(event: dict) -> None:
     reply_token = event.get("replyToken")
     etype = event.get("type")
 
-    if etype == "follow":
-        await send(user_id, reply_token, WELCOME)
+    patient_code = binding.patient_for_line(user_id)
+
+    if etype == "follow":                        # 第一次加好友，或解除封鎖
+        binding.set_blocked(user_id, False)
+        await send(user_id, reply_token, WELCOME_BACK if patient_code else WELCOME)
         return
-    if etype == "unfollow":                      # 封鎖官方帳號：研究人員之後收不到通知，從名單移除
+    if etype == "unfollow":                      # 封鎖官方帳號：病患記為封鎖；研究人員之後收不到通知，從名單移除
+        binding.set_blocked(user_id, True)
         staff_notify.drop_line(user_id)
         return
     if etype != "message":
         return
+    binding.set_blocked(user_id, False)          # 傳得過來就沒有封鎖（解除封鎖的事件可能漏收）
     message = event.get("message") or {}
     if message.get("type") != "text":
-        await send(user_id, reply_token, TEXT_ONLY)
+        await _handle_unreadable(user_id, reply_token, patient_code, message.get("type"))
         return
     text = (message.get("text") or "").strip()
-
-    patient_code = binding.patient_for_line(user_id)
     if patient_code is None:
         await _handle_unbound(user_id, reply_token, text)
         return
+    if binding.is_only_code(text):               # 重送通行碼：不存檔、不交給 AI
+        await send(user_id, reply_token, ALREADY_BOUND)
+        return
 
     resp = await process_message(patient_code, text, channel="line")
-    await send(user_id, reply_token, resp.response, private=True, urgent=resp.is_emergency,
-               quick_replies=resp.quick_replies)
+    error = await send(user_id, reply_token, resp.response, private=True, urgent=resp.is_emergency,
+                       quick_replies=resp.quick_replies)
+    if binding.is_blocked(user_id):              # 回答還沒送出就封鎖了：LINE 會回成功，但病患看不到
+        error = binding.BLOCKED
+    if error:
+        db.mark_undelivered(patient_code, error)
+        await manager.broadcast_event("UPDATED")
+
+
+async def _handle_unreadable(user_id: str, reply_token: str, patient_code: str | None, kind: str) -> None:
+    """照片、語音、貼圖等：不下載內容，請病患改用文字。已綁定的只記類型與時間。"""
+    kind = kind if kind in UNREADABLE else "other"
+    contact = _contact(_dept_of(patient_code) if patient_code else None)
+    if patient_code is None:
+        await send(user_id, reply_token, STAFF_ONLY if staff_notify.is_staff_line(user_id)
+                   else f"{unreadable_reply(kind, contact)}\n\n{ASK_CODE}")
+        return
+    pending = staff_chat.awaiting(patient_code)
+    db.log_event("line_unreadable", patient_code, {"type": kind, "alert_id": pending and pending["alert_id"]})
+    error = await send(user_id, reply_token, unreadable_reply(kind, contact))
+    if error:
+        db.log_event("reply_undelivered", patient_code, {"message_id": None, "error": error})
+    if pending:                                  # 研究人員正在等他回覆：要讓他們知道有東西進來，但系統讀不到
+        await staff_chat.on_unreadable(pending, patient_code)
 
 
 async def _handle_unbound(user_id: str, reply_token: str, text: str) -> None:
@@ -135,15 +169,18 @@ async def _handle_unbound(user_id: str, reply_token: str, text: str) -> None:
     if staff_notify.is_staff_line(user_id):
         await send(user_id, reply_token, STAFF_ONLY)
         return
-    if not binding.looks_like_code(text):        # 打招呼等不算輸錯，避免被鎖
-        await send(user_id, reply_token, ASK_CODE)
+    code = binding.find_code(text)
+    if code is None:                             # 打招呼、少打幾個字都不算輸錯，避免被鎖
+        await send(user_id, reply_token, binding.code_problem(text) or ASK_CODE)
         return
-    if staff_notify.redeem_line(user_id, text):
+    if staff_notify.redeem_line(user_id, code):
         await send(user_id, reply_token, STAFF_BOUND)
         return
-    result = binding.redeem(user_id, text)
+    result = binding.redeem(user_id, code)
     if result["ok"]:
-        await send(user_id, reply_token, f"{BOUND}\n如有緊急狀況，{settings.EMERGENCY_CONTACT}。")
+        dept = _dept_of(result["patient_code"])
+        await send(user_id, reply_token, f"綁定完成！\n{intro('line', _contact(dept))}\n{PRIVACY_NOTE}",
+                   quick_replies=departments.get(dept).examples)
     elif result["reason"] == "rate_limited":
         await send(user_id, reply_token, RATE_LIMITED)
     else:
@@ -156,6 +193,8 @@ QUICK_LABEL_MAX = 20      # 按鈕文字上限 20 字
 
 def build_message(text: str, *, private: bool = False, urgent: bool = False,
                   quick_replies: list[str] | None = None, alt: str | None = None) -> dict:
+    """private：手機通知預覽只顯示中性文字。urgent：另外附撥打電話的按鈕。
+    文字原樣送出（AI 的 Markdown 已在存檔前清掉），只把段落分開、字放大，方便長輩閱讀。"""
     text = text[:MAX_TEXT]
     if not private and not urgent:
         msg = {"type": "text", "text": text}
@@ -164,10 +203,15 @@ def build_message(text: str, *, private: bool = False, urgent: bool = False,
         msg = {
             "type": "flex", "altText": alt,
             "contents": {"type": "bubble", "body": {
-                "type": "box", "layout": "vertical",
-                "contents": [{"type": "text", "text": text, "wrap": True}],
+                "type": "box", "layout": "vertical", "spacing": "lg",
+                # scaling：跟著病患在 LINE 設定的字體大小放大
+                "contents": [{"type": "text", "text": p, "wrap": True, "size": "lg", "scaling": True}
+                             for p in paragraphs(text)],
             }},
         }
+        if urgent:
+            msg["contents"]["footer"] = {"type": "box", "layout": "vertical", "spacing": "md",
+                                         "contents": _call_buttons(text)}
     if quick_replies:
         # 按鈕送出的文字就是按鈕上的字，與病患自己打字走同一條流程（不另開 postback 協定）
         msg["quickReply"] = {"items": [
@@ -177,26 +221,56 @@ def build_message(text: str, *, private: bool = False, urgent: bool = False,
     return msg
 
 
+def paragraphs(text: str) -> list[str]:
+    """空行分段；緊急與固定文字沒有空行，就每一行一段。LINE 不接受空白的文字元件。"""
+    parts = re.split(r"\n\s*\n", text) if re.search(r"\n\s*\n", text) else text.split("\n")
+    return [p.strip("\n") for p in parts if p.strip()] or [text or " "]
+
+
+def _call_buttons(text: str) -> list[dict]:
+    """緊急回覆下方的撥打按鈕。號碼取自回覆本身，按鈕和文字不會兜不攏；沒有寫科室電話就不放。"""
+    calls = [("撥打 119", "119")]
+    if "1925" in text:
+        calls.insert(0, ("撥打安心專線 1925", "1925"))
+    if phone := phone_in(text):
+        calls.append(phone)
+    return [{"type": "button", "height": "md", "style": "primary" if number in ("119", "1925") else "secondary",
+             **({"color": "#B3261E"} if number in ("119", "1925") else {}),
+             "action": {"type": "uri", "label": label, "uri": f"tel:{number}"}} for label, number in calls]
+
+
 async def send(user_id: str, reply_token: str | None, text: str, *,
                private: bool = False, urgent: bool = False,
-               quick_replies: list[str] | None = None) -> None:
+               quick_replies: list[str] | None = None) -> str | None:
+    """先用 reply token，失敗再改用推播（失敗會重試，共 3 次）。送到回 None，沒送到回原因。"""
     msg = build_message(text, private=private, urgent=urgent, quick_replies=quick_replies)
     if reply_token and await _post("/reply", {"replyToken": reply_token, "messages": [msg]}):
-        return
-    await _post("/push", {"to": user_id, "messages": [msg]})
+        return None
+    return await staff_notify.deliver_line(user_id, msg)
+
+
+async def show_waiting(patient_code: str) -> None:
+    """在病患的聊天室顯示「輸入中」動畫，回覆送出就消失，最長 60 秒。"""
+    user_id = binding.line_for_patient(patient_code)
+    if user_id:
+        await _call(LOADING, {"chatId": user_id, "loadingSeconds": 60})
 
 
 async def _post(path: str, payload: dict) -> bool:
+    return await _call(API + path, payload)
+
+
+async def _call(url: str, payload: dict) -> bool:
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             r = await client.post(
-                API + path, json=payload,
+                url, json=payload,
                 headers={"Authorization": f"Bearer {settings.LINE_CHANNEL_ACCESS_TOKEN}"},
             )
     except httpx.HTTPError as e:
-        logging.error(f"[line] {path} 連線失敗：{e}")
+        logging.error(f"[line] {url} 連線失敗：{e}")
         return False
-    if r.status_code == 200:
+    if r.status_code in (200, 202):
         return True
-    logging.warning(f"[line] {path} 回應 {r.status_code}：{r.text[:200]}")
+    logging.warning(f"[line] {url} 回應 {r.status_code}：{r.text[:200]}")
     return False

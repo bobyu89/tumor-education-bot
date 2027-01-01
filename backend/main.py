@@ -17,6 +17,7 @@ import logging
 import secrets
 
 import activity
+import ai_status
 import auth
 import binding
 import db
@@ -265,7 +266,7 @@ async def staff_home(user: dict = Depends(staff_user)):
     """工作台首頁：現在要處理什麼、最近的訊息、近 7 天的圖。"""
     if workbench.should_audit(user["account"], "home"):
         _audit(user, "view_replies", None, view="home")
-    return await asyncio.to_thread(workbench.home) | {"notify": staff_notify.status()}
+    return await asyncio.to_thread(workbench.home) | {"notify": staff_notify.status(), "ai": ai_status.status()}
 
 
 @app.get("/replies")
@@ -278,7 +279,7 @@ async def list_replies(view: str = Query(default="todo", pattern=f"^({'|'.join(w
         check_patient_code(patient)
     if workbench.should_audit(user["account"], view, patient, q, before):
         _audit(user, "view_replies", patient, view=view, q=q, before=before)
-    return {**workbench.listing(view, patient, q, before, limit), "notify": staff_notify.status()}
+    return {**workbench.listing(view, patient, q, before, limit), "notify": staff_notify.status(), "ai": ai_status.status()}
 
 
 @app.get("/replies/{message_id}")

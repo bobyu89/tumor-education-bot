@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     # Anthropic 專用（Sonnet 5.5 / Opus 5.5 不接受 temperature，改用 effort）
     LLM_EFFORT: str = "low"                   # low | medium | high | xhigh | max；衛教問答用 low 即可
     LLM_MAX_TOKENS: int = 4000                # 含模型思考的 token，不要設太小以免回答被截斷
-    LLM_TIMEOUT_SEC: float = 60.0
+    LLM_TIMEOUT_SEC: float = 30.0             # 每次嘗試；SDK 最多重試 1 次，病患最多等約 1 分鐘
     # 拒答時是否由 API 改用備援模型。研究收案預設 false：全部回覆出自同一個模型（IRB C202605191 委員一第 1 點）；
     # 拒答時改為同模型重試一次，仍拒答回固定轉介文字。非研究用途想減少拒答時可設 true
     ANTHROPIC_REFUSAL_FALLBACK: bool = False

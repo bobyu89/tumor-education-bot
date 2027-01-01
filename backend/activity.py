@@ -28,6 +28,10 @@ _PATIENT_EVENTS = {
     "pii_masked": "輸入內容含個資，已遮蔽後才送出",
     "line_unbound": "解除 LINE 綁定",
     "binding_failed": "LINE 通行碼輸入錯誤",
+    "line_blocked": "病患封鎖了 LINE 官方帳號",
+    "line_unblocked": "病患解除封鎖 LINE 官方帳號",
+    "line_unreadable": "傳了照片、語音等訊息，系統無法讀取",
+    "reply_undelivered": "系統回覆沒有送到 LINE",
     "call_reminder": "病患未回覆訊息，提醒研究人員改打電話",
     "view_history": "查看對話紀錄",
     "view_trends": "查看症狀趨勢",
@@ -58,6 +62,8 @@ _STAFF_EVENTS = {
     "staff_contact_added": "新增警示通知對象",
     "staff_contact_removed": "移除警示通知對象",
     "staff_message_sent": "傳訊息給病患",
+    "ai_down": "AI 無法回答，已通知研究人員",
+    "ai_recovered": "AI 恢復正常",
     "alert_notified": "傳送警示通知測試（成功）",
     "alert_notify_failed": "傳送警示通知測試（失敗）",
 }
@@ -123,7 +129,7 @@ def patient_activity(patient_code: str, limit: int = 500) -> list[dict]:
             access = r["event_type"] in _ACCESS_EVENTS
             items.append({
                 "ts": r["ts"], "kind": "access" if access else "event",
-                "who": _actor_label(r["actor"]) if r["actor"] else "系統" if r["event_type"] == "call_reminder" else "病患",
+                "who": _actor_label(r["actor"]) if r["actor"] else "系統" if r["event_type"] in ("call_reminder", "reply_undelivered") else "病患",
                 "summary": _PATIENT_EVENTS[r["event_type"]], "detail": {},
             })
 

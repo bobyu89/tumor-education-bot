@@ -252,6 +252,19 @@ with TestClient(main.app) as c:
     check("核對留有稽核紀錄", rows("SELECT 1 FROM events WHERE event_type='reply_reviewed' AND actor='R001'"))
     check("回傳內容不含真名", "測試病患" not in c.get("/replies?view=all", headers=staff).text)
 
+    print("[6b] LINE 沒送到、固定回覆")
+    lost = turn("P003", "可以游泳嗎", "先不要（ONC-25）", "grounded", 30)
+    with db.get_conn() as conn:
+        conn.execute("UPDATE messages SET delivery_error='LINE 沒有回應' WHERE reply_to=?", (lost,))
+    i = next(x for x in get(view="check")["items"] if x["id"] == lost)
+    check("回答正常但沒送到 → 列入要檢查，寫出原因", i["kind"] == "undelivered" and i["delivery_error"] == "LINE 沒有回應")
+    i = c.post(f"/replies/{lost}/review", json={"verdict": "issue"}, headers=staff).json()
+    check("要聯絡病人 → 開一筆待處理，原因寫明", i["kind"] == "review" and i["alerts"][0]["trigger"] == "LINE 沒有送到病人，要聯絡病患")
+    check("對話紀錄標示沒送到", any(m.get("delivery_error") for m in c.get("/history/P003", headers=staff).json()["messages"]))
+    hi = turn("P003", "謝謝", "不客氣", "fixed_reply")
+    i = wb.get(hi)
+    check("固定回覆不用處理", i["kind"] == "fixed" and not i["todo"])
+
     print("[7] 單張全文")
     t = c.get("/admin/leaflets/hemato-oncology/ONC-17/text", headers=admin)
     check("管理者看得到 AI 讀到的內容", t.status_code == 200 and "漱口" in t.json()["text"])
