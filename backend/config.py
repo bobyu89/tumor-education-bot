@@ -71,6 +71,9 @@ class Settings(BaseSettings):
     # 緊急警示過幾分鐘（服務時段內）還沒有人傳訊息或打電話，就再通知研究人員一次
     ALERT_SECOND_NOTICE_MIN: int = 45
 
+    # 每週隨機抽幾則「有寫依據」的回答給研究人員對照單張（backend/workbench.py）；0＝不抽。系統說明書寫的數字要一致
+    SPOT_CHECK_PER_WEEK: int = 10
+
     # 緊急警示傳訊息給病患後，幾分鐘沒回覆就提醒研究人員改打電話（backend/staff_chat.py；同意書寫 1 小時）
     STAFF_REPLY_WAIT_MIN: int = 60
 

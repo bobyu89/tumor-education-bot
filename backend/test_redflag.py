@@ -69,6 +69,75 @@ else:
     for t in ["我快不行了", "喘不上來"]:
         check(f"向量層仍能補抓「{t}」", screen(t).severity == "high")
 
+print("\n=== 獨立測試與審查表（scripts/）===")
+import csv as _csv
+import sys as _sys
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
+_sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import export_review as er
+import validate_cases as vc
+_dir = Path(tempfile.mkdtemp())
+_cases = Path(__file__).with_name("redflag_cases.json")
+_before = _cases.read_bytes()
+def _file(text, name="a.csv", enc="utf-8-sig"):
+    (_dir / name).write_bytes(text.encode(enc)); return _dir / name
+def _bad(path):
+    try:
+        vc.read_rows(path)
+    except vc.BadFile as e:
+        return str(e)
+lo, hi = vc.interval(99, 120)
+check("Wilson 95% 信賴區間", abs(lo - .7470) < .0005 and abs(hi - .8828) < .0005, f"{lo} {hi}")
+check("全對或全錯也在 0–100% 之間", vc.interval(0, 5)[0] == 0 and vc.interval(5, 5)[1] == 1 and vc.interval(0, 5)[1] > .3)
+src = _file("編號,句子,應判等級\n1,突然胸口好痛喔喔,緊急\n2,這句規則一定抓不到,緊急\n3,今天天氣真好,一般\n4,隔壁的人突然胸痛的電影情節,一般\n5,有一點頭暈暈,注意\n6,今天天氣真好,一般\n")
+code = vc.main([str(src), "--out", str(_dir / "out")])
+txt = next((_dir / "out").glob("*.txt")).read_text(encoding="utf-8-sig")
+check("命中率、誤報率與漏掉的句子", code == 0 and "抓到緊急：1／2＝50.0%" in txt and "誤報（一般的句子被判為緊急）：1／2＝50.0%" in txt and "第 3 列　這句規則一定抓不到" in txt, txt)
+check("重複的句子只算一次", "，5 句" in txt)
+check("記下檔案與規則的指紋", "SHA-256" in txt and vc.rules_digest(vc.settings.DEFAULT_DEPARTMENT) in txt)
+check("逐句結果另存 CSV", len(list(_csv.reader(next((_dir / "out").glob("*.csv")).read_text(encoding="utf-8-sig").splitlines()))) == 6)
+check("少欄位、等級寫錯、空檔、不支援的格式都說明原因", "兩欄" in _bad(_file("a,b\n1,2\n")) and "第 2 列" in _bad(_file("句子,應判等級\n發燒,很急\n"))
+      and _bad(_file("")) and "沒有句子" in _bad(_file("句子,應判等級\n")) and _bad(_dir / "x.docx"))
+check("不是 UTF-8 的 CSV 會提示怎麼存", "UTF-8" in _bad(_file("句子,應判等級\n發燒,緊急\n", enc="big5")))
+check("找不到檔案、沒有金鑰：不執行", vc.main([str(_dir / "none.csv")]) == 2 and (vc.settings.LLM_PROVIDER == "anthropic" or vc.main([str(src), "--ai"]) == 2))
+_sent = []
+def _gen(system, history, text, model):
+    _sent.append(text)
+    if "壞掉" in text:
+        raise RuntimeError("x")
+    return SimpleNamespace(text="[緊急就醫]" if "抓不到" in text else "可以（ONC-17）")
+_kb = vc.kb.mode_for, vc.kb.full_docs
+vc.kb.mode_for, vc.kb.full_docs = lambda d: "cag", lambda d: [{"code": "ONC-17", "source": "ONC-17", "section": "x", "content": "x", "score": 1.0}]
+try:
+    rs = [{"row": i, "text": t, "expect": e} for i, (t, e) in enumerate(
+        [("我胸痛", "high"), ("這句規則抓不到 0912345678", "high"), ("這句會壞掉", "high"), ("今天天氣真好", "none"), ("我一直拉肚子", "none")])]
+    vc.run(rs, vc.settings.DEFAULT_DEPARTMENT, SimpleNamespace(generate=_gen))
+finally:
+    vc.kb.mode_for, vc.kb.full_docs = _kb
+check("AI 補抓規則漏掉的；規則抓到的不送 AI", [r["got"] == "high" for r in rs] == [True, True, False, False, False] and "我胸痛" not in _sent, str(rs))
+check("送給 AI 前遮蔽個資；會先問症狀的句子不送", not any("0912345678" in t or "拉肚子" in t for t in _sent) and len(_sent) == 3, str(_sent))
+check("AI 沒回應要寫在摘要", rs[2]["ai"].startswith("error") and "1 句 AI 沒有回應" in vc.summary(rs, src, vc.settings.DEFAULT_DEPARTMENT, True, vc.datetime.now()))
+check("題庫沒有被改動", _cases.read_bytes() == _before)
+
+data = {name: rows for name, _, rows in er.sheets(er.settings.DEFAULT_DEPARTMENT)}
+check("審查表：九類緊急都有例句", len(data["2 緊急的類別"]) == 9 and all(ex for _, ex in data["2 緊急的類別"]))
+check("審查表：門檻與設定相同", ["體溫", "38.0°C 以上（含）", "緊急"] in data["3 門檻"])
+check("審查表：病人文字沒有空白", all(t.strip() for *_, t in data["4 病人看到的文字"]) and len(data["4 病人看到的文字"]) > 40)
+check("審查表：台語說法排在最前面", [r[0] for r in data["1 先看這些說法"]][:3] == ["喘袂離", "袂喘氣", "血流袂停"])
+check("審查表：研究人員範本與遮蔽例子", any("是否已經就醫" in t for _, t in data["5 研究人員的訊息"]) and any("[PHONE]" in b for _, b in data["6 個資遮蔽"]))
+try:
+    import openpyxl
+except ImportError:
+    print("  （沒有安裝 openpyxl，略過 Excel 檔的測試）")
+else:
+    check("審查表產生 Excel", er.main(["--out", str(_dir / "r.xlsx")]) == 0)
+    wb = openpyxl.load_workbook(_dir / "r.xlsx")
+    check("每一列都有同意、要改成、簽名", [c.value for c in wb["3 門檻"][1]][-3:] == ["同意", "要改成", "簽名與日期"] and len(wb.sheetnames) == 8)
+    t = openpyxl.Workbook(); t.active.append(["句子", "應判等級"]); t.active.append(["我發燒了", "緊急"]); t.save(_dir / "t.xlsx")
+    check("測試句可以用 Excel 檔", vc.read_rows(_dir / "t.xlsx") == [{"row": 2, "text": "我發燒了", "expect": "high"}])
+
 print(f"\n通過 {passed} / {passed + failed}")
 if failed:
     raise SystemExit(1)

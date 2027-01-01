@@ -14,12 +14,17 @@
 from __future__ import annotations
 
 import json
+import random
 from datetime import datetime, timedelta, timezone
 
 import assessment
 import db
+import departments
+import kb
+import quality
 import service_hours
 import staff_chat
+import study
 from config import settings
 
 VIEWS = ("todo", "urgent", "care", "unanswered", "check", "all")
@@ -59,6 +64,9 @@ t AS (
 _WHERE = {"todo": "(open OR chk)", "urgent": "urgent", "care": "(medium AND NOT urgent)",
           "unanswered": "(info AND NOT medium AND NOT urgent)",
           "check": "((open OR chk) AND NOT info AND NOT medium AND NOT urgent)", "all": "1"}
+# 每週抽查：本週的星期一（台灣日期）。抽查不算「要處理」，也不計入待處理的數字
+WEEK = "date('now', '+8 hours', 'weekday 0', '-6 days')"
+_WHERE["spot"] = f"id IN (SELECT message_id FROM spot_checks WHERE week = {WEEK})"
 # alerts 沒有對應到病人訊息的（舊資料或異常）：仍要列出來，不能因為清單改版而看不到
 _ORPHAN = "NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = a.source_message_id AND m.role='patient')"
 
@@ -149,7 +157,15 @@ def _build(conn, rows: list) -> list[dict]:
         for a in _alerts(conn, f"a.source_message_id IN ({','.join('?' * len(ids))})", ids):
             by_turn.setdefault(a["source_message_id"], []).append(a)
     depts = _departments(conn, {r["patient_code"] for r in rows})
-    return [_item(dict(r), by_turn.get(r["id"], [])) | {"department": depts.get(r["patient_code"])} for r in rows]
+    off = service_hours.holidays() if any(r["chk"] for r in rows) else set()
+    return [_item(dict(r), by_turn.get(r["id"], [])) | {"department": depts.get(r["patient_code"]),
+                                                       "check_overdue": bool(r["chk"]) and _over_a_workday(r["ts"], off)} for r in rows]
+
+
+def _over_a_workday(ts: str, off: set[str]) -> bool:
+    """「要檢查」超過 1 個工作日還沒有人看。超過 30 天的不必逐日計算。"""
+    at, now = datetime.fromisoformat(ts), datetime.now(timezone.utc)
+    return now - at > timedelta(days=30) or service_hours.minutes_between(at, now, off) > service_hours.DAY_MIN
 
 
 def _waiting(item: dict) -> bool:
@@ -174,6 +190,8 @@ def listing(view: str = "todo", patient: str | None = None, q: str = "", before:
             limit: int = 50) -> dict:
     """all：新的在前，用 before（上一頁最後一筆的 id）往前翻。其他（待處理）：最急、等最久的在前，不分頁；
     已傳訊息、正在等病患回覆的暫時排在後面（見 _waiting），不擋住還沒有人處理的。"""
+    if view == "spot":
+        spot_draw()
     where, args = [_WHERE[view]], []
     if patient:
         where.append("patient_code = ?"); args.append(patient)
@@ -203,7 +221,65 @@ def listing(view: str = "todo", patient: str | None = None, q: str = "", before:
     decorate([a for i in items for a in i["alerts"]])
     if queue:
         items.sort(key=lambda i: (_waiting(i), not _self_harm(i), {"high": 0, "medium": 1}.get(i["kind"], 2), i["ts"]))
-    return {"view": view, "counts": counts, "items": items, "more": len(rows) > cap}
+    if view == "spot":
+        keep = study.filter_data()
+        items = sorted((i for i in items if keep(i["patient_code"], i["ts"])), key=lambda i: (bool(i["review"]), i["ts"]))
+    return {"view": view, "counts": counts, "spot": spot_week(), "items": items, "more": len(rows) > cap}
+
+
+# ── 每週抽查 ──────────────────────────────────────────────────────
+# 引用的單張代碼對，不代表內容對。每週從「有寫依據」的回答隨機抽幾則，由研究人員對照單張；結果存在 reply_reviews
+def spot_draw() -> None:
+    """本週第一次有人打開時抽一次並存起來，整週都是同一批。還沒有回答可抽時不存，下次打開再抽。"""
+    n, drawn_this_week = settings.SPOT_CHECK_PER_WEEK, f"SELECT 1 FROM spot_checks WHERE week = {WEEK} LIMIT 1"
+    with db.get_conn() as conn:
+        if n <= 0 or conn.execute(drawn_this_week).fetchone():
+            return
+    keep, since = study.filter_data(), (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+    with db.get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")                 # 兩個人同時打開也只抽一次
+        if conn.execute(drawn_this_week).fetchone():
+            return
+        pool = [r["id"] for r in conn.execute(
+            f"{_TURNS} SELECT id, patient_code, ts FROM t WHERE quality = 'grounded' AND review_id IS NULL AND ts >= ? "
+            "AND id NOT IN (SELECT message_id FROM spot_checks)", [*_args(), since]) if keep(r["patient_code"], r["ts"])]
+        drawn = random.sample(pool, min(n, len(pool)))
+        conn.executemany(f"INSERT INTO spot_checks(message_id, week, ts) VALUES (?, {WEEK}, ?)", [(i, db._now()) for i in drawn])
+    if drawn:
+        db.log_event("spot_check_drawn", None, {"drawn": len(drawn), "pool": len(pool)})       # 抽樣比例，寫報告時要用
+
+
+def spot_weeks() -> list[dict]:
+    """每週抽了幾則、核對了幾則、對與錯各幾則（新的在前）。"""
+    keep, weeks = study.filter_data(), {}
+    with db.get_conn() as conn:
+        for r in conn.execute(
+                """SELECT s.week, m.patient_code, m.ts, (SELECT verdict FROM reply_reviews r WHERE r.message_id = s.message_id
+                          ORDER BY r.id DESC LIMIT 1) AS verdict
+                   FROM spot_checks s JOIN messages m ON m.id = s.message_id ORDER BY s.week DESC"""):
+            if keep(r["patient_code"], r["ts"]):
+                w = weeks.setdefault(r["week"], {"week": r["week"], "total": 0, "done": 0, "ok": 0, "issue": 0})
+                w["total"] += 1
+                if r["verdict"]:
+                    w["done"] += 1; w[r["verdict"]] += 1
+    return list(weeks.values())
+
+
+def spot_week() -> dict:
+    with db.get_conn() as conn:
+        week = conn.execute(f"SELECT {WEEK} AS w").fetchone()["w"]
+    found = next((w for w in spot_weeks() if w["week"] == week), {"week": week, "total": 0, "done": 0, "ok": 0, "issue": 0})
+    return found | {"on": settings.SPOT_CHECK_PER_WEEK > 0}
+
+
+def leaflets_for(item: dict) -> list[dict]:
+    """這則回答引用的單張全文，給研究人員對照；沒有寫依據時給當時查過的單張。"""
+    known = list(dict.fromkeys(s.split(" ")[0] for s in item["sources"]))
+    answer = item["answer"] or ""
+    codes = sorted(quality.cited_codes(answer, set(known)), key=answer.find) or known
+    dept = item["department"] if item["department"] and departments.exists(item["department"]) else settings.DEFAULT_DEPARTMENT
+    return [kb.leaflet_text(dept, c, item["doc_versions"].get(c), item["answer_ts"] or item["ts"]) or {"code": c, "missing": True}
+            for c in codes]
 
 
 # ── 首頁 ──────────────────────────────────────────────────────────
@@ -212,7 +288,10 @@ DAYS = 7
 
 
 def home() -> dict:
-    """首頁只回答兩件事：現在要處理什麼（counts、next）、最近發生什麼（latest 與近 7 天的圖）。"""
+    """首頁只回答兩件事：現在要處理什麼（counts、next）、最近發生什麼（latest 與近 7 天的圖）。
+    圖只算納入分析的資料（study.py），沒算進去幾則放在 excluded；待處理與最新訊息不排除任何人。"""
+    spot_draw()
+    keep = study.filter_data()
     queue, latest = listing("todo"), listing("all", limit=6)
     today = datetime.now(TW).date()
     days = [today - timedelta(days=i) for i in range(DAYS - 1, -1, -1)]
@@ -220,16 +299,19 @@ def home() -> dict:
     trend = {d.isoformat(): {"web": 0, "line": 0, "other": 0} for d in days}
     outcome = dict.fromkeys(("answered", "urgent", "unanswered", "check", "asking"), 0)
     with db.get_conn() as conn:
-        rows = conn.execute(f"{_TURNS} SELECT ts, channel, answer, quality, redflag_level FROM t WHERE ts >= ?",
-                            [*_args(), since]).fetchall()
-        symptoms = [dict(r) for r in conn.execute(
-            "SELECT esas_symptom AS symptom, COUNT(*) AS n, ROUND(AVG(score), 1) AS avg FROM symptom_scores "
-            "WHERE ts >= ? GROUP BY esas_symptom ORDER BY n DESC, avg DESC LIMIT 5", (since,))]
-        patients = conn.execute("SELECT COUNT(DISTINCT patient_code) c FROM messages WHERE role='patient' AND ts >= ?",
-                                (since,)).fetchone()["c"]
-    for s in symptoms:
-        p = assessment.get_protocol(s["symptom"])
-        s["name"] = p.name if p else s["symptom"]
+        found = conn.execute(f"{_TURNS} SELECT patient_code, ts, channel, answer, quality, redflag_level FROM t WHERE ts >= ?",
+                             [*_args(), since]).fetchall()
+        rows = [r for r in found if keep(r["patient_code"], r["ts"])]
+        scores: dict[str, list] = {}
+        for r in conn.execute("SELECT patient_code, esas_symptom, score, ts FROM symptom_scores WHERE ts >= ?", (since,)):
+            if keep(r["patient_code"], r["ts"]):
+                scores.setdefault(r["esas_symptom"], []).append(r["score"])
+    symptoms = []
+    for key, values in scores.items():
+        p, known = assessment.get_protocol(key), [v for v in values if v is not None]
+        symptoms.append({"symptom": key, "name": p.name if p else key, "n": len(values),
+                         "avg": round(sum(known) / len(known), 1) if known else None})
+    symptoms = sorted(symptoms, key=lambda s: (-s["n"], -(s["avg"] or 0)))[:5]
     for r in rows:
         day = datetime.fromisoformat(r["ts"]).astimezone(TW).date().isoformat()
         if day in trend:
@@ -239,7 +321,8 @@ def home() -> dict:
             outcome[kind] += 1
     return {"counts": queue["counts"], "next": queue["items"][0] if queue["items"] else None, "latest": latest["items"],
             "trend": [{"day": d, **v} for d, v in trend.items()], "outcome": outcome, "symptoms": symptoms,
-            "patients": patients, "messages": len(rows)}
+            "patients": len({r["patient_code"] for r in rows}), "messages": len(rows), "excluded": len(found) - len(rows),
+            "spot": queue["spot"]}
 
 
 OUTCOME = {"grounded": "answered",

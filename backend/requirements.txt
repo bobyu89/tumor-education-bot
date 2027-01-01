@@ -1,6 +1,7 @@
 # ── Web ──
 fastapi>=0.111
 uvicorn[standard]>=0.30
+httpx>=0.27                 # LINE Messaging API
 
 # ── LLM 供應商 ──
 google-genai>=0.3            # Gemma（現用）
@@ -24,3 +25,4 @@ pymupdf>=1.24               # PDF 讀取
 python-docx>=1.1            # DOCX 讀取
 pypdf>=5.0                  # 單張管理後台：讀取上傳的 PDF
 langchain-text-splitters>=0.2
+openpyxl>=3.1               # 只有 scripts/export_review.py、validate_cases.py 用；正式環境不裝

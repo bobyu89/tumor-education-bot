@@ -3,14 +3,16 @@
 #   - 不裝 sentence-transformers（會拉進 torch，映像多出數 GB）；嵌入層一律用 ONNX，不需要 torch
 #   - 不裝 google-genai（Google AI Studio 免費方案不可用於真實病患）
 #   - 不裝 pymupdf／python-docx（只在本機整理知識庫時使用）；後台上傳單張用 pypdf 與標準函式庫
-fastapi>=0.111
-uvicorn[standard]>=0.30
-httpx>=0.27                 # LINE Messaging API
-anthropic>=2.14             # 正式收案：Claude Sonnet 5.5 / Opus 5.5
-chromadb>=1.0
-onnxruntime>=1.20
-tokenizers>=0.20
-numpy>=1.26
-pypdf>=5.0                  # 單張管理後台：讀取上傳的 PDF（純 Python）
-pydantic>=2.7
-pydantic-settings>=2.3
+# 版本固定為跑過全部測試的那一組：重新建置不會默默換版本。要升級時，先在本機裝新版、跑完全部測試，再改這裡。
+# 版本須在 requirements.txt 的範圍內（test_deploy.py 檢查）。
+fastapi==0.169.1
+uvicorn[standard]==0.58.0
+httpx==0.29.0               # LINE Messaging API
+anthropic==2.25.0           # 正式收案：Claude Sonnet 5.5 / Opus 5.5
+chromadb==1.5.9
+onnxruntime==1.32.0
+tokenizers==0.23.3          # 1.0 移除 no_truncation／enable_padding 等介面，embedding.py 會失敗、服務起不來
+numpy==2.5.5
+pypdf==7.4.2                # 單張管理後台：讀取上傳的 PDF（純 Python）
+pydantic==2.14.4
+pydantic-settings==2.16.4

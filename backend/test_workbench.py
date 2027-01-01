@@ -289,7 +289,108 @@ with TestClient(main.app) as c:
     check("研究人員看不到", c.get("/admin/leaflets/hemato-oncology/ONC-17/text", headers=staff).status_code == 403)
     check("未啟用的單張 404", c.get("/admin/leaflets/hemato-oncology/ONC-06/text", headers=admin).status_code == 404)
 
-print("[8] 舊資料庫升級")
+    print("[8] 每週抽查")
+    with db.get_conn() as conn:
+        conn.execute("DELETE FROM spot_checks")
+        conn.execute("UPDATE patients SET is_test=1 WHERE pseudonym='P005'")
+    todo = get()["counts"]
+    pool = [turn("P002", f"抽查題{n}", "用溫鹽水漱口（ONC-17）", "grounded", minutes=60 + n) for n in range(14)]
+    test_account = turn("P005", "測試帳號的提問", "漱口（ONC-17）", "grounded")
+    too_old = turn("P002", "八天前", "漱口（ONC-17）", "grounded", minutes=8 * 24 * 60)
+    checked = turn("P002", "已經核對過", "漱口（ONC-17）", "grounded")
+    wb.review(checked, "ok", "", "R001")
+    other = turn("P002", "不是有依據的", "可以", "uncited")
+    spot = c.get("/home", headers=staff).json()["spot"]
+    drawn = {r["message_id"] for r in rows("SELECT message_id FROM spot_checks")}
+    check("打開首頁就抽 10 則", spot["total"] == len(drawn) == 10 and spot["done"] == 0 and spot["on"])
+    check("不抽測試帳號、太舊、核對過、沒寫依據的", not drawn & {test_account, too_old, checked, other})
+    check("整週同一批，不重抽", c.get("/home", headers=staff).json()["spot"]["total"] == 10
+          and {r["message_id"] for r in rows("SELECT message_id FROM spot_checks")} == drawn)
+    d = get(view="spot")
+    check("清單列出這 10 則", {i["id"] for i in d["items"]} == drawn)
+    check("不算進要處理與緊急的數字（只多了沒寫依據的那一則）", d["counts"]["todo"] == todo["todo"] + 1 and d["counts"]["urgent"] == todo["urgent"])
+    wd = datetime.fromisoformat(rows("SELECT week FROM spot_checks LIMIT 1")[0]["week"])
+    check("以台灣時間的星期一為一週", wd.weekday() == 0 and 0 <= (datetime.now(timezone.utc) + timedelta(hours=8) - wd.replace(tzinfo=timezone.utc)).days < 7)
+    a, b = sorted(drawn)[:2]
+    c.post(f"/replies/{a}/review", headers=staff, json={"verdict": "ok"})
+    c.post(f"/replies/{b}/review", headers=staff, json={"verdict": "issue", "note": "漱口次數不同"})
+    d = get(view="spot")
+    check("核對後記到本週進度", (d["spot"]["done"], d["spot"]["ok"], d["spot"]["issue"]) == (2, 1, 1))
+    check("沒看過的排前面", not d["items"][0]["review"] and d["items"][-1]["review"])
+    check("判為有錯的才進入要處理", get()["counts"]["todo"] == todo["todo"] + 2)
+    week = c.get("/stats/overview", headers=staff).json()["spot_weeks"][0]
+    check("研究資料列出每週結果", week["total"] == 10 and week["ok"] == 1 and week["issue"] == 1)
+    with db.get_conn() as conn:
+        conn.execute("UPDATE spot_checks SET week = date(week, '-7 days')")
+    again = {i["id"] for i in get(view="spot")["items"]}
+    check("換週後抽新的，以前抽過的不再抽", not again & drawn and set(pool) - drawn <= again and not again & {test_account, too_old, checked, other})
+    check("不夠 10 則就全部", get(view="spot")["spot"]["total"] == len(again) < 10)
+    with db.get_conn() as conn:
+        conn.execute("DELETE FROM spot_checks WHERE week = (SELECT MAX(week) FROM spot_checks)")
+    settings.SPOT_CHECK_PER_WEEK = 0
+    off = c.get("/home", headers=staff).json()["spot"]
+    check("設為 0 就不抽", not off["on"] and off["total"] == 0)
+    settings.SPOT_CHECK_PER_WEEK = 10
+    check("抽樣有留下紀錄（抽幾則、從幾則裡抽）", any('"drawn": 10' in r["payload"] and '"pool"' in r["payload"] for r in rows("SELECT payload FROM events WHERE event_type='spot_check_drawn'")))
+    home = c.get("/home", headers=staff).json()
+    check("首頁的圖不含測試帳號，並說明少算幾則", home["excluded"] >= 1)
+    urgent = db.add_message("P005", "patient", "我胸口痛")
+    db.add_alert("P005", "胸口痛", "high", urgent)
+    check("測試帳號的緊急警示仍然列在要處理", any(i["id"] == urgent for i in get(view="urgent")["items"]))
+
+    print("[9] 對照單張內容")
+    url = f"/replies/{pool[0]}/leaflets"       # 固定一則，不用隨機抽到的
+    L = c.get(url, headers=staff)
+    check("研究人員看得到引用的單張全文", L.status_code == 200 and L.json()["items"][0]["code"] == "ONC-17" and "漱口" in L.json()["items"][0]["text"])
+    check("病患與未登入不能看", c.get(url, headers=patient).status_code == 403 and c.get(url).status_code == 401)
+    check("不存在的提問 404", c.get("/replies/99999/leaflets", headers=staff).status_code == 404)
+    check("沒記下版本時說明是目前的內容", L.json()["items"][0]["same"] is False)
+    c.get(url, headers=staff)
+    check("看過留有紀錄，重複看不灌爆", len(rows("SELECT 1 FROM events WHERE event_type='view_leaflet_text' AND actor='R001'")) == 1)
+    import kb
+    import leaflets
+    now = L.json()["items"][0]["doc_version"]
+    dept, at = "hemato-oncology", datetime.now(timezone.utc)
+    check("同一版：直接給", kb.leaflet_text(dept, "ONC-17", now, at.isoformat())["same"] is True)
+    original = leaflets._builtin(dept)["ONC-17"]
+    def publish(version, body, days, fmt="md"):
+        with db.get_conn() as conn:
+            cols = {r["name"]: r for r in conn.execute("PRAGMA table_info(leaflet_versions)")}
+            row = {"dept": dept, "code": "ONC-17", "title": "口腔黏膜炎", "doc_version": version, "source_format": fmt, "status": "retired",
+                   "markdown": f"---\ncode: ONC-17\ntopic: 口腔黏膜炎\ndoc_version: {version}\nrag_index: true\n---\n## 照護\n{body}\n",
+                   "published_at": (at - timedelta(days=days)).isoformat()}
+            row |= {k: "x" for k, r in cols.items() if r["notnull"] and r["dflt_value"] is None and not r["pk"] and k not in row}
+            conn.execute(f"INSERT INTO leaflet_versions({','.join(row)}) VALUES ({','.join('?' * len(row))})", list(row.values()))
+    publish("舊版X", "第一次上架的內容", 30); publish("舊版X", "後來更正的內容", 5)
+    check("給回答當時上架的那一版", "第一次上架" in kb.leaflet_text(dept, "ONC-17", "舊版X", (at - timedelta(days=10)).isoformat())["text"]
+          and "後來更正" in kb.leaflet_text(dept, "ONC-17", "舊版X", at.isoformat())["text"])
+    gone = kb.leaflet_text(dept, "ONC-17", "沒有這一版", at.isoformat())
+    check("找不到當時的版本：給目前內容並註明", gone["same"] is False and gone["recorded_version"] == "沒有這一版" and "漱口" in gone["text"])
+    check("完全沒有的單張：不出錯", kb.leaflet_text(dept, "ONC-99", "1", at.isoformat()) is None)
+    check("參考資料不顯示（AI 也讀不到）", "參考資料" not in gone["text"] and original)
+    with db.get_conn() as conn:
+        conn.execute("DELETE FROM leaflet_versions WHERE doc_version='舊版X'")
+
+    print("[10] 要檢查超過 1 個工作日")
+    late, fresh = turn("P003", "很久以前", "可以", "uncited", minutes=60 * 24 * 10), turn("P003", "剛剛", "可以", "uncited")
+    by = {i["id"]: i for i in get(view="check")["items"]}
+    check("標示逾時", by[late]["check_overdue"] and not by[fresh]["check_overdue"])
+    fri = datetime(2027, 1, 8, 16, 50, tzinfo=wb.TW)
+    real = wb.datetime
+    class Clock(real):
+        at = fri
+        @classmethod
+        def now(cls, tz=None): return cls.at.astimezone(tz)
+    wb.datetime = Clock
+    try:
+        Clock.at = datetime(2027, 1, 11, 8, 30, tzinfo=wb.TW); weekend = wb._over_a_workday(fri.isoformat(), set())
+        Clock.at = datetime(2027, 1, 11, 16, 55, tzinfo=wb.TW); monday = wb._over_a_workday(fri.isoformat(), set())
+        holiday = wb._over_a_workday(fri.isoformat(), {"2027-01-11"})
+    finally:
+        wb.datetime = real
+    check("週末與假日不算時間", (weekend, monday, holiday) == (False, True, False))
+
+print("[11] 舊資料庫升級")
 db.DB_PATH = Path(tempfile.gettempdir()) / "tumor_bot_workbench_old.sqlite3"
 db.DB_PATH.unlink(missing_ok=True)
 db.init_db()
