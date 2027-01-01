@@ -13,6 +13,9 @@
 - 科別：`knowledge/<科別>/manifest.json`（單張來源、緊急電話、紅旗擴充、症狀評估協定）；病患綁定科別，檢索、紅旗與評估都依科別。紅旗分「通用核心」（`redflag.py`）與「科別擴充」（manifest）。新增科別見 `docs/knowledge/新增科別說明.md`，不需改程式。
 - 管理者可在網頁「衛教資料」一次放多個 Word／Markdown／PDF，系統自動讀編號、版本、章節並切段（讀不到編號時給 `DOC-01`…），核對後按「開始使用」（上架）、停用、退回；預覽的 `errors` 擋上架（含底下沒有內容的「## 標題」，切段時會消失），`confirm` 不擋但清單標「要您確認」；不可改成免核對自動上架（`backend/leaflets.py`，見 `docs/knowledge/單張管理後台.md`）：上架版本寫在 `data/leaflets/<科別>/<代碼>.md` 覆蓋層（同代碼優先於原始單張），版本紀錄在 `leaflet_versions`，上架即同步索引。
 - 直接改 repo 單張時：新增、改版（改 frontmatter 的 `doc_version`）或停用（`rag_index: false`）後，執行 `python -X utf8 scripts/index_vault.py` 同步：舊版與停用單張的段落會被刪除，不需 `--rebuild`。引用核對用知識庫實際的單張代碼，不寫死代碼格式。
+- 每週抽查（`workbench.spot_draw`）：每週一起算，第一次有人打開工作台時從前 7 天 `grounded` 且沒核對過的回答抽 `SPOT_CHECK_PER_WEEK`（10）則存進 `spot_checks`；不算「要處理」、不計入紅色數字。對照用的單張全文走 `GET /replies/{id}/leaflets`（`kb.leaflet_text`，盡量給回答當時的版本）。
+- 匯出欄位與資料字典只定義在 `stats.EXPORTS`；排除規則只在 `study.filter_data()`（待處理清單不套用）；研究人員一律輸出成 R-1、R-2。
+- 臨床審查表 `scripts/export_review.py`、獨立測試 `scripts/validate_cases.py`（不可寫入 `redflag_cases.json`）；兩者需要 openpyxl，正式環境不裝。
 - 個資遮蔽規則單一來源是 `backend/pii.py`：病患說的話送進 LLM 前與匯出研究資料時都要經過它；本機資料庫保留原文。改規則要跑 `test_pii.py`（臨床數值不可被遮）。
 - 紅旗漏接的第二道防線：模型輸出 `[緊急就醫]`（`prompt.EMERGENCY_MARK`）→ `chat_service` 回固定就醫指引並建立 HIGH 警示。
 - 緊急（HIGH）警示自動通知研究人員：`backend/staff_notify.py`，對象由管理者在網頁設定（`staff_contacts`，schema v8）；LINE 沿用同一個官方帳號，email 用 `SMTP_*`。通知內容只能有警示編號與時間，不可加入病患代號、症狀或對話。

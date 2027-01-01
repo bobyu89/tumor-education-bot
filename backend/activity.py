@@ -52,6 +52,7 @@ _STAFF_EVENTS = {
     "ack_alert": "確認警示（已處理）",
     "reopen_alert": "復原警示（重新列入要處理）",
     "export_csv": "匯出 CSV",
+    "view_leaflet_text": "對照單張內容",
     "user_created": "建立帳號",
     "binding_code_issued": "發出 LINE 通行碼",
     "line_unbound": "解除 LINE 綁定",
@@ -63,7 +64,7 @@ _STAFF_EVENTS = {
 }
 
 _VIEWS = {"home": "首頁", "todo": "全部要處理", "urgent": "緊急", "care": "不舒服", "unanswered": "沒答到",
-          "check": "要檢查", "all": "所有訊息"}
+          "check": "要檢查", "all": "所有訊息", "spot": "每週抽查"}
 
 # 由研究者/管理者觸發、在病患時間軸上標示為「存取」的事件
 _ACCESS_EVENTS = {"view_history", "view_trends", "view_activity_log", "view_replies"}

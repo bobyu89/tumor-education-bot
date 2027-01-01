@@ -8,8 +8,9 @@ AI 腫瘤衛教機器人 FastAPI 主程式 —— 只放路由。
 from fastapi import (BackgroundTasks, Depends, FastAPI, HTTPException, Query,
                      Request, WebSocket, WebSocketDisconnect)
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
+from datetime import datetime
 from pathlib import Path
 import asyncio
 import json
@@ -25,6 +26,7 @@ import kb
 import leaflets
 import line_bot
 import quiz
+import service_hours
 import staff_chat
 import staff_notify
 import stats
@@ -199,17 +201,26 @@ async def stats_patient(patient_code: str, user: dict = Depends(staff_user)):
     return stats.patient_trends(patient_code)
 
 
+def _download(content: bytes, name: str, media: str) -> Response:
+    return Response(content, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@app.get("/export/all.zip")
+async def export_all(user: dict = Depends(staff_user)):
+    """全部研究資料＋資料字典，一個壓縮檔。"""
+    content, rows, left_out = await asyncio.to_thread(stats.export_zip)
+    _audit(user, "export_csv", table="全部（zip）", rows=rows, excluded=left_out)
+    return _download(content, f"research-data-{datetime.now(service_hours.TW):%Y%m%d-%H%M}.zip", "application/zip")
+
+
 @app.get("/export/{table}.csv")
 async def export_table(table: str, user: dict = Depends(staff_user)):
     try:
-        content = stats.export_csv(table)
+        text, rows, left_out = await asyncio.to_thread(stats.export_table, table)
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
-    _audit(user, "export_csv", table=table)
-    return PlainTextResponse(
-        content, media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{table}.csv"'},
-    )
+    _audit(user, "export_csv", table=table, rows=rows, excluded=left_out)
+    return _download(text.encode(stats.CSV_ENCODING), f"{table}.csv", "text/csv; charset=utf-8")
 
 
 # ── 警示確認（護理端）──────────────────────────────────────────────
@@ -269,7 +280,7 @@ async def staff_home(user: dict = Depends(staff_user)):
 
 
 @app.get("/replies")
-async def list_replies(view: str = Query(default="todo", pattern=f"^({'|'.join(workbench.VIEWS)})$"),
+async def list_replies(view: str = Query(default="todo", pattern=f"^({'|'.join(workbench.VIEWS)}|spot)$"),
                        patient: str | None = None, q: str = Query(default="", max_length=100),
                        before: int | None = None, limit: int = Query(default=50, ge=1, le=200),
                        user: dict = Depends(staff_user)):
@@ -289,6 +300,17 @@ async def get_reply(message_id: int, user: dict = Depends(staff_user)):
     if workbench.should_audit(user["account"], "message", item["patient_code"]):
         _audit(user, "view_replies", item["patient_code"], view="message")
     return item
+
+
+@app.get("/replies/{message_id}/leaflets")
+async def reply_leaflets(message_id: int, user: dict = Depends(staff_user)):
+    """這則回答引用的單張全文（只能看），核對內容時對照用。盡量給回答當時的版本。"""
+    item = workbench.get(message_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="無此提問")
+    if workbench.should_audit(user["account"], "leaflets", message_id):
+        _audit(user, "view_leaflet_text", item["patient_code"], message_id=message_id)
+    return {"items": await asyncio.to_thread(workbench.leaflets_for, item)}
 
 
 @app.post("/replies/{message_id}/review")

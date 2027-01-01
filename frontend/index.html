@@ -592,6 +592,7 @@
   #researcher-screen .s-info, #researcher-screen .s-unanswered { background: var(--c-unanswered); color: #fff; }
   #researcher-screen .s-check, #researcher-screen .s-no_answer, #researcher-screen .s-review { background: var(--c-check); color: #fff; }
   .hm-next .s-done { background: var(--c-done); color: #fff; }
+  #researcher-screen .s-spot { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
   .hm-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
   .hm-tile { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: start; border: 0; border-radius: 18px; padding: 18px 20px; text-align: left; cursor: pointer; min-height: 148px; }
   .hm-tile .n { font-size: 48px; line-height: 1.1; font-weight: 600; }
@@ -611,6 +612,17 @@
   .hm-feed button:hover { background: var(--surface-low); }
   .hm-feed .q { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hm-feed .m { font-size: 14px; color: var(--ink-2); white-space: nowrap; }
+
+  /* 每週抽查 */
+  .hm-spot { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 4px 18px; align-items: center; margin-top: 16px; }
+  .hm-spot > .wb-i { width: 34px; height: 34px; } .hm-spot.fin > .wb-i { color: var(--c-done); }
+  .hm-spot .sub { margin: 0; font-size: 15px; }
+  .wb-leaf { border: 1px solid #7a869e; border-radius: 12px; padding: 0 16px; }
+  .wb-leaf summary { min-height: 46px; display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; cursor: pointer; }
+  .wb-leaf summary::before { content: '＋'; } .wb-leaf[open] summary::before { content: '－'; }
+  .wb-leaf h5 { font-size: 16px; font-weight: 600; margin: 4px 0; }
+  .wb-leaf .txt { max-height: 340px; overflow-y: auto; white-space: pre-wrap; font-size: 16px; line-height: 1.75; background: var(--surface-low); border-radius: 10px; padding: 12px 14px; margin: 6px 0 16px; }
+  .wb-leaf .note { font-size: 15px; background: var(--t-care); color: #4a3200; border-radius: 10px; padding: 8px 12px; }
 
   /* 圖表：直條／橫條，數字直接標，滑過或用鍵盤停留可看細節，下方有數字表 */
   .ch-cols { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; height: 190px; list-style: none; border-bottom: 2px solid #7a869e; }
@@ -790,6 +802,7 @@
     .hm-next .bd { padding: 16px 18px; } .hm-next .bd strong { font-size: 20px; } .hm-next .go { padding: 0 18px 18px; }
     .hm-tiles { gap: 10px; } .hm-tile { padding: 14px; min-height: 124px; } .hm-tile .n { font-size: 38px; } .hm-tile .l { font-size: 17px; }
     .hm-feed button { grid-template-columns: auto minmax(0,1fr); } .hm-feed .m { grid-column: 2; }
+    .hm-spot { grid-template-columns: auto minmax(0,1fr); } .hm-spot .wb-btn { grid-column: 1 / -1; width: 100%; margin-top: 8px; }
     .wb-list-pane .wb-head { padding: 14px 16px 10px; }
     .wb-find { width: 100%; } #wb-q { flex: 1; width: auto; min-width: 0; }
     .wb-tabs { padding: 2px 16px 12px; flex-wrap: nowrap; overflow-x: auto; }
@@ -955,6 +968,7 @@
       <div id="home-next"><div class="wb-empty">載入中…</div></div>
       <h3 class="sec">還有哪些事</h3>
       <div class="hm-tiles" id="home-tiles"></div>
+      <div id="home-spot"></div>
       <h3 class="sec">最近狀況</h3>
       <div class="hm-grid">
         <div class="hm-col"><div class="hm-card"><h3>最新訊息</h3><p class="sub">LINE 和網頁的訊息都會自動出現，不用重新整理</p><ul class="hm-feed" id="home-feed"></ul></div>
@@ -1019,14 +1033,20 @@
       <div class="wb-head"><h2>研究資料</h2></div>
       <div class="wb-cards">
         <div class="kb-card"><h4>症狀統計</h4><div id="stats-box" class="wb-small">尚未載入</div></div>
-        <div class="kb-card"><h4>下載資料（CSV，可用 Excel 開啟）</h4>
-          <p class="admin-note">只有研究編號，沒有真實姓名。病人自己打的字已自動遮蔽個資，分析前仍請人工抽查。</p>
+        <div class="kb-card"><h4>處理情形</h4><div id="stats-care" class="wb-small">尚未載入</div></div>
+        <div class="kb-card wb-wide"><h4>下載資料</h4>
+          <p class="admin-note">只有研究編號，沒有真實姓名。研究人員寫成 R-1、R-2。打字的內容已自動遮蔽電話等個資，但人名和地址不一定遮得到，分析前請人工抽查。</p>
+          <div class="wb-exports"><button class="wb-btn" id="export-all" onclick="downloadFile('/export/all.zip', 'research-data.zip')">下載全部（zip）</button></div>
+          <p class="admin-note">裡面有下面全部的檔案，和說明每個欄位的「資料字典」。只要其中一項時，按下面的按鈕，用 Excel 開啟。</p>
           <div class="wb-exports">
+            <button class="wb-btn line" onclick="downloadCsv('participants')">研究對象</button>
             <button class="wb-btn line" onclick="downloadCsv('messages')">對話紀錄</button>
             <button class="wb-btn line" onclick="downloadCsv('symptom_scores')">症狀分數</button>
             <button class="wb-btn line" onclick="downloadCsv('alerts')">警示紀錄</button>
             <button class="wb-btn line" onclick="downloadCsv('staff_messages')">研究人員訊息</button>
-            <button class="wb-btn line" onclick="downloadCsv('comprehension_checks')">了解程度</button>
+            <button class="wb-btn line" onclick="downloadCsv('calls')">電話紀錄</button>
+            <button class="wb-btn line" onclick="downloadCsv('reviews')">回答核對結果</button>
+            <button class="wb-btn line" onclick="downloadCsv('config_versions')">系統版本</button>
           </div></div>
       </div>
     </section>
@@ -1122,10 +1142,12 @@
             <p>訊息只用來關心、協助就醫和說明衛教內容。不要下診斷、不要請病人調整用藥，也不要寫病人姓名。</p></article>
 
           <article id="hp-check"><h3>檢查 AI 的回答</h3>
-            <ol class="steps"><li><span>比對 AI 的回答和衛教單張。</span></li>
-              <li><span>正確：按 <kbd>沒有問題</kbd>。</span></li>
+            <ol class="steps"><li><span>按 <kbd>對照單張內容</kbd>，比對 AI 的回答和衛教單張。</span></li>
+              <li><span>正確：按 <kbd>正確</kbd>。</span></li>
               <li><span>有錯：按 <kbd>有錯，要更正</kbd>，寫下哪裡錯，再傳一則正確的說明給病人。病人已經收到的回答收不回來。</span></li></ol>
-            <p>其他看起來正常的回答，如果發現有錯，也可以在該則下面按「這則回答有問題」。</p>
+            <p>每一則 AI 回答下面都有這兩個按鈕，看到有錯隨時可以按。系統的固定文字（例如就醫指引）有問題時，按「這則回答有問題」。</p>
+            <p><b>本週抽查：</b>AI 有寫依據，不代表內容一定對。系統每週從前 7 天有寫依據的回答裡隨機抽 10 則（不夠就全部），放在首頁「本週抽查」，星期一換新的一批。一則一則對照單張，按 <kbd>正確</kbd> 或 <kbd>有錯，要更正</kbd>。這不急，不會算進要處理的數字，這週內看完就好。</p>
+            <p>「要檢查」超過 1 個工作日還沒看，清單上會寫紅色的「逾時」。</p>
             <p>標示「沒回覆」的，是病人傳了訊息卻沒收到任何回覆，通常是當時系統出錯。要聯絡就按 <kbd>要聯絡病人</kbd>，不用就按 <kbd>不用處理</kbd>。</p></article>
 
           <article id="hp-line"><h3>LINE 訊息</h3>
@@ -1138,7 +1160,8 @@
           <article id="hp-data"><h3>查紀錄與下載</h3>
             <ul><li><b>找一句話：</b>「病人訊息」上方可以搜尋內容或病人代號。</li>
               <li><b>看一位病人的全部對話：</b>到「病人紀錄」選代號。</li>
-              <li><b>下載資料：</b>到「研究資料」，按要下載的項目，用 Excel 開啟。</li></ul>
+              <li><b>下載資料：</b>到「研究資料」，按 <kbd>下載全部（zip）</kbd>。每個欄位的意思寫在裡面的「資料字典」。</li>
+              <li><b>沒有算進統計和下載的：</b>測試帳號、退出而且不同意使用資料的人、LINE 綁錯人那段時間的訊息。有幾筆會寫在畫面上。要處理的事不受影響，每一件都會列出來。</li></ul>
             <p>誰看了哪位病人、下載了什麼，都會留下紀錄。在「病人訊息」裡，同一位病人 10 分鐘內重複看只記一次。</p></article>
 
           <article id="hp-kb" data-admin><h3>換衛教資料</h3>
@@ -1218,30 +1241,46 @@ async function apiFetch(path, opts = {}) {
 
 // ── 統計 / 匯出（Phase 3a）──
 async function loadStats() {
-  const box = document.getElementById('stats-box');
-  box.textContent = '載入中…';
+  const box = document.getElementById('stats-box'), care = document.getElementById('stats-care');
+  box.textContent = care.textContent = '載入中…';
   try {
     const res = await fetch(`${API}/stats/overview`, { headers: { 'X-Auth-Token': authToken } });
-    if (!res.ok) { box.textContent = res.status === 403 ? '權限不足' : '載入失敗'; return; }
-    const d = await res.json();
+    if (!res.ok) { box.textContent = care.textContent = res.status === 403 ? '權限不足' : '載入失敗'; return; }
+    const d = await res.json(), ex = d.excluded;
     let html = `<div>病人 <b>${d.patients}</b> 位，緊急 <b>${d.alerts.high}</b> 次，不舒服 <b>${d.alerts.medium}</b> 次</div>`;
     html += d.symptoms.length ? '<table class="wb-table"><tr><th>症狀</th><th>評估次數</th><th>平均嚴重度</th><th>7 分以上</th></tr>'
       + d.symptoms.map(x => `<tr><td>${escHtml(x.name)}</td><td>${x.n}</td><td>${x.avg_score ?? '—'}</td><td>${x.severe_n}</td></tr>`).join('') + '</table>'
       : '<div>還沒有症狀分數</div>';
+    html += leftOut(ex.messages + ex.alerts + ex.symptom_scores, `訊息 ${ex.messages} 則、警示 ${ex.alerts} 筆、症狀分數 ${ex.symptom_scores} 筆`);
     box.innerHTML = html;
-  } catch { box.textContent = '無法連線伺服器'; }
+    care.innerHTML = contactStats(d.first_contact) + spotStats(d.spot_weeks);
+  } catch { box.textContent = care.textContent = '無法連線伺服器'; }
+}
+const leftOut = (n, text) => n ? `<p class="admin-note">沒有算進去：${text}（測試帳號、退出或 LINE 綁錯人）</p>` : '';
+function contactStats(c) {
+  const limit = c.limit_min % 60 ? `${c.limit_min} 分鐘` : `${c.limit_min / 60} 小時`;
+  return `<div id="stats-contact">緊急警示於服務時段 ${limit}內聯絡：<b>${c.in_time}／${c.total}</b>${c.waiting ? `（另有 ${c.waiting} 筆還在時限內）` : ''}</div>
+    <p class="admin-note">聯絡＝傳出訊息或打電話，不代表病人已經看到或接聽。LINE 沒送到的不算。下班時間不計時。</p>`;
+}
+function spotStats(weeks) {
+  return '<div style="margin-top:14px"><b>每週抽查</b></div>' + (weeks.length
+    ? `<table class="wb-table" id="stats-spot"><tr><th>那一週的星期一</th><th>抽出</th><th>已核對</th><th>正確</th><th>有錯</th></tr>${weeks.map(w =>
+        `<tr><td>${escHtml(w.week)}</td><td>${w.total}</td><td>${w.done}</td><td>${w.ok}</td><td>${w.issue}</td></tr>`).join('')}</table>`
+    : '<div>還沒有抽查過</div>');
 }
 
-async function downloadCsv(table) {
+const downloadCsv = (table) => downloadFile(`/export/${table}.csv`, `${table}.csv`);
+async function downloadFile(path, name) {
   try {
-    const res = await fetch(`${API}/export/${table}.csv`, { headers: { 'X-Auth-Token': authToken } });
-    if (!res.ok) { alert(res.status === 403 ? '權限不足' : '匯出失敗'); return; }
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
+    const res = await fetch(API + path, { headers: { 'X-Auth-Token': authToken } });
+    if (!res.ok) { alert(res.status === 403 ? '權限不足' : '下載失敗，請再試一次'); return; }
+    name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '')?.[1] || name;
+    const url = URL.createObjectURL(await res.blob());
     const a = document.createElement('a');
-    a.href = url; a.download = `${table}.csv`;
+    a.href = url; a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     URL.revokeObjectURL(url);
+    toast(`已下載 ${name}`);
   } catch { alert('無法連線伺服器'); }
 }
 
@@ -1546,8 +1585,8 @@ const STATE = {
   check: { name: '要檢查', icon: 'check', desc: 'AI 的回答沒有寫清楚依據，或病人沒收到回覆' },
 };
 const KIND = { high: '緊急', medium: '不舒服', info: '沒答到', check: '要檢查', no_answer: '沒回覆', review: '要更正',
-               assessment: '症狀詢問', to_staff: '回覆您', ok: '正常', pending: '回答中' };
-const KIND_ICON = { high: 'urgent', medium: 'care', info: 'help', check: 'check', no_answer: 'check', review: 'check', done: 'done', ok: 'done' };
+               assessment: '症狀詢問', to_staff: '回覆您', ok: '正常', pending: '回答中', spot: '待核對' };
+const KIND_ICON = { high: 'urgent', medium: 'care', info: 'help', check: 'check', no_answer: 'check', review: 'check', spot: 'check', done: 'done', ok: 'done' };
 const TODO_TEXT = { high: '確認病人是否已經就醫', medium: '傳訊息關心病人的狀況', info: '回答病人，或告訴病人該問誰',
                     check: '看一下 AI 的回答對不對', no_answer: '病人沒有收到回覆，確認要不要聯絡', review: '傳訊息向病人更正' };
 const icon = (n) => `<svg class="wb-i" aria-hidden="true"><use href="#i-${n}"/></svg>`;
@@ -1561,7 +1600,7 @@ async function loadHome() {
     const res = await apiFetch('/home');
     if (!res.ok) throw new Error();
     const d = await res.json();
-    WB.counts = d.counts;
+    WB.counts = d.counts; WB.spot = d.spot;
     renderNotifyState(d.notify); renderNavCount(); renderHome(d);
   } catch {
     const box = document.getElementById('home-next');
@@ -1598,8 +1637,20 @@ function renderHome(d) {
       <span class="q">${escHtml(oneLine(i.question))}</span>
       <span class="m">${channelTag(i.channel)} ${escHtml(i.patient_code)}・${escHtml(shortTime(i.ts))}</span></button></li>`).join('')
     || '<li class="wb-empty">還沒有病人傳訊息</li>');
+  setHtml('home-spot', spotCard(d.spot));
   setHtml('home-charts', trendChart(d) + outcomeChart(d));
   setHtml('home-symptoms', symptomChart(d));
+}
+
+// 每週抽查：不急，所以不放進上面四格，也不算進要處理的數字
+function spotCard(w) {
+  if (!w.on && !w.total) return '';
+  const left = w.total - w.done, fin = w.total > 0 && !left;
+  const text = !w.total ? '這週還沒有可以抽查的回答。有病人提問後會自動抽出。'
+    : fin ? `這週都看完了：正確 ${w.ok} 則，有錯 ${w.issue} 則` : `還有 ${left} 則沒看。對照單張，看 AI 說的對不對。不急，這週內看完就好。`;
+  return `<div class="hm-card hm-spot${fin ? ' fin' : ''}">${icon(fin ? 'done' : 'check')}
+      <div><h3>本週抽查 ${w.total ? `${w.done}／${w.total}` : ''}</h3><p class="sub">${text}</p></div>
+      ${w.total ? `<button class="wb-btn line" id="home-spot-go" onclick="startTodo('spot')">${fin ? '看清單' : '開始抽查'}</button>` : ''}</div>`;
 }
 
 // 內容沒變就不重畫，避免打斷正在用鍵盤或滑鼠看圖的人
@@ -1618,7 +1669,7 @@ function trendChart(d) {
   const sum = t => t.line + t.web + t.other, max = Math.max(1, ...d.trend.map(sum)), old = d.trend.some(t => t.other);
   const parts = [['line', 'LINE', 'var(--ink)'], ['web', '網頁', '#6f86b5'], ...(old ? [['other', '舊資料，未記錄來源', '#c3cad9']] : [])];
   const px = n => n ? Math.max(4, Math.round(n / max * 150)) : 0;
-  return `<div class="hm-card"><h3>近 7 天病人訊息</h3><p class="sub">共 ${d.messages} 則，來自 ${d.patients} 位病人</p>
+  return `<div class="hm-card"><h3>近 7 天病人訊息</h3><p class="sub">共 ${d.messages} 則，來自 ${d.patients} 位病人${d.excluded ? `。沒有算進去 ${d.excluded} 則（測試帳號、退出或 LINE 綁錯人）` : ''}</p>
     <ul class="ch-cols">${d.trend.map((t, i) => { const tip = `${label(t, i)}\n` + parts.map(([k, n]) => `${n} ${t[k]} 則`).join('\n');
       return `<li tabindex="0" data-tip="${escAttr(tip)}" aria-label="${escAttr(tip.replace(/\n/g, '，'))}"><span class="v">${sum(t) || ''}</span><span class="b">${
         parts.slice().reverse().filter(([k]) => t[k]).map(([k]) => `<i class="k-${k}" style="height:${px(t[k])}px"></i>`).join('')}</span></li>`; }).join('')}</ul>
@@ -1670,7 +1721,8 @@ async function startTodo(view) {
   resetFind(view);
   showView('replies', { load: false });
   await loadReplies();
-  if (view !== 'all' && WB.items.length) wbOpen(itemKey(WB.items[0]));
+  const first = view === 'spot' ? WB.items.find(i => !i.review) : WB.items[0];
+  if (view !== 'all' && first) wbOpen(itemKey(first));
 }
 async function openMessage(id) {
   if (!dropDraft('m' + id)) return;
@@ -1711,9 +1763,9 @@ function refreshView(patient) {
 // ── 病人訊息（GET /replies，backend/workbench.py）──
 let WB = { view: 'todo', q: '', patient: '', items: [], counts: {}, more: false, cur: null, seq: 0 };
 let staffDraft = null;      // 打到一半的字：{ type: 'message'|'issue', key, id, level, text, sending, error }。畫面自動更新時不會消失
-const WB_TABS = [['todo', '全部要處理'], ['urgent', '緊急'], ['care', '不舒服'], ['unanswered', '沒答到'], ['check', '要檢查'], ['all', '所有訊息']];
+const WB_TABS = [['todo', '全部要處理'], ['urgent', '緊急'], ['care', '不舒服'], ['unanswered', '沒答到'], ['check', '要檢查'], ['spot', '本週抽查'], ['all', '所有訊息']];
 const WB_EMPTY = { todo: '都處理完了，目前沒有要處理的事', urgent: '目前沒有緊急的事', care: '目前沒有需要關心的病人',
-                   unanswered: '目前沒有沒答到的問題', check: '目前沒有要檢查的回答', all: '還沒有病人傳訊息' };
+                   unanswered: '目前沒有沒答到的問題', check: '目前沒有要檢查的回答', spot: '這週還沒有可以抽查的回答', all: '還沒有病人傳訊息' };
 const QUALITY_WHY = {
   uncited: '回答沒有標出依據哪一份單張，請核對內容是否正確。',
   citation_mismatch: '回答標註的單張不在這次提供給 AI 的資料裡，請核對內容是否正確。',
@@ -1756,7 +1808,7 @@ async function loadReplies({ more = false } = {}) {
     const last = d.items.length ? d.items[d.items.length - 1].id : 0;
     const older = WB.view === 'all' && d.more ? WB.items.filter(i => i.id < last) : [];     // 已展開超過一次能更新的筆數：保留後面的
     WB.items = more ? WB.items.concat(d.items) : d.items.concat(older);
-    WB.counts = d.counts;
+    WB.counts = d.counts; WB.spot = d.spot;
     if (more || !older.length) WB.more = d.more;
     renderNotifyState(d.notify);
     if (WB.cur) {
@@ -1790,8 +1842,9 @@ function renderNavCount() {
 function renderReplies() {
   const c = WB.counts;
   renderNavCount();
-  document.getElementById('wb-tabs').innerHTML = WB_TABS.map(([k, label]) =>
-    `<button aria-pressed="${WB.view === k}" data-k="${k}" onclick="wbTab(this.dataset.k)">${STATE[k] ? icon(STATE[k].icon) : ''}${label} <b>${Number(c[k] || 0)}</b></button>`).join('');
+  const spot = WB.spot || { total: 0, done: 0 };
+  document.getElementById('wb-tabs').innerHTML = WB_TABS.filter(([k]) => k !== 'spot' || spot.on || spot.total).map(([k, label]) =>
+    `<button aria-pressed="${WB.view === k}" data-k="${k}" onclick="wbTab(this.dataset.k)">${STATE[k] ? icon(STATE[k].icon) : ''}${label} <b>${k === 'spot' ? `${spot.done}／${spot.total}` : Number(c[k] || 0)}</b></button>`).join('');
   const box = document.getElementById('wb-rows');
   const focused = box.contains(document.activeElement) ? document.activeElement.dataset.key : null;
   const filtered = WB.q || WB.patient;
@@ -1803,18 +1856,19 @@ function renderReplies() {
 }
 
 function rowHtml(i) {
-  const open = i.alerts.filter(a => !a.ack_at), late = open.some(a => a.overdue);
+  const open = i.alerts.filter(a => !a.ack_at), late = i.check_overdue || open.some(a => a.overdue);
   const call = open.some(a => a.contact.state === 'call'), replied = open.some(a => a.contact.state === 'replied');
   const waiting = open.some(a => a.contact.state === 'waiting');
   const state = call ? '<span class="late">請打電話</span>' : replied ? '病人已回覆' : late ? '<span class="late">逾時</span>' : waiting ? (i.kind === 'info' || i.kind === 'review' ? '已傳訊息，還沒結案' : '等病人回覆') : '';
   const handled = !i.todo && (i.review || i.alerts.length);
   return `<button class="wb-row${WB.cur && itemKey(WB.cur) === itemKey(i) ? ' sel' : ''}" data-key="${itemKey(i)}" onclick="wbOpen(this.dataset.key)">
-      ${handled ? kindTag('done', '已處理') : kindTag(i.kind, kindName(i))}
+      ${WB.view === 'spot' ? spotTag(i) : handled ? kindTag('done', '已處理') : kindTag(i.kind, kindName(i))}
       <span class="q">${escHtml(oneLine(i.question || i.alerts[0].trigger))}</span>
       <span class="who">${state ? state + '・' : ''}${alertNo(i)}${channelTag(i.channel)} ${escHtml(i.patient_code)}・${escHtml(shortTime(i.ts))}</span>
       <span class="a">${i.answer ? escHtml(oneLine(i.answer).slice(0, 120)) : '尚未回覆'}</span>
     </button>`;
 }
+const spotTag = (i) => !i.review ? kindTag('spot') : i.review.verdict === 'ok' ? kindTag('done', '正確') : kindTag('review', '有錯');
 // LINE／email 通知只寫警示編號，清單上要找得到同一個編號
 const alertNo = (i) => i.alerts.filter(a => a.level === 'high' && !a.ack_at).map(a => `編號 ${Number(a.id)}・`).join('');
 const oneLine = (s) => String(s || '').replace(/\s+/g, ' ');
@@ -1866,6 +1920,7 @@ function renderDetail() {
   }
   const old = document.getElementById('staff-text');
   const caret = old && document.activeElement === old ? [old.selectionStart, old.selectionEnd] : null;
+  const scrolled = [...box.querySelectorAll('.wb-leaf .txt')].map(x => x.scrollTop);
   const open = i.alerts.filter(a => !a.ack_at), closed = i.alerts.filter(a => a.ack_at);
   const why = i.id && (i.alerts.some(a => a.level === 'info') ? UNANSWERED_WHY
     : i.answer ? QUALITY_WHY[i.quality] || '' : i.needs_check ? '病人送出這則訊息後沒有收到任何回覆。' : '');
@@ -1875,7 +1930,7 @@ function renderDetail() {
   }).join('');
   box.innerHTML = `<div class="wb-d">
       <div class="wb-d-head"><button class="wb-link wb-back" onclick="wbBack()">← 清單</button>
-        ${i.todo || !(i.review || i.alerts.length) ? kindTag(i.kind, kindName(i)) : kindTag('done', '已處理')}<h3 tabindex="-1">${escHtml(i.patient_code)}</h3>
+        ${WB.view === 'spot' && !i.todo ? spotTag(i) : i.todo || !(i.review || i.alerts.length) ? kindTag(i.kind, kindName(i)) : kindTag('done', '已處理')}<h3 tabindex="-1">${escHtml(i.patient_code)}</h3>
         ${channelTag(i.channel)}<span class="adm-meta">${escHtml(fmtTime(i.ts))}</span></div>
       ${i.id ? `<div class="wb-step"><b>1</b>看病人說了什麼</div><div class="wb-qa">
         <div class="wb-say p"><small>病人</small>${escHtml(i.question)}</div>
@@ -1884,12 +1939,14 @@ function renderDetail() {
       ${why ? `<p class="wb-why">${why}</p>` : ''}
       ${i.todo ? `<div class="wb-step"><b>${i.id ? 2 : 1}</b>要做的事</div>` : ''}
       ${open.map(a => alertHtml(a, key)).join('')}
+      ${leafletHtml(i)}
       ${i.id ? checkHtml(i, key) : ''}
       ${closed.map(a => `<div class="wb-done">${escHtml(a.ack_by)} 已於 ${escHtml(fmtTime(a.ack_at))} 處理：${escHtml(a.trigger)}${contactHtml(a, true)}
         <button class="wb-link" onclick="reopenAlert(${Number(a.id)})">按錯了，重新列入要處理</button></div>`).join('')}
       <button class="wb-link" style="align-self:flex-start" data-code="${escHtml(i.patient_code)}" onclick="openPatient(this.dataset.code)">看 ${escHtml(i.patient_code)} 的完整對話</button>
       ${i.todo ? `<button class="wb-link" onclick="openHelp('${HELP_FOR[i.kind] || 'hp-start'}')">不知道怎麼做？看說明</button>` : ''}
     </div>`;
+  box.querySelectorAll('.wb-leaf .txt').forEach((x, n) => { x.scrollTop = scrolled[n] || 0; });      // 自動更新時不要跳回單張開頭
   lockButtons();
   const ta = document.getElementById('staff-text');
   if (ta && staffDraft && (caret || staffDraft.focus)) {
@@ -1922,6 +1979,39 @@ function alertHtml(a, key) {
     </div>`;
 }
 
+// 對照單張內容（GET /replies/{id}/leaflets）：只能看。抽查時直接打開，其他時候按了才載入
+let leaf = { id: 0, open: false, items: null, error: false };
+function leafletHtml(i) {
+  if (!i.id || !i.sources.length || !i.answer) return '';
+  if (leaf.id !== i.id) leaf = { id: i.id, open: WB.view === 'spot' && !i.review, items: null, error: false };
+  if (leaf.open && !leaf.items && !leaf.error) loadLeaflets();
+  const body = leaf.error ? '<p class="note">沒有載入成功。<button class="wb-link" onclick="loadLeaflets()">再試一次</button></p>'
+    : !leaf.items ? '<p>載入中…</p>' : leaf.items.map(x => x.missing ? `<h5>${escHtml(x.code)}</h5><p class="note">系統裡找不到這份單張，請對照紙本。</p>`
+      : `<h5>${escHtml(x.code)} ${escHtml(x.title)}${x.doc_version ? `・${escHtml(x.doc_version)}` : ''}</h5>
+        ${x.same ? '' : `<p class="note">${x.recorded_version ? `這則回答當時用的是 ${escHtml(x.recorded_version)}，現在已經找不到。` : '當時沒有記下單張版本。'}下面是目前的內容，可能和當時不同。</p>`}
+        <div class="txt" tabindex="0" role="region" aria-label="${escAttr(`${x.code} 單張內容`)}">${escHtml(x.text)}</div>`).join('');
+  return `<details class="wb-leaf" ${leaf.open ? 'open' : ''} ontoggle="leafToggle(this.open)"><summary>對照單張內容</summary><div aria-live="polite">${body}</div></details>`;
+}
+function leafToggle(open) {
+  if (leaf.open === open) return;
+  leaf.open = open;
+  if (open && !leaf.items) renderDetail();
+}
+async function loadLeaflets() {
+  const mine = leaf;
+  if (mine.busy) return;
+  mine.busy = true; mine.error = false;
+  try {
+    const res = await apiFetch(`/replies/${mine.id}/leaflets`);
+    if (!res.ok) throw new Error();
+    mine.items = (await res.json()).items;
+  } catch { mine.error = true; }
+  mine.busy = false;
+  if (leaf === mine) renderDetail();
+}
+
+// AI 自己寫的回答才需要判斷對錯；就醫指引、轉介等固定文字只留「這則回答有問題」
+const AI_WROTE = ['grounded', 'uncited', 'citation_mismatch', 'deflected_off_source', 'safety_escalation'];
 // 核對這則回答
 function checkHtml(i, key) {
   if (staffDraft && staffDraft.type === 'issue' && staffDraft.key === key) {
@@ -1934,9 +2024,9 @@ function checkHtml(i, key) {
         <div class="wb-btns"><button class="wb-btn" onclick="sendReview('issue')" ${d.sending ? 'disabled' : ''}>下一步</button>
           <button class="wb-btn line" onclick="closeCompose()" ${d.sending ? 'disabled' : ''}>取消</button></div></div>`;
   }
-  const rv = i.review && `${escHtml(i.review.account)} 已於 ${escHtml(fmtTime(i.review.ts))} ${i.review.verdict === 'ok' ? (i.answer ? '核對，沒有問題' : '標記不用處理') : `${i.answer ? '標記有問題' : '標記要聯絡病人'}${i.review.note ? '：' + escHtml(i.review.note) : ''}`}`;
-  if (i.needs_check) return `<div class="wb-act"><h4>${i.answer ? 'AI 這樣回答，對嗎？' : '要聯絡這位病人嗎？'}</h4>
-      <div class="wb-btns"><button class="wb-btn" onclick="sendReview('ok')">${i.answer ? '沒有問題' : '不用處理'}</button>
+  const rv = i.review && `${escHtml(i.review.account)} 已於 ${escHtml(fmtTime(i.review.ts))} ${i.review.verdict === 'ok' ? (i.answer ? '核對：正確' : '標記不用處理') : `${i.answer ? '核對：有錯' : '標記要聯絡病人'}${i.review.note ? '：' + escHtml(i.review.note) : ''}`}`;
+  if (i.needs_check || (i.answer && !i.review && AI_WROTE.includes(i.quality))) return `<div class="wb-act"><h4>${i.answer ? 'AI 這樣回答，對嗎？' : '要聯絡這位病人嗎？'}</h4>
+      <div class="wb-btns"><button class="wb-btn" onclick="sendReview('ok')">${i.answer ? '正確' : '不用處理'}</button>
         <button class="wb-btn line" data-key="${key}" onclick="${i.answer ? 'openIssue(this.dataset.key)' : "sendReview('issue')"}">${i.answer ? '有錯，要更正' : '要聯絡病人'}</button></div></div>`;
   return (rv ? `<div class="wb-done">${rv}</div>` : '') + (i.answer && !i.alerts.some(a => !a.ack_at)
     ? `<button class="wb-link wb-issue" style="align-self:flex-start" data-key="${key}" onclick="openIssue(this.dataset.key)">這則回答有問題</button>` : '');
@@ -1988,8 +2078,10 @@ async function nextTodo(done) {
   const mine = !!WB.cur && itemKey(WB.cur) === done;
   await loadReplies();
   const gone = mine && !WB.cur && done.startsWith('a');        // 沒有原始訊息的警示，處理完就不在清單裡
-  if (WB.view === 'all' || (!gone && (!WB.cur || itemKey(WB.cur) !== done || WB.cur.todo))) return;
-  WB.cur = WB.items[0] || null;      // 待處理清單已照急迫程度排序，一律接最急的那一則
+  const spot = WB.view === 'spot';
+  if (WB.view === 'all' || (!gone && (!WB.cur || itemKey(WB.cur) !== done || (spot ? !WB.cur.review : WB.cur.todo)))) return;
+  WB.cur = (spot ? WB.items.find(i => !i.review) : WB.items[0]) || null;      // 待處理清單已照急迫程度排序，一律接最急的那一則
+  if (spot && !WB.cur) toast('本週抽查都看完了');
   pane.toggle('open', open && !!WB.cur);      // 手機：還有下一則就留在內容頁，做完了才回清單
   renderReplies();
   detailTop();

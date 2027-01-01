@@ -192,12 +192,15 @@ def parse_severity(text: str) -> int | None:
 
 
 # ── 狀態機 ────────────────────────────────────────────────────────
+def first_question(proto: Protocol) -> str:
+    return (f"聽起來您有「{proto.name}」的不舒服，我先簡單了解一下狀況。"
+            f"如果 0 分是完全不會、10 分是最嚴重，您會給幾分呢？")
+
+
 def start(patient_code: str, proto: Protocol) -> AssessmentResult:
     db.set_assessment_state(patient_code, proto.key, "ask_severity", {})
     db.log_event("assessment_start", patient_code, {"symptom": proto.key})
-    q = (f"聽起來您有「{proto.name}」的不舒服，我先簡單了解一下狀況。"
-         f"如果 0 分是完全不會、10 分是最嚴重，您會給幾分呢？")
-    return AssessmentResult(reply=q, symptom=proto.key, choices=SEVERITY_CHOICES)
+    return AssessmentResult(reply=first_question(proto), symptom=proto.key, choices=SEVERITY_CHOICES)
 
 
 def advance(patient_code: str, state: dict, message: str, dept: str | None = None) -> AssessmentResult:

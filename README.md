@@ -244,7 +244,8 @@ PRIMARY_MODEL=claude-sonnet-5
 |---|---|
 | `GET /stats/overview` | 世代總覽：病患數、各症狀平均/嚴重度、紅旗數、回答品質分布 |
 | `GET /stats/patient/{code}` | 個別病患症狀時間序列 |
-| `GET /export/{table}.csv` | 去識別化 CSV（symptom_scores / messages / alerts / comprehension_checks） |
+| `GET /export/all.zip` | 全部去識別化 CSV＋資料字典＋匯出說明 |
+| `GET /export/{table}.csv` | 單一 CSV；表與欄位定義在 `backend/stats.py` 的 `EXPORTS` |
 
 **去識別化**：所有統計與匯出只用假名代號（P001…），永不輸出真實姓名。
 研究者頁新增「症狀統計」與「CSV 匯出」區。設計見
