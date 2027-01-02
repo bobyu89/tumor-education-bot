@@ -17,7 +17,7 @@
 - 匯出欄位與資料字典只定義在 `stats.EXPORTS`；排除規則只在 `study.filter_data()`（待處理清單不套用）；研究人員一律輸出成 R-1、R-2。
 - 臨床審查表 `scripts/export_review.py`、獨立測試 `scripts/validate_cases.py`（不可寫入 `redflag_cases.json`）；兩者需要 openpyxl，正式環境不裝。
 - 個資遮蔽規則單一來源是 `backend/pii.py`：病患說的話送進 LLM 前與匯出研究資料時都要經過它；本機資料庫保留原文。改規則要跑 `test_pii.py`（臨床數值不可被遮）。
-- 紅旗漏接的第二道防線：模型輸出 `[緊急就醫]`（`prompt.EMERGENCY_MARK`）→ `chat_service` 回固定就醫指引並建立 HIGH 警示。
+- 紅旗漏接的第二道防線：模型輸出 `[緊急就醫]`（`prompt.EMERGENCY_MARK`）→ `chat_service` 回固定就醫指引並建立 HIGH 警示。給模型的急症清單（`SAFETY_BOUNDARY` 第 1 條）要和 `redflag.HIGH_PHYSICAL` 的類別、科別體溫門檻一致（`test_redflag.py` 檢查）；改了先用 `validate_cases.py docs/knowledge/AI緊急判斷_邊界句.csv --ai` 測（要金鑰、會花錢）。不可照 `緊急症狀測試句_2027-01.csv` 漏掉的句子去改。
 - 緊急（HIGH）警示自動通知研究人員：`backend/staff_notify.py`，對象由管理者在網頁設定（`staff_contacts`，schema v8）；LINE 沿用同一個官方帳號，email 用 `SMTP_*`。通知內容只能有警示編號與時間（每日狀態通知只有件數、系統通知只有系統狀態），不可加入病患代號、症狀或對話。服務時段內過 `ALERT_SECOND_NOTICE_MIN`（45）分鐘沒有人聯絡，再通知一次；每個上班日 08:00 傳一則件數（沒有待處理也傳，沒收到代表系統可能停了）。
 - 研究人員從後台傳訊息給病患：`backend/staff_chat.py`（`POST /alerts/{id}/message`，schema v9 `staff_messages`）。訊息不進 `messages`、不送外部 AI；病患在等待回覆期間說的第一句話視為回覆，照樣篩紅旗但回固定文字。緊急警示過 `STAFF_REPLY_WAIT_MIN`（60）分鐘沒回覆，提醒研究人員改打電話（病患回覆「還沒就醫」等之後再傳的訊息重新計時；回覆「已經就醫」「已經好多了」就不催）；這個時限與 `ALERT_SLA_HIGH_MIN`（60）都與同意書一致，改了要一起改。
 - 時限只算服務時段（`backend/service_hours.py`：週一至週五 08:00–17:00，假日由管理者在網頁填，存 `app_settings`）；病患看到的時段文字寫在 `safety_text.SERVICE_HOURS`，兩邊不同時測試會失敗。

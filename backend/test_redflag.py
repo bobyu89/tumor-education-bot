@@ -111,9 +111,9 @@ check("少欄位、等級寫錯、空檔、不支援的格式都說明原因", "
       and _bad(_file("")) and "沒有句子" in _bad(_file("句子,應判等級\n")) and _bad(_dir / "x.docx"))
 check("不是 UTF-8 的 CSV 會提示怎麼存", "UTF-8" in _bad(_file("句子,應判等級\n發燒,緊急\n", enc="big5")))
 check("找不到檔案、沒有金鑰：不執行", vc.main([str(_dir / "none.csv")]) == 2 and (vc.settings.LLM_PROVIDER == "anthropic" or vc.main([str(src), "--ai"]) == 2))
-_sent = []
+_sent, _hist = [], []
 def _gen(system, history, text, model):
-    _sent.append(text)
+    _sent.append(text); _hist.append(history)
     if "壞掉" in text:
         raise RuntimeError("x")
     return SimpleNamespace(text="[緊急就醫]" if "抓不到" in text else "可以（ONC-17）")
@@ -123,10 +123,23 @@ try:
     rs = [{"row": i, "text": t, "expect": e} for i, (t, e) in enumerate(
         [("我胸痛", "high"), ("這句規則抓不到 0912345678", "high"), ("這句會壞掉", "high"), ("今天天氣真好", "none"), ("我一直拉肚子", "none")])]
     vc.run(rs, vc.settings.DEFAULT_DEPARTMENT, SimpleNamespace(generate=_gen))
+    _n, _edge = len(_sent), vc.read_rows(_file("句子,應判等級,之前說過\n可以吃水果嗎,一般,我發燒39度\n可以吃水果嗎,一般,\n"))
+    vc.run(_edge, vc.settings.DEFAULT_DEPARTMENT, SimpleNamespace(generate=_gen))
 finally:
     vc.kb.mode_for, vc.kb.full_docs = _kb
 check("AI 補抓規則漏掉的；規則抓到的不送 AI", [r["got"] == "high" for r in rs] == [True, True, False, False, False] and "我胸痛" not in _sent, str(rs))
-check("送給 AI 前遮蔽個資；會先問症狀的句子不送", not any("0912345678" in t or "拉肚子" in t for t in _sent) and len(_sent) == 3, str(_sent))
+check("送給 AI 前遮蔽個資；會先問症狀的句子不送", not any("0912345678" in t or "拉肚子" in t for t in _sent) and _n == 3, str(_sent))
+check("「之前說過」只給 AI 當之前的對話", len(_edge) == 2 and sorted(len(h) for h in _hist[_n:]) == [0, 2] and all("119" in h[1]["content"] for h in _hist[_n:] if h))
+_rule = vc.prompt.safety_boundary("line", "請撥 119").split("\n2. ")[0]                   # 只看第 1 條；第 2 條也有「止痛藥」
+_ai_covers = {"cardiorespiratory": ["胸痛", "喘不過氣", "血氧 93"], "neuro": ["意識不清", "抽搐", "歪一邊", "頭痛持續很厲害"], "bleeding": ["出血止不住", "吐血", "黑便"],
+              "dehydration": ["7 次以上", "連水都喝不下", "站不穩"], "allergy": ["喉嚨變緊", "舌頭腫", "全身起疹子"], "injury": ["撞到頭", "骨折"],
+              "medication": ["嗎啡類止痛藥或止痛貼片"], "self_harm": ["想自傷"], "fever": ["發燒", "發冷發抖"]}
+_kinds = {c for c, _ in _rf.HIGH_PHYSICAL} | {"self_harm", "fever"}
+_gaps = [(k, w) for k in _kinds for w in _ai_covers.get(k, ["（沒有對照）"]) if w not in _rule]
+check("固定規則的每一類急症，給 AI 的安全規則都有寫", not _gaps, str(_gaps))
+_conf = vc.departments.get(vc.settings.DEFAULT_DEPARTMENT).redflag
+check("給 AI 的體溫門檻和科別設定相同", f"{_conf['temp_high']:g} 度以上" in _rule and f"{_conf['temp_medium']:g} 到" in _rule, str(_conf))
+check("給 AI 的規則只看最新這一則，舊症狀不重複警示", "最新的這一則" in _rule and "才不要再輸出" in _rule and "之前說過想自傷的" in _rule)
 check("AI 沒回應要寫在摘要", rs[2]["ai"].startswith("error") and "1 句 AI 沒有回應" in vc.summary(rs, src, vc.settings.DEFAULT_DEPARTMENT, True, vc.datetime.now()))
 check("題庫沒有被改動", _cases.read_bytes() == _before)
 

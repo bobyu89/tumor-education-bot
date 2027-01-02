@@ -172,7 +172,7 @@ async def _process(pid: str, text: str, channel: Channel) -> ChatResponse:
         elif ar.educate and fixed not in fixed_reply.TRIGGERS:
             lead = assessment.score_lead(_sym_name(ar.symptom, dept), ar.score)
             return await _rag_answer(pid, _edu_query(ar, dept), flag, msg_id, channel, lead=lead,
-                                     code=ar.doc_code, dept=dept)
+                                     code=ar.doc_code, dept=dept, said=ar.question or "")
         elif not ar.educate:
             return _assess_reply(pid, ar, flag)          # 病患中止評估
     if fixed:
@@ -280,11 +280,13 @@ def _edu_query(ar, dept: str | None = None) -> str:
 
 
 async def _rag_answer(pid: str, query_text: str, flag, msg_id: int, channel: Channel,
-                      *, lead: str = "", code: str | None = None, dept: str | None = None) -> ChatResponse:
+                      *, lead: str = "", code: str | None = None, dept: str | None = None,
+                      said: str = "") -> ChatResponse:
     """知識庫 → 品質前置 → LLM → 品質標記 → 落庫。一般問答與評估後衛教共用。
     知識庫依 kb.mode_for(dept)：rag = 檢索相關段落；cag = 本科全部單張（固定前段由 Claude 快取）。
     code：限制在單一衛教單張（評估後衛教用，症狀→單張對應是確定的，不該靠語意猜）。
-    dept：只用病患所屬科別的單張。"""
+    dept：只用病患所屬科別的單張。
+    said：病患自己說的話。query_text 是系統組的提問時要給，警示才看得到原話。"""
     profile = load_profile(pid)
     cag = kb.mode_for(dept) == "cag"
     if cag:
@@ -297,7 +299,7 @@ async def _rag_answer(pid: str, query_text: str, flag, msg_id: int, channel: Cha
         reply = deflect_reply(channel, _contact(dept))
         db.add_message(pid, "bot", reply, rag_sources=[], answer_quality="deflected_no_source")
         # 知識庫外提問進入護理端待處理清單（level=info，不推播、不承諾回覆）
-        db.add_alert(pid, f"知識庫外提問：{query_text[:40]}", "info", msg_id, notified_channels=[])
+        db.add_alert(pid, f"知識庫外提問：{(said or query_text)[:40]}", "info", msg_id, notified_channels=[])
         return _response(pid, reply, keywords=flag.matched_keywords)
 
     if channel == "line":
@@ -353,10 +355,10 @@ async def _rag_answer(pid: str, query_text: str, flag, msg_id: int, channel: Cha
                        answer_quality=label)
         await _notify({
             "type": "EMERGENCY_ALERT", "severity": "high",
-            "patient_id": pid, "channel": channel, "message": query_text,
+            "patient_id": pid, "channel": channel, "message": said or query_text,
             "keywords": [], "category": "other", "via": "llm",
             "timestamp": datetime.now(timezone.utc).isoformat(),
-        }, pid, f"模型判斷急症：{query_text[:40]}", "high", msg_id)
+        }, pid, f"模型判斷急症：{(said or query_text)[:40]}", "high", msg_id)
         db.log_event("redflag_high", pid, {"terms": [], "via": "llm", "channel": channel, "category": "other"})
         return _response(pid, reply, is_emergency=True)
     if label in ("llm_refusal", "deflected_unanswerable"):
@@ -369,7 +371,7 @@ async def _rag_answer(pid: str, query_text: str, flag, msg_id: int, channel: Cha
                        cache_read_tokens=result.cache_read_tokens, cache_write_tokens=result.cache_write_tokens,
                        refusal_category=result.refusal_category,
                        answer_quality=label, rag_doc_versions=versions)
-        db.add_alert(pid, f"衛教資料無法回答：{query_text[:40]}", "info", msg_id, notified_channels=[])
+        db.add_alert(pid, f"衛教資料無法回答：{(said or query_text)[:40]}", "info", msg_id, notified_channels=[])
         # 固定轉介文字不是依單張回答，不顯示來源（檢索結果仍記在 messages 供分析）
         return _response(pid, lead + reply, sources=[], keywords=flag.matched_keywords)
 
