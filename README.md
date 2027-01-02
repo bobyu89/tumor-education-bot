@@ -28,7 +28,7 @@
 
 **2026-11 同儕審查後修正（紅旗 v2 與警示確認）**：紅旗補上發燒（含體溫 ≥38°C 判讀）、出血、脫水、過敏、
 台語說法，否定改為子句內緊貼判斷；病患端不再宣稱「已通知」，LINE 聲明非 24 小時監看；
-警示據實記錄是否送達，護理端有未確認警示清單與確認（`GET /alerts`、`POST /alerts/{id}/ack`；按錯用 `POST /alerts/{id}/reopen` 復原）。
+警示據實記錄是否送達，護理端有未確認警示清單與確認（`GET /alerts`、`POST /alerts/{id}/ack`；按錯用 `POST /alerts/{id}/reopen` 復原）；打電話的結果用 `POST /alerts/{id}/call` 記錄，緊急警示結案要選處理結果。
 
 **研究工作台（2027-01）**：研究人員與管理者登入後的首頁，第一次用的人照畫面做就可以。
 - **首頁**：最上面只有一件「現在要做什麼」和「開始處理」；下面是四種待辦的數量（緊急、不舒服、沒答到、要檢查）、
@@ -37,13 +37,14 @@
   點開後分兩步：看病人說了什麼、要做的事（`backend/workbench.py`，`GET /replies`、`POST /replies/{id}/review`）。
 - **衛教資料**（管理者）：把 Word／PDF／Markdown 拖進來，系統自動讀出編號、版本和章節、切段；人核對後按「開始使用」，
   自動建立向量並接上 RAG。見 `docs/knowledge/單張管理後台.md`。
-- **使用說明**：內建說明書，可列印或存成 PDF。另有病人紀錄、研究資料（統計與 CSV）、帳號與通知（管理者）。
+- **使用說明**：內建說明書，可列印或存成 PDF。另有病人紀錄、研究資料（統計與 CSV）、病人管理與帳號與通知（管理者）。
 - 顏色只用來表示狀態，而且都同時有圖示和文字；圖表附數字表。
 
 **緊急**警示另外自動以 LINE／email 通知研究人員：管理者在網頁「緊急警示通知」設定對象，
 通知只含警示編號與時間（`backend/staff_notify.py`；email 需在 `.env` 填 `SMTP_*`）。
 研究人員可在警示旁**傳訊息給病患**（LINE；沒有綁定 LINE 的病患可能看不到，要改打電話），病患按按鈕回覆；緊急警示 1 小時沒回覆，
-系統會提醒研究人員改打電話（`backend/staff_chat.py`）。
+系統會提醒研究人員改打電話（`backend/staff_chat.py`）。時限只算服務時段（週一至週五 08:00–17:00，扣除放假日）；
+服務時段內 45 分鐘沒有人聯絡會再通知一次，每個上班日 08:00 另傳一則待處理件數。
 值班流程草案見 [`docs/ops/警示處理SOP_草案.md`](docs/ops/警示處理SOP_草案.md)。
 ⚠️ 紅旗詞庫尚未經臨床人員審核與獨立測試集驗證，仍不可讓真實病患使用。
 
@@ -54,18 +55,28 @@
 ```
 病患訊息
   → ① 紅旗瞬間篩檢（redflag.py）  HIGH → 立刻推播+固定回覆 → 結束
-  → ② RAG 查詢（rag.py + chroma_db）
-  → ③ 品質前置（quality.py）      無來源 → 轉介護理師
-  → ④ LLM 生成（llm_client.py）
-  → ⑤ 品質標記 → ⑥ 全部落 SQLite（db.py）
+  → ② 回覆研究人員（staff_chat.py）等待回覆期間的第一句話 → 固定文字 → 結束
+  → ③ 進行中的症狀評估（assessment.py）達門檻 → 警示
+  → ④ 固定回覆（fixed_reply.py）  道謝、使用說明、找研究人員、退出研究 → 結束
+  → ⑤ 新的症狀描述 → 開始評估    問嚴重度與次數
+  → ⑥ 知識庫（rag.py 或 kb.py）   無來源 → 轉介護理師
+  → ⑦ LLM 生成（llm_client.py）   模型判為急症 → 固定就醫指引
+  → ⑧ 品質標記（quality.py）→ 全部落 SQLite（db.py）
 ```
 
 | 模組 | 職責 |
 |---|---|
 | `backend/main.py` | FastAPI，`/chat` 流程與 API 路由 |
 | `backend/db.py` | SQLite 持久化，身分與研究資料分表 |
-| `backend/auth.py` | 帳密雜湊 + 角色（patient/researcher/admin） |
+| `backend/auth.py` | 帳密雜湊 + 角色（patient/researcher/admin）；研究人員帳號：一次性密碼、停用、重設 |
+| `backend/binding.py` | LINE 通行碼綁定；病人資料更正、結束參加 |
+| `backend/preflight.py`、`backend/config_version.py` | 收案前檢查；版本紀錄（模型、提示詞、規則、單張） |
 | `backend/redflag.py` | 紅旗偵測：關鍵字 + 否定 + 向量補充 |
+| `backend/fixed_reply.py`、`backend/safety_text.py` | 不經 AI 的固定回覆；病患端安全文字與研究人員常用文字 |
+| `backend/staff_notify.py`、`backend/staff_chat.py` | 通知研究人員；研究人員傳訊息給病患、電話紀錄 |
+| `backend/service_hours.py` | 服務時段與放假日（時限只算服務時段） |
+| `backend/workbench.py`、`backend/study.py`、`backend/stats.py` | 研究工作台、每週抽查；排除規則；匯出與資料字典 |
+| `backend/ai_status.py` | AI 中斷與恢復的通知 |
 | `backend/quality.py` | 回答品質閘 |
 | `backend/llm_client.py` | LLM 供應商抽象（anthropic：Sonnet 5.5 / Opus 5.5；google；mock） |
 | `backend/rag.py` | 向量檢索 |
@@ -162,7 +173,7 @@ python -X utf8 test_integration.py   # 整合測試（啟動/登入/紅旗/品�
 
 ### 綁定流程
 
-1. 管理者在工作台「帳號與通知」的「病人與 LINE 綁定」新增病患（只填代號與研究變項，**不收真名**）
+1. 管理者在工作台「病人管理」新增病患（只填代號與研究變項，**不收真名**）
 2. 按「發通行碼」→ 畫面顯示 8 碼通行碼（如 `K7RM-4QXP`），**只顯示一次**，交給病患
 3. 病患加入 LINE 官方帳號，在聊天室輸入通行碼 → 綁定完成，之後直接對話
 
@@ -244,7 +255,8 @@ PRIMARY_MODEL=claude-sonnet-5
 |---|---|
 | `GET /stats/overview` | 世代總覽：病患數、各症狀平均/嚴重度、紅旗數、回答品質分布 |
 | `GET /stats/patient/{code}` | 個別病患症狀時間序列 |
-| `GET /export/{table}.csv` | 去識別化 CSV（symptom_scores / messages / alerts / comprehension_checks） |
+| `GET /export/all.zip` | 全部去識別化 CSV＋資料字典＋匯出說明 |
+| `GET /export/{table}.csv` | 單一 CSV；表與欄位定義在 `backend/stats.py` 的 `EXPORTS` |
 
 **去識別化**：所有統計與匯出只用假名代號（P001…），永不輸出真實姓名。
 研究者頁新增「症狀統計」與「CSV 匯出」區。設計見

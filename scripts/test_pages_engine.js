@@ -103,6 +103,28 @@ say(s3, '我手麻'); r = say(s3, '我一直手麻');
 check('「一直」不當成 1 分，改為重問', /0 到 10/.test(r.reply));
 say(s3, '先不用了');
 
+title('程度詞與後端一致（backend/severity_cases.json）');
+const sev = JSON.parse(require('fs').readFileSync(path.join(__dirname, '..', 'backend', 'severity_cases.json'), 'utf8'));
+const sevBad = sev.filter(([t, n]) => E.parseSeverity(t, data) !== n);
+sevBad.forEach(([t, n]) => console.log('    ✗ ' + t + ' → ' + E.parseSeverity(t, data) + '，應為 ' + n));
+check(sev.length + ' 句全部與後端預期一致', sevBad.length === 0);
+
+title('症狀評估：確認一次、重問一次');
+const s5 = E.createSession(P('P001'));
+say(s5, '我手麻'); r = say(s5, '很麻');
+check('只說「很麻」→ 先確認', /7 分以上/.test(r.reply) && !s5.alerts.length);
+r = say(s5, '是');
+check('回答「是」→ 記 7 分', s5.scores.some((x) => x.score === 7));
+say(s5, '我手麻'); say(s5, '很麻'); r = say(s5, '不是');
+check('回答「不是」→ 請病患給分數', /幾分/.test(r.reply) && s5.assessment.step === 'ask_severity');
+say(s5, '3'); s5.assessment = null;
+say(s5, '我手麻'); say(s5, '嗯嗯'); r = say(s5, '白血球低可以運動嗎');
+check('重問後改問別的 → 直接回答、評估結束', s5.assessment === null && r.sources.length > 0);
+say(s5, '我手麻'); s5.assessment.at -= 3 * 3600 * 1000; r = say(s5, '白血球低可以運動嗎');
+check('隔 2 小時以上 → 當成新的問題', s5.assessment === null && r.sources.length > 0);
+say(s5, '我手麻'); r = say(s5, '我現在胸痛喘不過氣');
+check('緊急時結束評估', r.emergency && s5.assessment === null);
+
 title('長者語氣');
 const s2 = E.createSession(P('P002'));
 r = say(s2, '化療後掉頭髮會長回來嗎');

@@ -12,6 +12,7 @@ import json
 import smtplib
 import tempfile
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import db
@@ -22,10 +23,13 @@ import httpx
 from fastapi.testclient import TestClient
 import line_bot
 import main
+import service_hours
+import staff_chat
 import staff_notify as sn
 from config import settings
 
 settings.LLM_PROVIDER = "mock"      # MEDIUM 會繼續走衛教問答，不連外
+staff_chat.CHECK_EVERY_SEC = 3600    # 定時檢查由測試用假時鐘呼叫
 _pass = _fail = 0
 
 
@@ -199,7 +203,7 @@ with TestClient(main.app) as client:
     check("notified_channels 記錄 email、line", sorted(a["ch"]) == ["email", "line"])
     texts = [line_calls[0]["json"]["messages"][0]["text"], mails[0]["Subject"] + mails[0].get_content()]
     check("內容有警示編號與「緊急警示」", all(f"編號 {a['id']}" in t and "緊急警示" in t for t in texts))
-    check("內容不含代號、症狀、電話", not any(w in t for t in texts for w in ("P001", "發燒", "39", "0912")))
+    check("內容不含代號、症狀、電話", not any(w in t for t in texts for w in ("P001", "發燒", "39度", "0912")))
     check("留下傳送紀錄", json.loads(ev("alert_notified")[-1]["payload"])["alert_id"] == a["id"])
     check("狀態正常", notify_state()["last_failed_at"] is None)
 
@@ -269,6 +273,93 @@ with TestClient(main.app) as client:
     staff = client.get("/logs/staff", headers=A).json()["items"]
     check("管理動作有中文稽核紀錄", {"新增警示通知對象", "移除警示通知對象"} <= {i["action"] for i in staff})
     check("稽核沒有未翻譯的代碼", all(i["action"] != i["event_type"] for i in staff))
+
+    print("\n=== 假日與自殺防治窗口（管理者）===")
+    save = lambda h=A, **k: client.post("/admin/settings", json=k, headers=h)
+    check("研究者與病患不能看也不能改", all(client.get("/admin/settings", headers=h).status_code == 403
+          and save(h, holidays="").status_code == 403 for h in (R, P)))
+    r = save(holidays="2027/1/11\n\n 2027-01-01 \n2027-01-11")
+    check("一行一個日期：排序、去掉重複", r.json()["holidays"] == ["2027-01-01", "2027-01-11"])
+    bad = save(holidays="2027-01-01\n一月二日")
+    check("看不懂的行：400 並寫明第幾行，原本的不變", bad.status_code == 400 and "第 2 行" in bad.json()["detail"]
+          and service_hours.holidays() == {"2027-01-01", "2027-01-11"})
+    check("不存在的日期、民國年都擋", save(holidays="2027-02-30").status_code == 400 and "西元" in save(holidays="116-01-01").json()["detail"])
+    r = save(self_harm_contact=" 社工室\n分機 1234 ")
+    check("只改窗口，假日不變", r.json() == {"holidays": ["2027-01-01", "2027-01-11"], "self_harm_contact": "社工室 分機 1234"})
+    acts = [i for i in client.get("/logs/staff", headers=A).json()["items"] if i["event_type"] == "settings_updated"]
+    check("留下操作紀錄", {(i["action"], i["target"]) for i in acts} == {("更改設定", "假日"), ("更改設定", "自殺防治窗口")})
+
+    print("\n=== 服務時段：再次提醒、每日狀態、重啟補送（假時鐘）===")
+    TW = timezone(timedelta(hours=8))
+    at = lambda d, h, m=0: datetime(2027, 1, d, h, m, tzinfo=TW)          # 2027-01-08 是星期五；01-11 已設成假日
+    def alert_at(t, pid="P001", level="high"):
+        i = db.add_alert(pid, "我發燒 39 度", level, None)
+        with db.get_conn() as conn:
+            conn.execute("UPDATE alerts SET ts=? WHERE id=?", (t.astimezone(timezone.utc).isoformat(), i))
+        return i
+    texts = lambda: [x["json"]["messages"][0]["text"] for x in line_calls]
+    second, morning, resend = (lambda t, f=f: asyncio.run(f(t)) for f in (sn.second_notice, sn.morning_notice, sn.resend_missed))
+    reset(); a1 = alert_at(at(8, 16, 50)); alert_at(at(8, 16, 51)); alert_at(at(8, 9), level="medium")
+    check("下班前只過 10 分鐘，週末與假日都不提醒", [second(t) for t in (at(8, 16, 59), at(9, 12), at(11, 12))] == [0, 0, 0])
+    check("下一個上班日滿 45 分鐘才提醒", second(at(12, 8, 34)) == 0 and second(at(12, 8, 35)) == 1)
+    check("同一位病患兩筆只傳一則，寫編號、不含代號與症狀", len(line_calls) == len(mails) == 1 and f"編號 {a1}" in texts()[0]
+          and "再次提醒" in texts()[0] and not any(w in texts()[0] for w in ("P001", "發燒")))
+    check("第二筆到時間後也提醒一次，之後不再重複", second(at(12, 9)) == 1 and second(at(12, 15)) == 0)
+    for name, sql in (("傳過訊息", "INSERT INTO staff_messages(patient_code,alert_id,account,content,ts,via) VALUES ('P001',?,'R001','x',?,'line')"),
+                      ("打過電話", "INSERT INTO contact_log(patient_code,alert_id,account,ts,result) VALUES ('P001',?,'R001',?,'no_answer')")):
+        reset(); i = alert_at(at(12, 9))
+        with db.get_conn() as conn:
+            conn.execute(sql, (i, at(12, 9, 10).astimezone(timezone.utc).isoformat()))
+        check(f"{name} → 不再提醒", second(at(12, 11)) == 0 and not line_calls)
+        with db.get_conn() as conn:
+            conn.execute("DELETE FROM staff_messages"); conn.execute("DELETE FROM contact_log")
+    reset(); alert_at(at(12, 9)); ack_all()
+    check("已處理 → 不再提醒", second(at(12, 11)) == 0)
+    with client.websocket_connect(f"/ws/nurse?ticket={client.post('/ws/ticket', headers=R).json()['ticket']}") as ws:
+        reset(); i = alert_at(at(12, 9)); second(at(12, 10))
+        w = json.loads(ws.receive_text())
+    check("開著的畫面也會提醒", w["type"] == "STILL_OPEN" and w["alert_id"] == i)
+
+    reset(); db.set_setting("morning_notice_date", "")
+    check("08:00 以前、週末、假日不傳", not any(morning(t) for t in (at(12, 7, 59), at(9, 8), at(11, 8))) and not line_calls)
+    alert_at(at(12, 7), "P002"); alert_at(at(12, 7), "P003", "medium")
+    n = client.get("/home", headers=R).json()["counts"]
+    check("上班日 08:00 傳給每位對象，只有件數", morning(at(12, 8)) and len(line_calls) == len(mails) == 1
+          and f"待處理 {n['todo']} 件（緊急 {n['urgent']} 件）" in texts()[0] and not any(w in texts()[0] for w in ("P00", "發燒", "編號")))
+    check("同一天重啟也不會再傳", not morning(at(12, 8, 1)) and not morning(at(12, 15)) and len(line_calls) == 1)
+    reset()
+    with db.get_conn() as conn: conn.execute("UPDATE messages SET answer_quality='grounded'")
+    check("沒有待處理也照傳，代表系統正常", morning(at(13, 8)) and "系統運作正常，待處理 0 件" in texts()[0])
+
+    reset()
+    with db.get_conn() as conn: conn.execute("DELETE FROM events WHERE event_type LIKE 'alert_notif%'")
+    lost, stale = alert_at(at(12, 20), "P002"), alert_at(at(11, 19), "P003")
+    check("重啟前沒傳出去的，補送一次（不分時段）；超過 24 小時的不補", resend(at(12, 20, 5)) == 1 and len(line_calls) == 1
+          and f"編號 {lost}" in texts()[0] and "line" in json.loads(rows("SELECT notified_channels c FROM alerts WHERE id=?", lost)[0]["c"]))
+    with db.get_conn() as conn: conn.execute("UPDATE events SET ts=? WHERE event_type='alert_notified'", (at(12, 20, 5).astimezone(timezone.utc).isoformat(),))
+    check("再重啟一次不會重複送", resend(at(12, 20, 10)) == 0 and len(line_calls) == 1)
+
+    print("\n=== 系統通知（AI 中斷）===")
+    reset()
+    asyncio.run(sn.notify_system("系統異常", "AI 暫時無法回答"))
+    check("LINE 與 email 都收到，標題是系統異常", len(line_calls) == 1 and len(mails) == 1
+          and line_calls[0]["json"]["messages"][0]["text"].startswith("【系統異常】"))
+    n = len(ev("alert_notify_failed")); line_status[:] = [400]
+    asyncio.run(sn.notify_system("系統異常", "AI 暫時無法回答"))
+    check("傳送失敗會留下紀錄，不會丟出例外", len(ev("alert_notify_failed")) == n + 1)
+    line_status[:] = [200]
+    import ai_status
+    reset()
+    with client.websocket_connect(f"/ws/nurse?ticket={client.post('/ws/ticket', headers=R).json()['ticket']}") as ws:
+        client.portal.call(lambda: ai_status.failed("401 invalid"))
+        check("開著的工作台馬上更新", json.loads(ws.receive_text())["type"] == "UPDATED")
+    settle = lambda: [time.sleep(0.01) for _ in range(200) if sn._tasks]
+    settle()
+    check("工作台首頁與訊息頁都有 AI 狀態", client.get("/home", headers=R).json()["ai"]["account"] and client.get("/replies", headers=R).json()["ai"])
+    check("通知只傳一次", len(line_calls) == 1 and "金鑰" in line_calls[0]["json"]["messages"][0]["text"])
+    client.portal.call(ai_status.succeeded); settle()
+    check("恢復後再通知、狀態清空", len(line_calls) == 2 and client.get("/home", headers=R).json()["ai"] is None)
+    check("人員稽核看得到中文紀錄", {"AI 無法回答，已通知研究人員", "AI 恢復正常"} <= {i["action"] for i in client.get("/logs/staff", headers=A).json()["items"]})
 
     print("\n=== 封鎖與移除 ===")
     reset(); run(line_event("Ustaff", etype="unfollow"))

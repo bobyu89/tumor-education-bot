@@ -24,7 +24,9 @@ db.DB_PATH.unlink(missing_ok=True)
 from fastapi.testclient import TestClient
 import main
 import rag
+import chat_service
 from chat_service import process_message
+from llm_client import LLMResult
 from prompt import build_prompt
 
 _pass = _fail = 0
@@ -140,8 +142,11 @@ with TestClient(main.app) as client:
 
     print("\n=== POST /alerts/{id}/ack ===")
     check("病患不能確認", client.post(f"/alerts/{old_id}/ack", headers=P).status_code in (401, 403))
-    r = client.post(f"/alerts/{old_id}/ack", headers=R)
-    check("確認成功", r.status_code == 200 and r.json()["ack_by"] == "R001")
+    check("緊急沒有選處理結果 → 400，仍在清單", client.post(f"/alerts/{old_id}/ack", headers=R).status_code == 400
+          and any(i["id"] == old_id for i in client.get("/alerts", headers=R).json()["items"]))
+    r = client.post(f"/alerts/{old_id}/ack", headers=R, json={"outcome": "got_care"})
+    check("確認成功，存下處理結果", r.status_code == 200 and r.json()["ack_by"] == "R001"
+          and next(i for i in client.get("/alerts?status=acked", headers=R).json()["items"] if i["id"] == old_id)["outcome"] == "got_care")
     check("重複確認 409", client.post(f"/alerts/{old_id}/ack", headers=R).status_code == 409)
     check("不存在 404", client.post("/alerts/999999/ack", headers=R).status_code == 404)
     check("確認後不在未確認清單", all(i["id"] != old_id for i in client.get("/alerts", headers=R).json()["items"]))
@@ -164,6 +169,27 @@ rag.retriever.query = lambda *a, **k: []
 r = asyncio.run(process_message("P001", "可以幫我掛號嗎", channel="line"))
 rag.retriever.query = _orig
 check("轉介：說明不會即時回覆", "不會即時回覆" in r.response and "會盡快回覆" not in r.response)
+
+print("\n=== 紅旗類別存進警示；AI 判斷的急症多附 1925 ===")
+check("規則抓到的自傷，類別是 self_harm", last_alert("P001", "high")["category"] == "self_harm")
+asyncio.run(process_message("P001", "我昨天開始發燒 39 度", channel="line"))
+check("發燒的類別是 fever", last_alert("P001", "high")["category"] == "fever")
+
+
+class _Emergency:                              # 規則沒抓到、由模型輸出 [緊急就醫]
+    def generate(self, *a, **k):
+        return LLMResult(text="[緊急就醫]", model_id="fake", provider="fake")
+
+
+_client, chat_service.get_client = chat_service.get_client, lambda: _Emergency()
+for ch in ("line", "web"):
+    r = asyncio.run(process_message("P001", "我覺得人生好累不想撐了", channel=ch))
+    a = last_alert("P001", "high")
+    check(f"AI 判斷急症（{ch}）：就醫指引後面附 1925，類別 other", r.is_emergency and r.response.endswith("安心專線 1925。")
+          and "119" in r.response and a["category"] == "other" and a["trigger"].startswith("模型判斷急症"))
+chat_service.get_client = _client
+r = asyncio.run(process_message("P001", "燒到39度", channel="line"))
+check("規則抓到的發燒不附 1925", "1925" not in r.response)
 
 print("\n=== LLM system prompt 安全規則依管道 ===")
 check("LINE：不叫按呼叫鈴、給電話", "呼叫鈴" not in build_prompt(None, [], channel="line")

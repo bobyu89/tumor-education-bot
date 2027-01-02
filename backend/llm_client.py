@@ -110,7 +110,8 @@ class ClaudeClient:
         self._anthropic = anthropic
         # 沒設 ANTHROPIC_API_KEY 時交給 SDK 依環境解析憑證（ANTHROPIC_AUTH_TOKEN、ant auth login 等）
         kwargs = {"api_key": settings.ANTHROPIC_API_KEY} if settings.ANTHROPIC_API_KEY else {}
-        self.client = anthropic.Anthropic(timeout=settings.LLM_TIMEOUT_SEC, **kwargs)
+        # SDK 預設重試 2 次、每次都等滿逾時，病患會等到 3 分鐘；改成最多重試 1 次
+        self.client = anthropic.Anthropic(timeout=settings.LLM_TIMEOUT_SEC, max_retries=1, **kwargs)
 
     def build_request(self, system_prompt: str, history: list[dict], user_message: str,
                       model_id: str) -> dict:
@@ -183,6 +184,8 @@ class ClaudeClient:
             raise LLMError(f"{e.status_code}: {e.message}") from e
         except a.APIConnectionError as e:
             raise LLMError(f"connection error: {e}") from e
+        except Exception as e:                # 例如沒有設定金鑰（SDK 丟 TypeError）：病患仍要收到回覆，也要通知研究人員
+            raise LLMError(f"{type(e).__name__}: {e}") from e
 
     def parse_response(self, resp, requested_model: str) -> LLMResult:
         refused = resp.stop_reason == "refusal"

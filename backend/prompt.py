@@ -218,4 +218,4 @@ def _get_format_instruction(output_format: str) -> str:
 }
 只輸出 JSON，不要任何其他文字。"""
     else:  # text
-        return "用自然段落文字回應，語氣如面對面交談。"
+        return "用自然段落文字回應，語氣如面對面交談。不要使用 Markdown 符號（例如 **、#、表格）；需要列點時用「•」開頭。"

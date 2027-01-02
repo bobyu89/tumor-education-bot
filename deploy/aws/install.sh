@@ -3,14 +3,16 @@
 #     sudo bash /opt/tumor-bot/install.sh
 #
 # 第一次：產生 GitHub 部署金鑰 → 下載程式 → 建立 .env（API 金鑰在這裡輸入，畫面不顯示）→ 啟動
-# 之後再執行：更新到 GitHub 上的最新版本並重新啟動（.env 與資料都保留）
+# 之後再執行：先備份病人資料，再更新到 GitHub 上的最新版本並重新啟動（.env 與資料都保留）。備份失敗就停止，不更新
 #
 # 部署其他分支：sudo BRANCH=<分支名稱> bash /opt/tumor-bot/install.sh
 set -euo pipefail
 
 REPO="${REPO:-git@github.com:bobyu89/tumor-education-bot.git}"
 BRANCH="${BRANCH:-main}"
-BASE=/opt/tumor-bot
+BASE="${BASE:-/opt/tumor-bot}"
+export BACKUP_PASS_FILE="${BACKUP_PASS_FILE:-/root/.tumor-bot-backup-pass}"
+CRON_FILE="${CRON_FILE:-/etc/cron.d/tumor-bot-backup}"
 APP=$BASE/app
 KEY=$BASE/deploy_key
 export GIT_SSH_COMMAND="ssh -i $KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
@@ -56,6 +58,11 @@ else
 fi
 cd "$APP"
 echo "版本：$(git log --oneline -1)"
+# 主機上的這支腳本也要跟著更新，否則下次更新仍用舊做法
+if [ "$(realpath "$0")" = "$(realpath -m "$BASE/install.sh")" ] && ! cmp -s "$0" deploy/aws/install.sh; then
+  install -m 700 deploy/aws/install.sh "$BASE/install.sh.new" && mv "$BASE/install.sh.new" "$BASE/install.sh"
+  exec env BRANCH="$BRANCH" REPO="$REPO" bash "$BASE/install.sh"
+fi
 
 # ── 3. 設定 .env（只在第一次建立；之後保留）──
 set_env() {   # 移除舊的（含註解掉的）同名設定，再寫入新值
@@ -97,7 +104,7 @@ if [ ! -f .env ]; then
 
 管理者帳號：admin
 管理者密碼：$ADMIN_PW
-（只顯示這一次，請立刻記下來。登入後可在管理者畫面建立病人與護理師帳號）
+（只顯示這一次，請立刻記下來。第一次登入會請您設定新密碼；登入後在「病人管理」新增病人、在「帳號與通知」新增研究人員帳號）
 EOF
   read -rp "記好了按 Enter 繼續… " _
 else
@@ -105,7 +112,29 @@ else
 fi
 DOMAIN=$(grep -E '^DOMAIN=' .env | cut -d= -f2-)
 
-# ── 4. 啟動 ──
+# ── 4. 備份：第一次設定密碼與每天自動備份；更新之前先備份一次（新版啟動時會直接修改資料庫）──
+if [ ! -s "$BACKUP_PASS_FILE" ]; then
+  say "設定每天自動備份"
+  install -m 600 /dev/null "$BACKUP_PASS_FILE"
+  openssl rand -base64 32 > "$BACKUP_PASS_FILE"
+  cat <<EOF
+
+備份檔的密碼：$(cat "$BACKUP_PASS_FILE")
+（請另外抄一份放在安全的地方。主機壞掉時，沒有這組密碼就解不開備份）
+EOF
+  read -rp "記好了按 Enter 繼續… " _
+fi
+if [ ! -f "$CRON_FILE" ]; then
+  echo "$(date -d 'TZ="Asia/Taipei" 02:30' '+%M %H') * * * root cd $APP && bash deploy/backup.sh >> /var/log/tumor-bot-backup.log 2>&1" > "$CRON_FILE"
+  echo "已設定每天 02:30（台灣時間）自動備份"
+fi
+if [ -n "$(docker volume ls -q --filter label=com.docker.compose.volume=app_data)" ]; then
+  say "更新前先備份病人資料"
+  code=0; bash deploy/backup.sh || code=$?
+  [ "$code" = 0 ] || [ "$code" = 3 ] || fail "備份失敗，已停止更新。系統仍在執行原來的版本，請先排除上面的錯誤再重新執行"
+fi
+
+# ── 5. 啟動 ──
 say "建置並啟動（第一次約 5–10 分鐘：下載嵌入模型並建立索引）"
 docker compose --profile https up -d --build
 docker image prune -f >/dev/null

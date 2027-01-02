@@ -100,6 +100,44 @@ assessment.start("T6", assessment._BY_KEY["mucositis"])
 r = assessment.advance("T6", db.get_assessment_state("T6"), "嗯我不知道")
 check("解析不出 → 重問且未完成", (not r.done) and "0 到 10" in r.reply)
 
+r = assessment.advance("T6", db.get_assessment_state("T6"), "白血球低可以運動嗎")
+check("重問後又解析不出 → 結束，這句話照一般提問處理", r.passed and db.get_assessment_state("T6") is None)
+
+print("\n=== 程度詞（演示引擎用同一份 severity_cases.json）===")
+from datetime import datetime, timedelta, timezone
+bad = [(t, n, assessment.parse_severity(t)) for t, n in
+       _json.loads((Path(__file__).parent / "severity_cases.json").read_text(encoding="utf-8"))
+       if assessment.parse_severity(t) != n]
+check(f"每一句都符合預期 {bad or ''}", not bad)
+
+print("\n=== 只說「很痛」→ 先確認一次 ===")
+def go(*texts, key="mucositis"):
+    db.clear_assessment_state("T7")
+    assessment.start("T7", assessment._BY_KEY[key], "我嘴巴破了可以吃辣嗎")
+    for t in texts:
+        out = assessment.advance("T7", db.get_assessment_state("T7"), t)
+    return out
+r = go("很痛")
+check("確認題附「是／不是」按鈕，還不升級", not r.done and "7 分以上" in r.reply and r.choices == ["是", "不是", "先不用了"])
+check("答「是」→ 7 分並升級", (lambda r: r.escalate and r.score == 7)(go("很痛", "是")))
+check("答「不是」→ 改問分數，3 分不升級", (lambda r: r.educate and r.score == 3)(go("很痛", "不是", "3")))
+check("只確認一次：答「不是」後又說很痛 → 直接算", go("很痛", "不是", "很痛").escalate)
+check("確認題給了數字就用數字", go("很痛", "5分").score == 5)
+check("「沒有那麼嚴重」→ 算輕微", go("很痛", "沒有那麼嚴重").score == 2)
+check("沒有正面回答 → 照原本說的升級（寧可多通知）", go("受不了", "我不知道").score == 9)
+check("自己給 9 分 → 不用確認", go("9").escalate)
+check("保留病患原話給衛教用，不寫進研究資料", go("3").question == "我嘴巴破了可以吃辣嗎"
+      and "question" not in db.get_symptom_scores("T7")[-1]["extra"])
+
+print("\n=== 隔太久不再當成評估的答案 ===")
+go("嗯嗯")
+def age(pid, **kw):
+    with db.get_conn() as conn:
+        conn.execute("UPDATE assessment_state SET updated_at=? WHERE patient_code=?",
+                     ((datetime.now(timezone.utc) - timedelta(**kw)).isoformat(), pid))
+age("T7", minutes=119); check("119 分鐘內仍算進行中", assessment.current("T7") is not None)
+age("T7", minutes=121); check("超過 2 小時 → 結束", assessment.current("T7") is None and db.get_assessment_state("T7") is None)
+
 # ── /chat 路由（不觸及 LLM）──
 print("\n=== /chat 路由：偵測症狀 → 回評估問句 ===")
 from fastapi.testclient import TestClient
@@ -124,6 +162,30 @@ with TestClient(main.app) as client:
     client.post("/chat", json={"message": "我手腳麻麻的"}, headers=P)
     r = client.post("/chat", json={"message": "先不用了"}, headers=P).json()
     check("點「先不用了」→ 中止評估", "先不談" in r["response"] and db.get_assessment_state("P001") is None)
+
+    print("\n=== 評估中的急症、道謝與找研究人員 ===")
+    import chat_service
+    say = lambda t: client.post("/chat", json={"message": t}, headers=P).json()
+    asked = []
+    async def fake_rag(pid, q, flag, mid, channel, lead="", **k):
+        asked.append((lead, q)); return chat_service._response(pid, "衛教")
+    real, chat_service._rag_answer = chat_service._rag_answer, fake_rag
+    say("我手腳麻麻的"); r = say("我現在胸痛喘不過氣")
+    check("判為緊急 → 同時結束評估", r["is_emergency"] and db.get_assessment_state("P001") is None)
+    say("好，我現在去醫院")
+    check("之後的話不會變成「幾分」的答案", asked[-1][1] == "好，我現在去醫院")
+    say("拉肚子可以喝牛奶嗎"); say("2"); say("2次")
+    check("評估完會回答原本的問題", "可以喝牛奶嗎" in asked[-1][1] and "嚴重度是 2/10" in asked[-1][0])
+    say("我嘴巴破了"); r = say("謝謝")
+    check("評估中說「謝謝」→ 固定回覆、結束評估，不重複追問", "不客氣" in r["response"] and db.get_assessment_state("P001") is None)
+    say("我嘴巴破了"); r = say("找研究人員")
+    check("評估中要找研究人員 → 記下來", "已經記下" in r["response"] and db.get_assessment_state("P001") is None)
+    say("我嘴巴破了"); say("很痛"); r = say("找研究人員")
+    check("說很痛後要找研究人員 → 先升級，也留下請求", r["is_emergency"])
+    with db.get_conn() as conn:
+        trig = [a["trigger"] for a in conn.execute("SELECT trigger FROM alerts WHERE patient_code='P001' AND level IN ('info','medium')")]
+    check("兩件都在待處理清單", "想聯絡研究人員" in trig and any("mucositis" in t or "口腔" in t for t in trig))
+    chat_service._rag_answer = real
 
 print(f"\n{'='*40}\n通過 {_pass} / {_pass + _fail}")
 db.DB_PATH.unlink(missing_ok=True)

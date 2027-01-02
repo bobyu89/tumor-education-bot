@@ -29,11 +29,18 @@ def check_patient_code(code: str) -> str:
     return code
 
 
-def current_user(x_auth_token: str = Header(default="")) -> dict:
-    payload = auth.verify_token(x_auth_token)
-    if not payload:
+def session_user(x_auth_token: str = Header(default="")) -> dict:
+    """已登入的人，包含還沒換掉一次性密碼的人。只有「更改密碼」直接用這個，其他端點一律用 current_user。"""
+    user = auth.live_user(auth.verify_token(x_auth_token))
+    if not user:
         raise HTTPException(status_code=401, detail="請先登入")
-    return payload
+    return user
+
+
+def current_user(user: dict = Depends(session_user)) -> dict:
+    if user["must_change"]:
+        raise HTTPException(status_code=403, detail="請先設定自己的新密碼")
+    return user
 
 
 def require_role(*roles: str):
@@ -57,7 +64,7 @@ def patient_user(user: dict = Depends(require_role("patient"))) -> dict:
 
 def staff_from_ws_ticket(ticket: str) -> dict | None:
     """WebSocket 無法帶自訂 header，改由 ?ticket= 驗證短效票券（由 POST /ws/ticket 取得）。限研究者/管理者。"""
-    payload = auth.verify_ws_ticket(ticket or "")
-    if not payload or payload["role"] not in ("researcher", "admin"):
+    payload = auth.live_user(auth.verify_ws_ticket(ticket or ""))
+    if not payload or payload["must_change"] or payload["role"] not in ("researcher", "admin"):
         return None
     return payload

@@ -214,8 +214,67 @@ with db.get_conn() as conn:
 check("模型輸出無法回答標記 → 固定轉介、不顯示標記", "沒辦法回答" in r.response and "[無法回答]" not in r.response)
 check("標記 answer_quality = deflected_unanswerable", m["answer_quality"] == "deflected_unanswerable")
 
+print("\n=== 病患看到純文字，存檔也一樣 ===")
+llm_client._client = FakeLLM(LLMResult("## 刷牙\n**請用軟毛牙刷**\n- 每天兩次\n\n(ONC-18)", "claude-sonnet-5-5", "anthropic", 10, 5))
+r = asyncio.run(chat_service.process_message("P900", "牙刷怎麼選比較好", channel="web"))
+with db.get_conn() as conn:
+    m = conn.execute("SELECT content, answer_quality FROM messages WHERE patient_code='P900' AND role='bot' ORDER BY id DESC").fetchone()
+check(f"沒有 Markdown 符號 {r.response!r}", not any(x in r.response for x in ("**", "##", "- ")) and "• 每天兩次" in r.response)
+check("最後的代碼補上單張名稱，依據仍對得上", "（衛教單張 ONC-18" in r.response and m["answer_quality"] == "grounded")
+check("存檔與病患看到的相同", m["content"] == r.response)
+from safety_text import plain_text
+check("不動一般文字", plain_text("體溫 38*C、2*3=6，1-2 天") == "體溫 38*C、2*3=6，1-2 天")
+
+print("\n=== AI 連不上 ===")
+import ai_status
+import staff_notify
+from datetime import datetime, timedelta, timezone
+told, clock = [], [datetime(2027, 1, 4, 2, 0, tzinfo=timezone.utc)]
+async def fake_notify(subject, text): told.append((subject, text))
+staff_notify.notify_system = fake_notify
+ai_status._now = lambda: clock[0]
+class DownLLM:
+    err = "timeout"
+    def generate(self, *a, **k): raise LLMError(self.err)
+down = llm_client._client = DownLLM()
+ask = lambda ch="line": asyncio.run(chat_service.process_message("P900", "牙刷怎麼選比較好", channel=ch))
+r = ask()
+check("病患：目前無法回答、問題留下、不會即時回覆、緊急找 119", all(w in r.response for w in ("目前無法回答", "已經留下", "不會即時回覆", "119")))
+with db.get_conn() as conn:
+    m = conn.execute("SELECT content, answer_quality FROM messages WHERE patient_code='P900' AND role='bot' ORDER BY id DESC").fetchone()
+check("存檔與病患看到的相同，列入要檢查", m["content"] == r.response and m["answer_quality"] == "llm_error")
+ask(); check("兩次失敗還不通知", not told and ai_status.status() is None)
+clock[0] += timedelta(minutes=11); ask(); check("超過 10 分鐘的不算連續", not told)
+ask(); ask(); ask()
+check("10 分鐘內 3 次 → 通知一次，之後不重複", len(told) == 1 and "無法回答" in told[0][1] and ai_status.status())
+check("通知不含病患代號與提問", "P900" not in told[0][1] and "牙刷" not in told[0][1])
+ai_status._fails.clear()
+ask(); ask(); ask(); check("重新啟動後（記憶體清空）仍不重複通知", len(told) == 1)
+llm_client._client = FakeLLM(LLMResult("請用軟毛牙刷（ONC-18）", "claude-sonnet-5-5", "anthropic", 10, 5))
+ask(); ask()
+check("恢復 → 再通知一次，橫條消失", len(told) == 2 and told[1][0] == "系統恢復" and ai_status.status() is None)
+llm_client._client = down
+for err, n in (("429 rate limit", 2), ("500 api_key backend", 2), ("401 invalid x-api-key", 3)):
+    down.err = err; ask(); check(f"{err} → {'一次就通知' if n == 3 else '不會只憑一次就通知'}", len(told) == n)
+check("金鑰問題會請研究人員找系統管理者", "金鑰" in told[-1][1] and ai_status.status()["account"])
+down.err = "400 Your credit balance is too low"
+llm_client._client = FakeLLM(LLMResult("請用軟毛牙刷（ONC-18）", "claude-sonnet-5-5", "anthropic", 10, 5)); ask()
+llm_client._client = down; ask()
+check("額度用完也算", ai_status.status()["account"])
+
 rag.retriever.query = _orig_query
 llm_client._client = None
+
+print("\n=== 逾時、重試與沒有金鑰 ===")
+import os
+os.environ.pop("ANTHROPIC_API_KEY", None); os.environ.pop("ANTHROPIC_AUTH_TOKEN", None)
+c = ClaudeClient()
+check("每次最多等 30 秒、只重試 1 次", c.client.timeout == 30 and c.client.max_retries == 1)
+c.client = NS(beta=NS(messages=FakeAPI(exc=TypeError("Could not resolve authentication method"))), messages=FakeAPI(exc=TypeError("Could not resolve authentication method")))
+try:
+    c.generate("系統", [], "你好", "claude-sonnet-5-5"); check("沒有金鑰 → LLMError", False)
+except LLMError as e:
+    check("沒有金鑰 → LLMError，並判為金鑰問題", bool(ai_status._ACCOUNT.search(str(e))))
 
 print(f"\n通過 {_pass} / {_pass + _fail}")
 if _fail:

@@ -24,12 +24,14 @@ from contextvars import ContextVar
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 11   # v2：assessment_state；v3：events.actor + LINE 通行碼綁定；v4：messages.rag_doc_versions；v5：patients.department；v6：leaflet_versions；v7：messages 快取用量與拒答類別；v8：staff_contacts；v9：staff_messages、alerts.call_reminded_at；v10：messages.reply_to、reply_reviews；v11：messages.channel
+SCHEMA_VERSION = 12   # v2：assessment_state；v3：events.actor + LINE 通行碼綁定；v4：messages.rag_doc_versions；v5：patients.department；v6：leaflet_versions；v7：messages 快取用量與拒答類別；v8：staff_contacts；v9：staff_messages、alerts.call_reminded_at；v10：messages.reply_to、reply_reviews；v11：messages.channel；v12：見 init_db 的 _V12
 DB_PATH = Path(__file__).resolve().parent.parent / "data" / "tumor_bot.sqlite3"
 
 
 # 正在處理的病患訊息 (patient_code, message_id)，由 chat_service 設定：同一位病患連續傳兩則時，回覆才會對到正確的那一則
 CURRENT_TURN: ContextVar[tuple[str, int] | None] = ContextVar("current_turn", default=None)
+# 目前使用的模型、提示詞、規則與單張版本組合（config_versions.id），由 config_version.record() 設定；存機器人回覆時一併記下
+CONFIG_ID: int | None = None
 
 
 def _now() -> str:
@@ -245,6 +247,40 @@ CREATE TABLE IF NOT EXISTS leaflet_versions (
 );
 CREATE INDEX IF NOT EXISTS idx_leaflet_versions ON leaflet_versions(dept, code, id);
 
+-- 電話聯絡紀錄（v12）。系統不存電話號碼，也不存談話內容，只存結果
+CREATE TABLE IF NOT EXISTS contact_log (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    alert_id     INTEGER NOT NULL,
+    patient_code TEXT NOT NULL,
+    account      TEXT NOT NULL,
+    ts           TEXT NOT NULL,
+    result       TEXT NOT NULL CHECK(result IN ('reached','no_answer','emergency_reached','emergency_no_answer'))
+);
+CREATE INDEX IF NOT EXISTS idx_contact_log ON contact_log(alert_id, id);
+
+-- 管理者在網頁改的設定（v12）：key → JSON 值。機密一律放 .env，不放這裡
+CREATE TABLE IF NOT EXISTS app_settings (
+    key        TEXT PRIMARY KEY,
+    value      TEXT NOT NULL,
+    updated_by TEXT,
+    updated_at TEXT NOT NULL
+);
+
+-- 每週隨機抽查的回答（v12）。核對結果在 reply_reviews
+CREATE TABLE IF NOT EXISTS spot_checks (
+    message_id INTEGER PRIMARY KEY,            -- 病患的提問（messages.id）
+    week       TEXT NOT NULL,                  -- 抽出的那一週的星期一（台灣日期）
+    ts         TEXT NOT NULL
+);
+
+-- 模型、提示詞、規則、單張版本的組合（v12）；有變動才新增一筆，messages.config_id 指到當時的那一筆
+CREATE TABLE IF NOT EXISTS config_versions (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts      TEXT NOT NULL,
+    digest  TEXT NOT NULL,
+    summary TEXT NOT NULL                      -- json
+);
+
 CREATE TABLE IF NOT EXISTS schema_version (
     version    INTEGER PRIMARY KEY,
     applied_at TEXT NOT NULL
@@ -258,6 +294,24 @@ CREATE INDEX IF NOT EXISTS idx_staff_messages  ON staff_messages(alert_id, id);
 CREATE INDEX IF NOT EXISTS idx_staff_msg_pt    ON staff_messages(patient_code, ts);
 CREATE INDEX IF NOT EXISTS idx_line_bindings    ON line_bindings(line_user_id);
 """
+
+
+# v12 遷移：舊資料表要補的欄位
+_V12 = {
+    "alerts": {"category": "TEXT",               # 紅旗類別（self_harm、cardiorespiratory…），決定處理畫面
+               "outcome": "TEXT",                # 處理結果（固定選項）
+               "second_notice_at": "TEXT"},      # 服務時段內沒人處理，已再通知一次
+    "messages": {"delivery_error": "TEXT",       # 回覆沒有送到 LINE 的原因
+                 "config_id": "INTEGER"},
+    "line_bindings": {"blocked_at": "TEXT",      # 病患封鎖官方帳號；解除封鎖後清空
+                      "revoked_reason": "TEXT"}, # new_phone | wrong_person | ended | other | rebound
+    "users": {"disabled_at": "TEXT", "token_version": "INTEGER NOT NULL DEFAULT 0",
+              "must_change": "INTEGER NOT NULL DEFAULT 0"},
+    "patients": {"is_test": "INTEGER NOT NULL DEFAULT 0",
+                 "status": "TEXT NOT NULL DEFAULT 'active'",     # active | completed | withdrawn
+                 "enrolled_on": "TEXT", "ended_on": "TEXT",      # 台灣日期 YYYY-MM-DD
+                 "exclude_data": "INTEGER NOT NULL DEFAULT 0"},  # 退出且不同意使用已收集的資料
+}
 
 
 def init_db() -> None:
@@ -308,6 +362,12 @@ def init_db() -> None:
         if "channel" not in mcols:
             conn.execute("ALTER TABLE messages ADD COLUMN channel TEXT")
 
+        for table, columns in _V12.items():
+            have = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+            for col, typ in columns.items():
+                if col not in have:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+
         row = conn.execute("SELECT MAX(version) AS v FROM schema_version").fetchone()
         if row["v"] is None or row["v"] < SCHEMA_VERSION:
             conn.execute(
@@ -326,6 +386,20 @@ def log_event(event_type: str, patient_code: str | None = None,
             (_now(), patient_code, event_type,
              json.dumps(payload or {}, ensure_ascii=False), actor),
         )
+
+
+# ── 網頁上可改的設定 ──────────────────────────────────────────────
+def get_setting(key: str, default=None):
+    with get_conn() as conn:
+        row = conn.execute("SELECT value FROM app_settings WHERE key=?", (key,)).fetchone()
+    return json.loads(row["value"]) if row else default
+
+
+def set_setting(key: str, value, account: str | None = None) -> None:
+    with get_conn() as conn:
+        conn.execute("""INSERT INTO app_settings(key, value, updated_by, updated_at) VALUES (?,?,?,?)
+                        ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_by=excluded.updated_by,
+                        updated_at=excluded.updated_at""", (key, json.dumps(value, ensure_ascii=False), account, _now()))
 
 
 # ── Sessions ──────────────────────────────────────────────────────
@@ -375,26 +449,40 @@ def add_message(
             """INSERT INTO messages
                (patient_code, role, content, ts, redflag_level, redflag_terms,
                 rag_sources, model_id, provider, prompt_tokens, completion_tokens, answer_quality,
-                rag_doc_versions, cache_read_tokens, cache_write_tokens, refusal_category, reply_to, channel)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                rag_doc_versions, cache_read_tokens, cache_write_tokens, refusal_category, reply_to, channel, config_id)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (
                 patient_code, role, content, _now(), redflag_level,
                 json.dumps(redflag_terms or [], ensure_ascii=False),
                 json.dumps(rag_sources or [], ensure_ascii=False),
                 model_id, provider, prompt_tokens, completion_tokens, answer_quality,
                 json.dumps(rag_doc_versions, ensure_ascii=False) if rag_doc_versions else None,
-                cache_read_tokens, cache_write_tokens, refusal_category, reply_to, channel,
+                cache_read_tokens, cache_write_tokens, refusal_category, reply_to, channel, CONFIG_ID if role == "bot" else None,
             ),
         )
         return cur.lastrowid
 
 
+def mark_undelivered(patient_code: str, reason: str) -> None:
+    """剛才那則系統回覆沒有送到 LINE：記下原因，工作台才會列出來。"""
+    with get_conn() as conn:
+        turn = CURRENT_TURN.get()
+        if turn and turn[0] == patient_code:
+            conn.execute("UPDATE messages SET delivery_error=? WHERE id=(SELECT MAX(id) FROM messages WHERE reply_to=?)",
+                         (reason, turn[1]))
+    log_event("reply_undelivered", patient_code, {"message_id": turn and turn[1], "error": reason})
+
+
 def get_history(patient_code: str, limit: int = 12) -> list[dict]:
-    """回傳最近 N 則（時間正序），供組裝對話歷史。"""
+    """回傳最近 N 則（時間正序），供組裝對話歷史。
+    只取目前這個 LINE 綁定之後、以及上一次「綁錯人」解除之後的訊息：別人說過的話不可以拿來回答這位病人。"""
     with get_conn() as conn:
         rows = conn.execute(
-            "SELECT role, content FROM messages WHERE patient_code=? ORDER BY id DESC LIMIT ?",
-            (patient_code, limit),
+            """SELECT role, content FROM messages WHERE patient_code=? AND ts >= COALESCE((
+                 SELECT MAX(CASE WHEN revoked_at IS NULL THEN bound_at ELSE revoked_at END) FROM line_bindings
+                 WHERE patient_code=? AND (revoked_at IS NULL OR revoked_reason='wrong_person')), '')
+               ORDER BY id DESC LIMIT ?""",
+            (patient_code, patient_code, limit),
         ).fetchall()
     return [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
 
@@ -406,15 +494,16 @@ def add_alert(
     level: str,
     source_message_id: int | None,
     notified_channels: list[str] | None = None,
+    category: str | None = None,
 ) -> int:
     with get_conn() as conn:
         cur = conn.execute(
             """INSERT INTO alerts
-               (patient_code, trigger, level, source_message_id, ts, notified_channels)
-               VALUES (?,?,?,?,?,?)""",
+               (patient_code, trigger, level, source_message_id, ts, notified_channels, category)
+               VALUES (?,?,?,?,?,?,?)""",
             (
                 patient_code, trigger, level, source_message_id, _now(),
-                json.dumps(notified_channels or [], ensure_ascii=False),
+                json.dumps(notified_channels or [], ensure_ascii=False), category,
             ),
         )
         return cur.lastrowid
@@ -437,8 +526,8 @@ def list_alerts(status: str = "open", limit: int = 200) -> list[dict]:
     where = {"open": "WHERE a.ack_at IS NULL", "acked": "WHERE a.ack_at IS NOT NULL", "all": ""}[status]
     with get_conn() as conn:
         rows = conn.execute(
-            f"""SELECT a.id, a.patient_code, a.trigger, a.level, a.ts, a.notified_channels,
-                       a.ack_by, a.ack_at, m.content AS message
+            f"""SELECT a.id, a.patient_code, a.trigger, a.level, a.category, a.outcome, a.ts, a.notified_channels,
+                       a.ack_by, a.ack_at, a.source_message_id, m.content AS message
                 FROM alerts a LEFT JOIN messages m ON m.id = a.source_message_id
                 {where} ORDER BY a.ts DESC LIMIT ?""", (limit,)
         ).fetchall()
@@ -451,26 +540,26 @@ def list_alerts(status: str = "open", limit: int = 200) -> list[dict]:
     return out
 
 
-def ack_alert(alert_id: int, account: str) -> str:
-    """確認警示。回傳 "ok" | "not_found" | "already"。只寫一次，不可覆蓋（保留第一位確認者）。"""
+def ack_alert(alert_id: int, account: str, outcome: str | None = None) -> str:
+    """確認警示。回傳 "ok" | "not_found" | "already"。只寫一次，不可覆蓋（保留第一位確認者與處理結果）。"""
     with get_conn() as conn:
         row = conn.execute("SELECT ack_at FROM alerts WHERE id=?", (alert_id,)).fetchone()
         if row is None:
             return "not_found"
         if row["ack_at"]:
             return "already"
-        conn.execute("UPDATE alerts SET ack_by=?, ack_at=? WHERE id=? AND ack_at IS NULL",
-                     (account, _now(), alert_id))
-    return "ok"
+        done = conn.execute("UPDATE alerts SET ack_by=?, ack_at=?, outcome=? WHERE id=? AND ack_at IS NULL",
+                            (account, _now(), outcome, alert_id)).rowcount
+    return "ok" if done else "already"
 
 
 def reopen_alert(alert_id: int) -> dict | None:
-    """把已結案的警示改回未結案，回傳改之前的內容（無此警示回 None）。沒回覆時的打電話提醒也重新計算。"""
+    """把已結案的警示改回未結案，回傳改之前的內容（無此警示回 None）。處理結果清空、提醒重新計算；電話紀錄保留。"""
     with get_conn() as conn:
-        row = conn.execute("SELECT patient_code, ack_by, ack_at FROM alerts WHERE id=?", (alert_id,)).fetchone()
+        row = conn.execute("SELECT patient_code, ack_by, ack_at, outcome FROM alerts WHERE id=?", (alert_id,)).fetchone()
         if row is None:
             return None
-        conn.execute("UPDATE alerts SET ack_by=NULL, ack_at=NULL, call_reminded_at=NULL "
+        conn.execute("UPDATE alerts SET ack_by=NULL, ack_at=NULL, outcome=NULL, call_reminded_at=NULL, second_notice_at=NULL "
                      "WHERE id=? AND ack_at IS NOT NULL", (alert_id,))
     return dict(row)
 
@@ -510,7 +599,7 @@ def get_patient_messages(patient_code: str) -> list[dict]:
     """完整對話，含研究人員從後台傳的訊息（role=staff）。"""
     with get_conn() as conn:
         rows = [dict(r) for r in conn.execute(
-            "SELECT role, content, ts, channel, redflag_level, answer_quality "
+            "SELECT role, content, ts, channel, redflag_level, answer_quality, delivery_error "
             "FROM messages WHERE patient_code=? ORDER BY id", (patient_code,))]
         staff = [dict(r) for r in conn.execute(
             "SELECT 'staff' AS role, content, ts, account FROM staff_messages WHERE patient_code=? ORDER BY id",
@@ -522,12 +611,12 @@ def get_patient_messages(patient_code: str) -> list[dict]:
 def get_assessment_state(patient_code: str) -> dict | None:
     with get_conn() as conn:
         row = conn.execute(
-            "SELECT symptom, step, data FROM assessment_state WHERE patient_code=?",
+            "SELECT symptom, step, data, updated_at FROM assessment_state WHERE patient_code=?",
             (patient_code,),
         ).fetchone()
     if not row:
         return None
-    return {"symptom": row["symptom"], "step": row["step"],
+    return {"symptom": row["symptom"], "step": row["step"], "updated_at": row["updated_at"],
             "data": json.loads(row["data"] or "{}")}
 
 

@@ -70,13 +70,17 @@ sudo bash /opt/tumor-bot/install.sh
    金鑰只存在主機上的 `.env`（權限只有管理者可讀），不會進 GitHub。
 3. **問要不要建立示範帳號**：示範帳號的密碼是公開的範例密碼，放在網路上任何人都能登入，**建議選 N**。
 4. **顯示管理者密碼**：只顯示一次，請記下來。
-5. 建置並啟動。第一次要下載嵌入模型、建立索引，約 5–10 分鐘，看到「✓ 完成」即可。
+5. **顯示備份檔的密碼**：請另外抄一份放在安全的地方，主機壞掉時沒有它就解不開備份。同時設定每天 02:30 自動備份。
+6. 建置並啟動。第一次要下載嵌入模型、建立索引，約 5–10 分鐘，看到「✓ 完成」即可。
 
 ## 步驟 5：開始使用
 
 1. 開啟 `https://<IP>.sslip.io`（第一次要等約 1 分鐘申請 HTTPS 憑證）。
-2. 用 `admin` 與剛才的管理者密碼登入 → 管理者畫面建立護理師與測試病人帳號。
-3. 用病人帳號登入、提問，確認回答有標註單張代碼（例如「（ONC-17）」）。
+2. 用 `admin` 與剛才的管理者密碼登入，系統會請您設定新密碼。
+3. 到「帳號與通知」→「新增研究人員」，每個人一個帳號，把一次性密碼交給本人。
+4. 到「病人管理」→「新增病人」，勾選「這是測試用的」，按「發通行碼」，用自己的 LINE 綁定後提問，
+   確認回答有標註單張代碼（例如「（ONC-17）」）。
+5. 到「帳號與通知」→「收案前檢查」，照每一項的說明完成，最後按「記住目前版本（開始收案）」。
 
 接下來可以請 Claude 對這個網址跑 99 題實測。
 
@@ -84,10 +88,11 @@ sudo bash /opt/tumor-bot/install.sh
 
 | 要做的事 | 指令（在主機上） |
 |---|---|
-| 更新到 GitHub 最新版本 | `sudo bash /opt/tumor-bot/install.sh` |
+| 更新到 GitHub 最新版本（會先備份，備份失敗就不更新） | `sudo bash /opt/tumor-bot/install.sh` |
 | 看紀錄 | `cd /opt/tumor-bot/app && sudo docker compose logs --tail 100 app` |
 | 改設定（換金鑰、改模型） | `sudo nano /opt/tumor-bot/app/.env`，改完再執行一次 install.sh |
 | 首次登入後清掉管理者密碼 | 在 `.env` 把 `ADMIN_PASSWORD=` 後面清空（帳號已建立，不影響登入） |
+| 管理者忘記密碼 | `cd /opt/tumor-bot/app && sudo docker compose exec app python -X utf8 scripts/reset_admin.py`，會顯示一組一次性密碼 |
 
 **衛教單張改版**：用管理者帳號登入 →「衛教資料」放 Word／PDF，核對後按「開始使用」，立即生效（見 `docs/knowledge/單張管理後台.md`）。
 
@@ -96,7 +101,10 @@ sudo bash /opt/tumor-bot/install.sh
 之前已建好主機的人，在 CloudShell 上傳 `enable_backup.sh` 後執行 `bash enable_backup.sh` 即可。保留份數可用 `RETAIN=30 bash enable_backup.sh` 調整。
 
 **還原測試**（上線前做一次）：EC2 → 快照 → 選 `tumor-bot-snapshot` → 建立磁碟區 → 掛到一台測試主機，確認 `tumor_bot.sqlite3` 打得開。
-需要另存一份到主機以外的地方時，可在主機上用 `deploy/backup.sh` 產生加密備份檔（見部署說明「加密備份」）。
+`install.sh` 另外設定每天 02:30 產生加密備份檔，放在 `/opt/tumor-bot/app/backups/`（見部署說明「加密備份」）。請定期複製一份到主機以外的地方。
+
+**2027 年 1 月以前安裝的主機**：主機上的 `install.sh` 是舊的，更新前先換成新的一次：
+`cd /opt/tumor-bot/app && sudo GIT_SSH_COMMAND="ssh -i /opt/tumor-bot/deploy_key" git pull && sudo cp deploy/aws/install.sh /opt/tumor-bot/install.sh`。之後它會自己更新。
 
 **硬碟沒有加密時**（早期用其他方式建立的主機）：停止主機 → 對硬碟建立快照 → 「複製快照」時勾選加密 →
 從加密快照建立新硬碟 → 換掉主機的根磁碟。或直接用 `create_instance.sh` 另建一台，再用 `deploy/backup.sh`／`restore.sh` 搬資料。

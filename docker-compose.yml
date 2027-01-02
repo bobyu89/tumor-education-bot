@@ -4,6 +4,12 @@
 #   加上 HTTPS（LINE webhook 需要）：docker compose --profile https up -d --build
 #
 # 設定一律放在 .env（不進版控）；範本見 .env.example。
+
+# 紀錄檔有上限（每個服務最多 50 MB），不會塞滿硬碟
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
 services:
   app:
     build: .
@@ -20,6 +26,8 @@ services:
     ports:
       - "127.0.0.1:8000:8000"           # 只綁本機；對外一律經由 HTTPS 反向代理
     restart: unless-stopped
+    stop_grace_period: 60s              # 更新或重啟時，讓進行中的回答與緊急通知先送完（預設只等 10 秒）
+    logging: *logging
 
   caddy:
     image: caddy:2
@@ -34,6 +42,7 @@ services:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data                # 自動申請的 TLS 憑證
     restart: unless-stopped
+    logging: *logging
 
 volumes:
   app_data:
