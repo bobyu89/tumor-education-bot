@@ -19,7 +19,7 @@
     };
     return _rfCache;
   }
-  function normalizeText(t) { return String(t || '').normalize('NFKC').replace(/\s+/g, '').toLowerCase(); }
+  function normalizeText(t) { return String(t || '').normalize('NFKC').replace(/([袂毋嗎])\s+/g, '$1,').replace(/\s+/g, '').toLowerCase(); }
   function splitClauses(t, data) { return t.split(rf(data).split).filter(function (c) { return c; }); }
   function findAll(clause, pat) {
     var out = [];
@@ -34,6 +34,7 @@
   }
   function endsWith(s, x) { return s.length >= x.length && s.slice(s.length - x.length) === x; }
   function immediatelyNegated(prefix, R) {
+    if (endsWith(prefix, '袂') || endsWith(prefix, '毋')) return true;   // 台語的「不」要直接接著關鍵字才算
     var p = prefix, changed = true;
     while (changed && p) {
       changed = false;
@@ -46,6 +47,12 @@
   function hypothetical(prefix, R) {
     var p = prefix.replace(new RegExp(R.notHypothetical, 'g'), '');
     return R.hypothetical.some(function (h) { return p.indexOf(h) !== -1; });
+  }
+  // 台語換成華語再比對一次：對應 redflag.from_taigi
+  function fromTaigi(norm, R) {
+    if (!new RegExp(R.taigiSign).test(norm)) return null;
+    var out = R.taigi.reduce(function (t, r) { return t.replace(new RegExp(r[0], 'g'), r[1].replace(/\\(\d)/g, '$$$1')); }, norm);
+    return out !== norm ? out : null;
   }
   function suppressed(clause, pos, R) {
     var prefix = clause.slice(0, pos);
@@ -98,7 +105,7 @@
       var subs = findAll(s, 're:' + K.subject), counts = findAll(s, 're:' + K.count);
       for (var j = 0; j < subs.length; j++) {
         var h = subs[j], end = h.pos + h.label.length;
-        if ((h.label.indexOf('廁所') !== -1 && !watery) || (h.label === '拉' && new RegExp(K.exercise).test(s))) continue;
+        if ((/廁所|尿布/.test(h.label) && !watery) || (h.label === '拉' && new RegExp(K.exercise).test(s))) continue;
         for (var k = 0; k < counts.length; k++) {
           var c = counts[k], gap = s.slice(end, c.pos);
           if (c.pos < end || gap.length > K.gap) continue;
@@ -145,7 +152,14 @@
   function uniq(a) { return a.filter(function (x, i) { return a.indexOf(x) === i; }); }
 
   function screenRedFlag(text, data) {
-    var R = data.redflag, norm = normalizeText(text), cl = splitClauses(norm, data);
+    var order = { none: 0, medium: 1, high: 2 }, norm = normalizeText(text);
+    var found = screenNorm(norm, data), other = found.severity === 'high' ? null : fromTaigi(norm, data.redflag);
+    if (!other) return found;
+    other = screenNorm(other, data);
+    return order[other.severity] > order[found.severity] ? other : found;
+  }
+  function screenNorm(norm, data) {
+    var R = data.redflag, cl = splitClauses(norm, data);
     var self = uniq(R.selfHarm.map(function (k) {
       if (k.indexOf('re:') !== 0) return norm.indexOf(k) !== -1 ? k : null;
       var m = new RegExp(k.slice(3)).exec(norm); return m ? m[0] : null;
@@ -158,7 +172,7 @@
     if (stool) high.push(['dehydration', stool]);
     if (temp && temp[0] === 'high') high.unshift(['fever', temp[1]]);
     if (high.length) return { severity: 'high', keywords: uniq(high.map(function (h) { return h[1]; })), kind: 'physical', category: high[0][0] };
-    var med = matchRules(cl, R.medium, R);
+    var med = matchRules(cl, R.medium, R).concat(matchTextRules(sents, R.medium, R));
     if (temp && temp[0] === 'medium') med.unshift(['fever', temp[1]]);
     if (med.length) return { severity: 'medium', keywords: uniq(med.map(function (h) { return h[1]; })), kind: 'medium', category: med[0][0] };
     return { severity: 'none', keywords: [], kind: 'none', category: 'none' };

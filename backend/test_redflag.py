@@ -55,6 +55,10 @@ print("\n=== 自傷類不套否定 ===")
 check("「我不想活了」", screen("我不想活了", use_vector=False).category == "self_harm")
 check("「如果可以我想死」（假設語境仍觸發）", screen("如果可以我想死", use_vector=False).severity == "high")
 
+print("\n=== 評估的回答與退出研究：判成緊急會中斷評估、也不會記錄退出 ===")
+for t in ("大概三到四次|差不多三分左右|大概七八分吧|我想退出研究|我不想再參加了|想結束研究|想要結束化療了").split("|"):
+    check(f"「{t}」不是緊急", screen(t).severity != "high", str(screen(t).matched_keywords))
+
 print("\n=== 向量補充層（嵌入模型可用時才測）===")
 import redflag as _rf2
 _rf2._load_vectors()
@@ -66,6 +70,11 @@ else:
               "拉肚子三次", "我覺得有點累", "心情不好", "頭有點暈", "關節痠痛"]
     upgraded = [t for t in BENIGN if _rf2._vector_screen(t) is not None]
     check("常見症狀描述不會被向量層升級", not upgraded, str(upgraded))
+    # 症狀評估的回答、回覆研究人員的短句：誤判會中斷評估並叫病患去急診
+    SHORT = ("很痛|非常痛|有點痛|8分|三次|四五次吧|沒有|不是|好的|我知道了|不知道|忘記了|很嚴重|越來越嚴重|一點點|已經好多了|還沒去|請問|聽不懂|"
+             "沒辦法|很不舒服|我想退出|我想退出研究|我不想再參加了|想結束研究|大概三到四次|差不多三分左右|大概七八分吧|可以打電話給我嗎|臉有點紅|皮膚變黑|脹氣|怕冷|流汗|我有點喘").split("|")
+    upgraded = [t for t in SHORT if (r := _rf2._vector_screen(t)) and r.severity == "high"]
+    check("簡短回答不會被向量層判為緊急", not upgraded, str(upgraded))
     for t in ["我快不行了", "喘不上來"]:
         check(f"向量層仍能補抓「{t}」", screen(t).severity == "high")
 
