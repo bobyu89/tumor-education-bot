@@ -220,6 +220,20 @@ check("模型判斷急症：回固定就醫指引，不用模型的措辭", er.i
 with db.get_conn() as conn:
     al = conn.execute("SELECT level, trigger FROM alerts WHERE patient_code='P802'").fetchall()
 check("模型判斷急症：建立一筆 HIGH 警示", len(al) == 1 and al[0]["level"] == "high" and "模型判斷急症" in al[0]["trigger"])
+# 症狀評估之後才由模型判斷急症：警示要看得到病患的原話，不是系統組的提問
+settings.KB_MODE, settings.LLM_PROVIDER = "cag", "anthropic"
+chat_service.get_client = lambda: EmergencyClient()
+try:
+    for _t in ("我一直拉肚子可以喝牛奶嗎", "2", "1", "一天"):
+        sr = asyncio.run(chat_service.process_message("P803", _t, channel="line"))
+        if sr.is_emergency:
+            break
+finally:
+    settings.KB_MODE, settings.LLM_PROVIDER = orig_mode, orig_provider
+    chat_service.get_client = orig_client
+with db.get_conn() as conn:
+    al = [a["trigger"] for a in conn.execute("SELECT trigger FROM alerts WHERE patient_code='P803'")]
+check("評估後模型判斷急症：警示顯示病患的原話", al[-1:] == ["模型判斷急症：我一直拉肚子可以喝牛奶嗎"])
 with db.get_conn() as conn:
     m = conn.execute("SELECT answer_quality, rag_doc_versions, cache_read_tokens, cache_write_tokens "
                      "FROM messages WHERE patient_code='P801' "
