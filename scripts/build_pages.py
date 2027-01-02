@@ -173,6 +173,7 @@ def export_redflag() -> dict:
     return {
         "selfHarm": rf.HIGH_SELF_HARM, "high": high, "medium": medium,
         "tempHigh": profile.temp_high, "tempMedium": profile.temp_medium,
+        "taigiSign": rf.TAIGI_SIGN, "taigi": rf.TAIGI,
         "negCues": rf._NEG_CUES, "fillers": rf._FILLERS, "hypothetical": rf._HYPOTHETICAL, "notHypothetical": rf._NOT_HYPOTHETICAL,
         "ambient": rf._AMBIENT, "body": rf._BODY, "bareTempRe": rf._BARE_TEMP_RE.pattern, "notTemp": rf._NOT_TEMP, "clauseSplit": rf._CLAUSE_SPLIT.pattern, "sentenceSplit": rf._SENTENCE_SPLIT.pattern, "stool": rf.STOOL,
         "tempRe": rf._TEMP_RE.pattern, "tempCtxRe": rf._TEMP_CTX_RE.pattern,

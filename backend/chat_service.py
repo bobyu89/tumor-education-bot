@@ -76,6 +76,11 @@ def _dept_of(pid: str) -> str:
     return settings.DEFAULT_DEPARTMENT
 
 
+def _trigger(flag) -> str:
+    """警示上顯示的觸發原因。台語換成華語才比對到的要註明，研究人員才不會在原文裡找不到這些字。"""
+    return ("；".join(flag.matched_keywords) or f"vector:{flag.via}") + ("（台語換成華語後比對到）" if flag.converted else "")
+
+
 async def _notify(payload: dict, pid: str, trigger: str, level: str, msg_id: int | None) -> int:
     """推播給在線護理端並落庫；HIGH 另在背景以 LINE／email 通知研究人員。
     notified_channels 依「實際送達」據實記錄。回傳 alert id。"""
@@ -115,7 +120,7 @@ async def _process(pid: str, text: str, channel: Channel) -> ChatResponse:
 
     # 評估正在問次數，病患回「拉了8次」：交給評估判為緊急，才會留下嚴重度與次數（通知一樣會送出）
     state = None if pending else assessment.current(pid)
-    counted = bool(state and flag.matched_keywords) and all(k[-1] in "次回趟遍" for k in flag.matched_keywords) \
+    counted = bool(state and flag.matched_keywords) and flag.category == "dehydration" and all(k[-1] in "次回趟遍" for k in flag.matched_keywords) \
         and assessment.is_high_count(state, text, dept)
     if flag.severity == "high" and not counted:
         await _notify({
@@ -127,7 +132,7 @@ async def _process(pid: str, text: str, channel: Channel) -> ChatResponse:
             "category": flag.category,
             "via": flag.via,
             "timestamp": datetime.now(timezone.utc).isoformat(),
-        }, pid, "；".join(flag.matched_keywords) or f"vector:{flag.via}", "high", msg_id)
+        }, pid, _trigger(flag), "high", msg_id)
         db.log_event("redflag_high", pid,
                      {"terms": flag.matched_keywords, "via": flag.via, "channel": channel,
                       "category": flag.category})
@@ -405,7 +410,7 @@ async def _record_medium_alert(pid: str, flag, msg_id: int, channel: Channel, te
         "patient_id": pid, "channel": channel, "message": text,
         "keywords": flag.matched_keywords, "category": flag.category, "via": flag.via,
         "timestamp": datetime.now(timezone.utc).isoformat(),
-    }, pid, "；".join(flag.matched_keywords) or f"vector:{flag.via}", "medium", msg_id)
+    }, pid, _trigger(flag), "medium", msg_id)
 
 
 def load_profile(patient_code: str) -> PatientProfile | None:

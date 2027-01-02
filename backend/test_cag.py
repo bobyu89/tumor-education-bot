@@ -211,7 +211,7 @@ class EmergencyClient:
 chat_service.get_client = lambda: EmergencyClient()
 settings.KB_MODE, settings.LLM_PROVIDER = "cag", "anthropic"
 try:
-    er = asyncio.run(chat_service.process_message("P802", "媽媽忽然不會講話了", channel="line"))
+    er = asyncio.run(chat_service.process_message("P802", "這幾天總覺得哪裡怪怪的說不上來", channel="line"))
 finally:
     settings.KB_MODE, settings.LLM_PROVIDER = orig_mode, orig_provider
     chat_service.get_client = orig_client

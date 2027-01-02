@@ -112,6 +112,11 @@ with TestClient(main.app) as client:
     r = client.post("/chat", json={"message": "我今天拉了8次肚子"}, headers=P2).json()
     check("沒有先問，直接說次數也判緊急", r["is_emergency"] is True and last_alert("P001", "high")["trigger"].endswith("次"))
 
+    print("\n=== 台語換成華語後比對到的警示要註明 ===")
+    client.post("/chat", json={"message": "阮阿爸叫未醒"}, headers=P2)
+    a = last_alert("P001", "high")
+    check("台語換成華語才比對到的，警示上註明", a["trigger"].endswith("（台語換成華語後比對到）"))
+
     print("\n=== 知識庫外提問 → info 進清單、不承諾回覆 ===")
     _orig = rag.retriever.query
     rag.retriever.query = lambda *a, **k: []
@@ -183,11 +188,14 @@ class _Emergency:                              # 規則沒抓到、由模型輸�
 
 _client, chat_service.get_client = chat_service.get_client, lambda: _Emergency()
 for ch in ("line", "web"):
-    r = asyncio.run(process_message("P001", "我覺得人生好累不想撐了", channel=ch))
+    r = asyncio.run(process_message("P001", "這幾天總覺得哪裡怪怪的說不上來", channel=ch))
     a = last_alert("P001", "high")
     check(f"AI 判斷急症（{ch}）：就醫指引後面附 1925，類別 other", r.is_emergency and r.response.endswith("安心專線 1925。")
           and "119" in r.response and a["category"] == "other" and a["trigger"].startswith("模型判斷急症"))
 chat_service.get_client = _client
+if chat_service.redflag_screen.__globals__["_embedder"]:
+    r = asyncio.run(process_message("P001", "我覺得我快不行了", channel="line"))
+    check("語意比對抓到的急症也附 1925", r.is_emergency and r.response.endswith("安心專線 1925。"))
 r = asyncio.run(process_message("P001", "燒到39度", channel="line"))
 check("規則抓到的發燒不附 1925", "1925" not in r.response)
 

@@ -117,6 +117,8 @@ from redflag import screen
 H, C = "hemato-oncology", "cardiology-test"
 check("發燒 38.5：血液腫瘤科 HIGH", screen("我發燒38.5度", False, H).severity == "high")
 check("發燒 38.5：心臟科 MEDIUM（不是化療病人）", screen("我發燒38.5度", False, C).severity == "medium")
+for _t in ("我一直發抖", "牙齒一直打顫", "燒一直不退"):
+    check(f"寒顫說法「{_t}」：血液腫瘤科 HIGH、心臟科 MEDIUM", screen(_t, False).severity == "high" and screen(_t, False, C).severity == "medium")
 check("胸痛：兩科都 HIGH（通用核心）", screen("我胸痛", False, H).severity == screen("我胸痛", False, C).severity == "high")
 check("自傷：兩科都 HIGH（通用核心）", screen("我想死", False, C).category == "self_harm")
 check("心臟科擴充規則：體重兩天增加 2 公斤 → HIGH", screen("這兩天體重增加了2公斤", False, C).severity == "high")
